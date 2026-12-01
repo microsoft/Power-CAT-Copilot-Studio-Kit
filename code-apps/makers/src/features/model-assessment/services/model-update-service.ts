@@ -6,11 +6,12 @@
  * Copilot harness agents keep it in `bot.configuration.agentSettings.model.series`.
  * Copilot Studio has no supported model catalogue API, so the lists below mirror what
  * its own model picker requests (`featureSettings/modelSettings/v2`, supportedBy Default
- * and CLI) in Copilot Studio's order, read on 22 Oct 2026. Each code is the catalogue's
- * `modelHint`, which is what Copilot Studio writes to the agent. Left out: retired and retiring
- * models (GPT-5.5 Chat retires on 31 Oct 2026), Grok 4.2, whose provider (xAI) is off unless an
- * admin allows it, and Claude Fable 5 and 5.1, which most organisations turn off because they
- * don't meet zero data retention (ZDR).
+ * and CLI) in Copilot Studio's order, read on 1 Dec 2026. Each code is the catalogue's
+ * `modelHint`, which is what Copilot Studio writes to the agent. Left out: retired models
+ * (GPT-4.1 and GPT-5 Chat retired on 12 Nov 2026, GPT-5.5 Chat on 31 Oct 2026 and Claude
+ * Sonnet 4.5 on 29 Jun 2026), Grok 4.2, whose provider (xAI) is off unless an admin allows it,
+ * and Claude Fable 5 and 5.1, which most organisations turn off because they don't meet zero
+ * data retention (ZDR).
  * An agent already on a left-out model still shows it as its current model.
  */
 
@@ -48,11 +49,10 @@ export class AgentModelPublishError extends Error {
 }
 
 export const STANDARD_MODELS: readonly ModelOption[] = [
-  { code: 'GPT5Chat' },
-  { code: 'GPT5Auto', kind: 'PreviewModels' },
-  { code: 'GPT5Reasoning', kind: 'PreviewModels' },
-  { code: 'GPT41' },
   { code: 'GPT56Chat' },
+  { code: 'GPT6Chat' },
+  { code: 'GPT6ReasoningLunaQuick' },
+  { code: 'GPT6ReasoningLunaDeep' },
   { code: 'Sonnet46' },
   { code: 'opus4-1' },
   { code: 'Opus47' },
@@ -62,7 +62,6 @@ export const STANDARD_MODELS: readonly ModelOption[] = [
 // Auto is not in the catalogue but is a valid harness series that Copilot Studio writes.
 export const HARNESS_MODELS: readonly ModelOption[] = [
   { code: 'Auto' },
-  { code: 'GPT5Chat' },
   { code: 'GPT56Reasoning' },
   { code: 'GPT56ReasoningLuna' },
   { code: 'GPT56ReasoningTerra' },
@@ -73,7 +72,6 @@ export const HARNESS_MODELS: readonly ModelOption[] = [
   { code: 'Sonnet46' },
   { code: 'Sonnet5' },
   { code: 'claude-sonnet-5-5' },
-  { code: 'claude-haiku-5-5' },
   { code: 'Opus48' },
   { code: 'claude-opus-5' },
   { code: 'claude-opus-5-5' },

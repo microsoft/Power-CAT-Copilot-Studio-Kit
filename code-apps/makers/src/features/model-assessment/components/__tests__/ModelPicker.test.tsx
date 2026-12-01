@@ -107,10 +107,10 @@ describe('ModelPicker', () => {
     expect(select.labels?.[0].textContent).toBe('Model');
     expect(select.selectedOptions[0].textContent).toBe('GPT-4.1');
     await act(async () => {
-      select.value = 'GPT5Chat';
+      select.value = 'GPT6Chat';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(mocks.mutate).toHaveBeenCalledWith({ code: 'GPT5Chat' });
+    expect(mocks.mutate).toHaveBeenCalledWith({ code: 'GPT6Chat' });
     expect(mocks.update).toHaveBeenCalledWith('bot', false, true);
   });
 
