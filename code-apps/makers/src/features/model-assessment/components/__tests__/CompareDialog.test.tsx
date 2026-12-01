@@ -588,7 +588,7 @@ describe('CompareDialog sections', () => {
       expect(summary).toContain(`dateTime="${run.completedOn}"`);
       expect(aiSection).not.toContain(timestamp);
     }
-    expect(summary).toMatch(/GPT Chat Latest<\/span><time\b/);
+    expect(summary).toMatch(/GPT Chat Latest \(Oct 2026\)<\/span><time\b/);
     expect(summary).toMatch(/GPT-5 Reasoning<\/span><time\b/);
   });
 
@@ -851,7 +851,7 @@ describe('CompareDialog model recommendation', () => {
     expect(summary).toContain('>GPT-5 Reasoning<');
     expect(summary).toContain('>Recommended<');
     expect(summary).toContain('Medium confidence');
-    expect(summary).toContain('GPT-5 Reasoning: 1 result, 100% shared pass · GPT Chat Latest: 1 result, 0% shared pass · 1 shared');
+    expect(summary).toContain('GPT-5 Reasoning: 1 result, 100% shared pass · GPT Chat Latest (Oct 2026): 1 result, 0% shared pass · 1 shared');
     expect(summary).toContain('Keep in mind');
     expect(summary).toContain('Check the results before you change models.');
     expect(summary).not.toContain('Uses Copilot Credits');

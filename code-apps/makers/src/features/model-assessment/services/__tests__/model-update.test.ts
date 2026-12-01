@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgentModelPublishError, modelOptionsFor, setModelInGptYaml, updateAgentModel } from '../model-update-service';
+import { AgentModelPublishError, modelOptionsFor, setModelInGptYaml, STANDARD_MODELS, updateAgentModel } from '../model-update-service';
 import { engineFix, type EligibleAgent } from '../agent-eligibility-service';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), publish: vi.fn() }));
@@ -163,8 +163,8 @@ describe('modelOptionsFor', () => {
 
   it('offers the list for the agent\'s harness', () => {
     expect(codes(true)).toContain('gpt-6-luna');
-    expect(codes(true)).not.toContain('GPT41');
-    expect(codes(false)).toContain('GPT41');
+    expect(codes(true)).not.toContain('GPT6Chat');
+    expect(codes(false)).toContain('GPT6Chat');
     expect(codes(false)).not.toContain('gpt-6-luna');
   });
 
@@ -184,18 +184,15 @@ describe('modelOptionsFor', () => {
   it('leaves out preview and experimental models when the environment turns them off', () => {
     const offered = modelOptionsFor(false, 'Opus48', false);
     expect(offered.every((o) => !o.kind)).toBe(true);
-    expect(offered.map((o) => o.code)).toContain('GPT41');
+    expect(offered).toEqual(STANDARD_MODELS.filter((o) => !o.kind));
   });
 
-  it('still shows a current preview model as preview when preview models are off', () => {
-    const [first, ...rest] = modelOptionsFor(false, 'gpt5reasoning', false);
-    expect(first).toEqual({ code: 'GPT5Reasoning', kind: 'PreviewModels' });
-    expect(rest.every((o) => !o.kind)).toBe(true);
-  });
-
-  it('no longer offers GPT-5.5 Chat, but still shows it for an agent that uses it', () => {
-    expect(codes(false)).not.toContain('GPT55Chat');
-    expect(codes(true)).not.toContain('GPT55Chat');
+  it('no longer offers retired models, but still shows one an agent already uses', () => {
+    for (const retired of ['GPT41', 'GPT5Chat', 'GPT5Auto', 'GPT5Reasoning', 'GPT55Chat']) {
+      expect(codes(false)).not.toContain(retired);
+      expect(codes(true)).not.toContain(retired);
+    }
+    expect(codes(false, 'gpt5reasoning')).toEqual(['gpt5reasoning', ...codes(false)]);
     expect(codes(true, 'gpt55chat')).toEqual(['gpt55chat', ...codes(true)]);
   });
 });

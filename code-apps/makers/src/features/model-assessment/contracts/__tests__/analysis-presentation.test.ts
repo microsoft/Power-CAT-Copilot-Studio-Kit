@@ -50,7 +50,7 @@ describe('presentAnalysis', () => {
       'GPT-5.3 Chat changed to GPT56Chat. sonnet4-5 was also assessed. Next step: review its results.',
       [],
     );
-    expect(result.summary).toBe('GPT-5.3 Chat changed to GPT Chat Latest.');
+    expect(result.summary).toBe('GPT-5.3 Chat changed to GPT Chat Latest (Oct 2026).');
     expect(result.findings).toEqual(['Claude Sonnet 4.5 was also assessed.']);
     expect(result.nextStep).toBe('Next step: review its results.');
   });
@@ -61,7 +61,7 @@ describe('presentAnalysis', () => {
       + 'Review Fable5 and claude-fable-5-1 results.',
       [],
     );
-    expect(result.summary).toBe('GPT 5.6 Sol changed to GPT 5.6 Terra.');
+    expect(result.summary).toBe('GPT-5.6 Reasoning changed to GPT 5.6 Terra.');
     expect(result.findings).toEqual(['GPT 5.6 Luna and GPT-6 Astra were also assessed.']);
     expect(result.nextStep).toBe('Review Claude Fable 5 and Claude Fable 5.1 results.');
   });
