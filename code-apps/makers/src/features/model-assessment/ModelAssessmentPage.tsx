@@ -463,19 +463,24 @@ export default function ModelAssessmentPage() {
             <Spinner label="Loading" />
           </div>
         ) : data.isError ? (
-          <div className={styles.emptyWrap}>
-            <Subtitle2>Agents couldn&apos;t be loaded</Subtitle2>
-            <Button appearance="primary" onClick={() => void data.refetch()}>Retry</Button>
+          // CardPreview forces display:block on its direct children, so the flex layout sits one level down.
+          <div>
+            <div className={styles.emptyWrap}>
+              <Subtitle2>Agents couldn&apos;t be loaded</Subtitle2>
+              <Button appearance="primary" onClick={() => void data.refetch()}>Retry</Button>
+            </div>
           </div>
         ) : data.agents.length === 0 ? (
-          <div className={styles.emptyWrap}>
-            <img src={noResultsImage} alt="" className={styles.emptyImg} />
-            <Subtitle2>No agents to assess</Subtitle2>
-            <Body1 className={styles.emptySub}>
-              Add MODELCHECK to the name of an evaluation test set in Copilot Studio, or
-              enable the pipeline on a Kit Agent Configuration.
-            </Body1>
-            <Button appearance="primary" onClick={() => void data.refetch()}>Refresh</Button>
+          <div>
+            <div className={styles.emptyWrap}>
+              <img src={noResultsImage} alt="" className={styles.emptyImg} />
+              <Subtitle2>No agents to assess</Subtitle2>
+              <Body1 className={styles.emptySub}>
+                Add MODELCHECK to the name of an evaluation test set in Copilot Studio, or
+                enable the pipeline on a Kit Agent Configuration.
+              </Body1>
+              <Button appearance="primary" onClick={() => void data.refetch()}>Refresh</Button>
+            </div>
           </div>
         ) : (
           <AgentsGrid

@@ -59,22 +59,24 @@ export const STANDARD_MODELS: readonly ModelOption[] = [
   { code: 'Opus48' },
 ];
 
-// Auto is not in the catalogue but is a valid harness series that Copilot Studio writes.
+// The selectable models of the Copilot Studio harness-agent picker, in its order.
 export const HARNESS_MODELS: readonly ModelOption[] = [
   { code: 'Auto' },
-  { code: 'GPT56Reasoning' },
-  { code: 'GPT56ReasoningLuna' },
-  { code: 'GPT56ReasoningTerra' },
+  { code: 'gpt-6-2-astra' },
+  { code: 'claude-opus-5-5' },
+  { code: 'gpt-6-2-sol' },
+  { code: 'gpt-6-1-sol' },
+  { code: 'claude-sonnet-5-5' },
+  { code: 'gpt-6-1-terra' },
+  { code: 'gpt-6-luna' },
+  { code: 'claude-haiku-5-5' },
   { code: 'gpt-6-astra' },
   { code: 'gpt-6-sol' },
-  { code: 'gpt-6-1-sol' },
-  { code: 'gpt-6-luna' },
-  { code: 'Sonnet46' },
-  { code: 'Sonnet5' },
-  { code: 'claude-sonnet-5-5' },
-  { code: 'Opus48' },
   { code: 'claude-opus-5' },
-  { code: 'claude-opus-5-5' },
+  { code: 'Opus48' },
+  { code: 'Sonnet5' },
+  { code: 'Sonnet46' },
+  { code: 'GPT56ReasoningTerra' },
 ];
 
 /**

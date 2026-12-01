@@ -133,6 +133,16 @@ describe('review interaction regressions', () => {
     expect(container.textContent).not.toContain('name or description');
   });
 
+  it('keeps the empty state stacked: its flex container is not a direct CardPreview child', async () => {
+    mocks.assessment.mockReturnValue({
+      agents: [], runs: [], history: [], results: [], refetch: mocks.refetch,
+    });
+    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+    const title = [...container.querySelectorAll('span')].find(node => node.textContent === 'No agents to assess')!;
+    // CardPreview sets display:block on its direct children, which would override the column flex layout.
+    expect(title.parentElement!.parentElement!.classList.contains('fui-CardPreview')).toBe(false);
+  });
+
   it('keeps caption-sized credits and dates at the end of the clickable history record', async () => {
     const history = {
       id: 'history', agentId: agent.id, changeType: 'Baseline', currentModel: 'GPT41',

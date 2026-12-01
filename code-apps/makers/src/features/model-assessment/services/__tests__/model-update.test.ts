@@ -168,6 +168,19 @@ describe('modelOptionsFor', () => {
     expect(codes(false)).not.toContain('gpt-6-luna');
   });
 
+  it('offers the newest harness models from the Copilot Studio picker', () => {
+    for (const code of ['gpt-6-2-astra', 'gpt-6-2-sol', 'gpt-6-1-terra', 'claude-haiku-5-5']) {
+      expect(codes(true)).toContain(code);
+    }
+  });
+
+  it('no longer offers harness models the picker dropped, but still shows one an agent already uses', () => {
+    for (const dropped of ['GPT56Reasoning', 'GPT56ReasoningLuna']) {
+      expect(codes(true)).not.toContain(dropped);
+    }
+    expect(codes(true, 'GPT56ReasoningLuna')).toEqual(['GPT56ReasoningLuna', ...codes(true)]);
+  });
+
   it('keeps a listed current model in place, whatever its casing', () => {
     expect(codes(false, 'opus48')).toEqual(codes(false));
   });
