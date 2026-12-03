@@ -1000,10 +1000,12 @@ function ConversationDebugger() {
               </p>
             </div>
             <Button
-              as="a"
-              href="#/agent-debugger?view=agents"
+              type="button"
               appearance="transparent"
               className="w-btn outline"
+              onClick={() => {
+                window.location.hash = "/agent-debugger?view=agents";
+              }}
             >
               <Bot20Regular className="w-ic" />
               Analyzer
