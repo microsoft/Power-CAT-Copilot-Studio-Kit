@@ -67,6 +67,9 @@ export interface PromptStat {
   medianMs: number | null;
   unrecognized: number;
   noAnswer: number;
+  /** Conversations where knowledge found nothing for this prompt, and the latest of them. */
+  noAnswerConvs: string[];
+  noAnswerLast: string;
   failed: number;
   disliked: number;
   topics: [string, number][];
@@ -74,20 +77,20 @@ export interface PromptStat {
 }
 
 export function promptStats(cs: ConversationDigest[]): PromptStat[] {
-  type Acc = { texts: Map<string, number>; count: number; convs: Set<string>; ms: number[]; un: number; na: number; f: number; d: number; topics: Map<string, number>; last: string };
+  type Acc = { texts: Map<string, number>; count: number; convs: Set<string>; ms: number[]; un: number; na: number; naConvs: Set<string>; naLast: string; f: number; d: number; topics: Map<string, number>; last: string };
   const m = new Map<string, Acc>();
   for (const c of cs) {
     const disliked = new Set((c.feedback ?? []).filter((f) => f.reaction === "dislike").map((f) => promptKey(f.prompt)));
     for (const t of c.turns ?? []) {
       if (!isRealPrompt(t)) continue;
       const k = promptKey(t.text);
-      const p: Acc = m.get(k) ?? { texts: new Map(), count: 0, convs: new Set(), ms: [], un: 0, na: 0, f: 0, d: 0, topics: new Map(), last: c.start };
+      const p: Acc = m.get(k) ?? { texts: new Map(), count: 0, convs: new Set(), ms: [], un: 0, na: 0, naConvs: new Set(), naLast: "", f: 0, d: 0, topics: new Map(), last: c.start };
       p.texts.set(t.text, (p.texts.get(t.text) ?? 0) + 1);
       p.count++;
       p.convs.add(c.id);
       if (t.ms != null) p.ms.push(t.ms);
       if (t.unrecognized) p.un++;
-      if (t.noAnswer) p.na++;
+      if (t.noAnswer) { p.na++; p.naConvs.add(c.id); if (c.start > p.naLast) p.naLast = c.start; }
       if (t.failed) p.f++;
       if (disliked.has(k)) p.d++;
       if (t.topic) p.topics.set(t.topic, (p.topics.get(t.topic) ?? 0) + 1);
@@ -103,6 +106,8 @@ export function promptStats(cs: ConversationDigest[]): PromptStat[] {
     medianMs: percentile(p.ms, 50),
     unrecognized: p.un,
     noAnswer: p.na,
+    noAnswerConvs: [...p.naConvs],
+    noAnswerLast: p.naLast,
     failed: p.f,
     disliked: p.d,
     topics: [...p.topics].sort((a, b) => b[1] - a[1]),

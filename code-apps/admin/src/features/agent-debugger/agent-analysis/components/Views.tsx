@@ -15,9 +15,10 @@ import { DAY, channelName, dateTime, ms, n0, plural, shortDate } from "../lib/fo
 import { channels, conversationIdOf, filterLabel, isAutonomous, matches, outcomeOf, reach, type Source, type ToolStat } from "../lib/analysis";
 import { SESSION, ambiguityStats, lastStop, promptStats, sessionOf, unrecognizedStats, type AmbiguityStat, type PromptStat, type UnrecognizedStat, whereEscalated } from "../lib/focus";
 import { download, toXlsx } from "../lib/xlsx";
-import { POWER_SESSIONS, hasSignedInUsers, userStats } from "../lib/users";
+import { POWER_SESSIONS, userStats } from "../lib/users";
 import { useDebuggerLink } from "../hooks/useAgentAnalysis";
-import { useAnalysis, type TabKey } from "./AnalysisContext";
+import { useAnalysis } from "./useAnalysis";
+import { KINDS, PROBLEM } from "./useViewsWithData";
 import { Clipped, TOASTER_ID } from "./common";
 import { DataTable, type Column } from "./DataTable";
 import { EmptyState } from "./common";
@@ -143,7 +144,6 @@ function useExport() {
 const CHIPS: { key: "all" | "fail" | "consent" | "slow"; label: string }[] = [
   { key: "all", label: "All" }, { key: "fail", label: "Failed" }, { key: "consent", label: "Consent wait" }, { key: "slow", label: "Slow" },
 ];
-const PROBLEM = new Set(["fail", "consent", "slow"]);
 const SESSION_BADGE: Record<string, "success" | "brand" | "informative"> = { resolved: "success", escalated: "brand", abandoned: "informative", unengaged: "informative", open: "informative" };
 const firstMessage = (c: ConversationDigest) => c.turns?.find((t) => t.text)?.text ?? "";
 const longest = (c: ConversationDigest) => (c.replyMs.length ? Math.max(...c.replyMs) : null);
@@ -242,8 +242,6 @@ const TYPE: Record<string, string> = {
   connector: "Connector", flow: "Flow", mcp: "MCP tool", action: "Action", agent: "Connected agent", skill: "Skill", knowledge: "Knowledge", search: "Knowledge", http: "HTTP request", prompt: "Prompt",
 };
 const typeOf = (t: ToolStat) => (t.kind ? TYPE[t.kind] ?? t.kind.replace(/^\w/, (x) => x.toUpperCase()) : NOUN[t.source]);
-/** The kinds the Tools tab lists together; the Filter button narrows to some of them. */
-const KINDS: Source[] = ["tool", "agent", "skill"];
 
 export function ToolsView() {
   const s = useStyles();
@@ -517,25 +515,6 @@ export function AmbiguousView() {
           {q ? "Check the spelling, or clear the search." : "The Multiple Topics Matched topic didn't run."}</EmptyState>} />
     </ViewCard>
   );
-}
-
-// ---- Which views have data
-
-/** Views with something to show, by the same data each view reads; the tab bar hides the rest. */
-export function useViewsWithData(): Set<TabKey> {
-  const v = useAnalysis();
-  return useMemo(() => {
-    const has = new Set<TabKey>();
-    const add = (k: TabKey, ok: boolean) => { if (ok) has.add(k); };
-    add("conversations", v.visible.some((c) => PROBLEM.has(outcomeOf(c))));
-    add("tools", v.tools.some((t) => KINDS.includes(t.source)));
-    add("topics", v.visible.some((c) => c.topics.length > 0) || unrecognizedStats(v.visible).length > 0 || ambiguityStats(v.visible).length > 0);
-    add("usage", true);
-    add("users", hasSignedInUsers(v.prodOnly ? v.scan.conversations.filter((c) => !c.design) : v.scan.conversations));
-    add("sessions", v.all.some((c) => sessionOf(c) !== "open"));
-    add("prompts", promptStats(v.visible).length > 0);
-    return has;
-  }, [v.visible, v.all, v.tools, v.scan.conversations, v.prodOnly]);
 }
 
 // ---- Users

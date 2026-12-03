@@ -55,3 +55,11 @@ export function ago(iso: string | null): string {
   const y = Math.floor(d / 365);
   return `${y} ${y === 1 ? "year" : "years"} ago`;
 }
+
+/** "today, 11:47" or "Sep 14". */
+export function analyzedWhen(iso: string) {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString()
+    ? `today, ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
+    : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}

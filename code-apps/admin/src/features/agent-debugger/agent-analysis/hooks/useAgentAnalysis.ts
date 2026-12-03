@@ -232,9 +232,11 @@ const runs = (() => {
   const set = (id: string, patch: Partial<Entry>) => { entries.set(id, { ...get(id), ...patch }); ver++; listeners.forEach((l) => l()); };
   const key = (env: string, agent: string) => `${env}|${agent}`;
 
+  const cancel = (id: string) => { clearTimeout(timers.get(id)); timers.delete(id); };
+
   function schedule(env: string, agent: string) {
     const id = key(env, agent);
-    clearTimeout(timers.get(id));
+    cancel(id);
     timers.set(id, setTimeout(() => { timers.delete(id); void refresh(env, agent); }, ANALYSIS.pollMs));
   }
 
@@ -246,8 +248,11 @@ const runs = (() => {
   const OVERLAP_MS = 60_000;
 
   /** Reads the row; opens the published run's digests when they changed, and follows a run in progress, showing its conversations as they arrive. */
+  /** Reads in progress per agent. */
+  const reading = new Map<string, number>();
   async function refresh(env: string, agent: string) {
     const id = key(env, agent);
+    reading.set(id, (reading.get(id) ?? 0) + 1);
     const seq = next(id);
     const current = () => seqs.get(id) === seq;
     try {
@@ -289,7 +294,7 @@ const runs = (() => {
         const continuing = run === a.run && shownPeriod;
         const show = () => set(id, { ...base, status: "running", period: continuing || { since: a.pending!.from, until: a.pending!.to },
           // The run's own conversations, as they're read; until the first ones arrive, the published results stay.
-          items: live.size ? byNewest([...live.values()]) : items, live, liveRun: run, liveSince: since,
+          items: live.size ? byNewest([...live.values()]) : items, loaded: live.size ? null : loaded, live, liveRun: run, liveSince: since,
           progress: { planned: inRange, read, elapsedMs: Date.now() - (e.startedAt || Date.now()) } });
         if (read > live.size) {
           let newest = 0;
@@ -306,7 +311,7 @@ const runs = (() => {
         schedule(env, agent);
         return;
       }
-      const period = shownPeriod ?? e.period;
+      const period = shownPeriod ?? e.period ?? (a.pending ? { since: a.pending.from, until: a.pending.to } : null);
       const done: Partial<Entry> = { ...base, period, progress: null, live: null, liveRun: null, liveSince: null };
       if (a.status === "Running" || a.status === "Failed" || a.status === "Interrupted")
         set(id, { ...done, status: "error", error: new Error(a.status === "Failed" && a.message ? a.message : "The analysis stopped before it finished. Try again.") });
@@ -314,33 +319,40 @@ const runs = (() => {
       else set(id, { ...done, status: !a.run ? "idle" : result!.beyond ? "limit" : "done" });
     } catch (e) {
       if (current()) set(id, { status: "error", error: err(e), progress: null });
+    } finally {
+      reading.set(id, (reading.get(id) ?? 1) - 1);
     }
   }
   return {
     get: (env: string, agent: string) => get(key(env, agent)),
     version: () => ver,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    /** First look at an agent this session. */
-    open: (env: string, agent: string) => { if (!entries.has(key(env, agent))) void refresh(env, agent); },
+    /** Opening an agent reads its analysis again, so a run published since shows; not while it's polled or already being read. */
+    open: (env: string, agent: string) => { const id = key(env, agent); if (!timers.has(id) && !reading.get(id)) void refresh(env, agent); },
     start: (env: string, agent: string, p: Period) => {
       const id = key(env, agent);
-      clearTimeout(timers.get(id));
+      cancel(id);
       const seq = next(id);
       set(id, { status: "running", period: p, progress: null, error: null, startedAt: Date.now(), live: null, liveRun: null, liveSince: null });
       service.startAnalysis(env, agent, p.since, p.until)
         .then(() => { if (seqs.get(id) === seq) void refresh(env, agent); }, (e: unknown) => { if (seqs.get(id) === seq) set(id, { status: "error", error: err(e) }); });
     },
+    /** Notes the grid counts saved on an analysis, if it's still the one shown. */
+    counted: (env: string, agent: string, a: SavedAnalysis, failed: number, issues: number | undefined) => {
+      const id = key(env, agent);
+      if (get(id).analysis === a) set(id, { analysis: { ...a, failed, issues } });
+    },
     /** Analyzes the next older conversations of the published run's period. */
     more: (env: string, agent: string) => {
       const id = key(env, agent);
-      clearTimeout(timers.get(id));
+      cancel(id);
       const seq = next(id);
       set(id, { status: "running", progress: null, error: null, startedAt: Date.now(), live: null, liveRun: null, liveSince: null });
       service.continueAnalysis(env, agent)
         .then(() => { if (seqs.get(id) === seq) void refresh(env, agent); }, (e: unknown) => { if (seqs.get(id) === seq) set(id, { status: "error", error: err(e) }); });
     },
     stop: async (env: string, agent: string) => {
-      clearTimeout(timers.get(key(env, agent)));
+      cancel(key(env, agent));
       await service.stopAnalysis(env, agent);
       await refresh(env, agent);
     },
@@ -364,12 +376,27 @@ export function useAgentScan(env: string, agent: string | null): AgentScan {
     period: e.period,
     start: (p: Period) => { if (env && agent) runs.start(env, agent, p); },
     stop: () => { if (env && agent) void runs.stop(env, agent); },
-    retry: () => { if (env && agent && e.period) runs.start(env, agent, e.period); },
+    retry: () => { if (!env || !agent) return; if (e.period) runs.start(env, agent, e.period); else runs.open(env, agent); },
     canAnalyzeOlder: e.status === "limit" && !!e.analysis?.olderBefore,
     analyzeOlder: () => { if (env && agent) runs.more(env, agent); },
   }), [e, env, agent]);
 }
 const IDLE_ENTRY: Entry = { ...BLANK, status: "idle" };
+
+/** Reads an agent's analysis again, as when it's opened. */
+export function reopenAgentScan(env: string, agent: string): void {
+  if (env && agent) runs.open(env, agent);
+}
+
+/** Starts analyzing an agent's conversations of a period. */
+export function startAgentScan(env: string, agent: string, p: Period): void {
+  if (env && agent) runs.start(env, agent, p);
+}
+
+/** Records the grid counts saved on the agent's open analysis, so they aren't saved again. */
+export function countedAgentScan(env: string, agent: string, a: SavedAnalysis, failed: number, issues: number | undefined): void {
+  runs.counted(env, agent, a, failed, issues);
+}
 
 /** Stops an agent's run in progress. */
 export function stopAgentScan(env: string, agent: string): Promise<void> {

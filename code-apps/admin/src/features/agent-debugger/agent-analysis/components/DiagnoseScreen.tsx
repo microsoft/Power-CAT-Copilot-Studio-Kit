@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Badge, Body1, Button, Caption1, Card,
   Link, Subtitle1, Tab, TabList, Text, Toast, ToastTitle, Tooltip, makeStyles, mergeClasses, tokens, useToastController,
@@ -12,7 +12,7 @@ import { ERROR_COLOR, SLOW_COLOR } from "../lib/analysis";
 import { issueKind, label, topMessages, type Issue, type Severity } from "../lib/diagnose";
 import { channelName, dateTime, ms as fmtMs, n0, plural, shortDate, DAY } from "../lib/format";
 import { useDebuggerLink } from "../hooks/useAgentAnalysis";
-import { useAnalysis } from "./AnalysisContext";
+import { useAnalysis } from "./useAnalysis";
 import { AGENTS_HREF, TOASTER_ID } from "./common";
 
 const SEV: Record<Severity | "ok", { color: string; label: string; Icon: typeof ErrorCircle16Filled }> = {
@@ -184,7 +184,9 @@ function IssueDetail({ issue }: { issue: Issue }) {
   );
   const [at, setAt] = useState(0);
   const [more, setMore] = useState(false);
-  useEffect(() => { setAt(0); setMore(false); }, [issue.id]);
+  // Start again at the newest conversation, collapsed, when another problem opens.
+  const [shownId, setShownId] = useState(issue.id);
+  if (shownId !== issue.id) { setShownId(issue.id); setAt(0); setMore(false); }
   const c = affected[Math.min(at, affected.length - 1)];
 
   const ref = Math.max(...v.all.map((x) => Date.parse(x.start)));

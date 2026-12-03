@@ -1,6 +1,7 @@
 import { Button, Dropdown, Input, Label, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Option, Text, makeStyles, tokens, useId } from "@fluentui/react-components";
 import { ChevronLeft20Regular, ChevronRight20Regular, MoreHorizontal20Regular } from "@fluentui/react-icons";
 import { useState } from "react";
+import { PAGE_SIZES } from "../lib/pagination";
 
 const useStyles = makeStyles({
   root: { display: "flex", alignItems: "center", flexWrap: "wrap", rowGap: tokens.spacingVerticalS, paddingTop: tokens.spacingVerticalM },
@@ -12,7 +13,6 @@ const useStyles = makeStyles({
   jump: { width: "88px" },
 });
 
-export const PAGE_SIZES = [10, 25, 50];
 /** Up to this many hidden pages the overflow is a menu; beyond it, a box to type the page number (Pagination.md). */
 const MENU_MAX = 10;
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, makeStyles, tokens } from "@fluentui/react-components";
 import { ArrowLeft20Regular } from "@fluentui/react-icons";
-import { hasDrawer, pageKeyOf, useAnalysis } from "./AnalysisContext";
+import { hasDrawer, pageKeyOf } from "../lib/navigation";
+import { useAnalysis } from "./useAnalysis";
 import { AGENTS_HREF } from "./common";
 
 const useStyles = makeStyles({

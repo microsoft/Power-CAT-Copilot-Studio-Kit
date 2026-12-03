@@ -19,3 +19,5 @@ export function skipTokenFrom(nextLink: string | undefined): string | undefined 
   if (!m) return undefined;
   try { return decodeURIComponent(m[1]); } catch { return m[1]; }
 }
+
+export const PAGE_SIZES = [10, 25, 50];

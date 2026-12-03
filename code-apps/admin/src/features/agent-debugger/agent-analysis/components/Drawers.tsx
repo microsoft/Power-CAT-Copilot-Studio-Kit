@@ -7,7 +7,7 @@ import type { ConversationDigest } from "../models/AgentAnalysis";
 import { ERROR_COLOR, SLOW_COLOR, SLOW_MS } from "../lib/analysis";
 import { dateTime, ms, n0, pctOf } from "../lib/format";
 import { useDebuggerLink } from "../hooks/useAgentAnalysis";
-import { useAnalysis } from "./AnalysisContext";
+import { useAnalysis } from "./useAnalysis";
 import { Clipped, SignalBadges } from "./common";
 
 const useStyles = makeStyles({

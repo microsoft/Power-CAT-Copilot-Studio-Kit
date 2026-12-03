@@ -2,7 +2,7 @@ import {
   DataGrid, DataGridBody, DataGridCell, DataGridHeader, DataGridHeaderCell, DataGridRow, createTableColumn, makeStyles, mergeClasses, tokens,
   type SortDirection, type TableColumnDefinition,
 } from "@fluentui/react-components";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Pager } from "./Pager";
 
 export interface Column<T> {
@@ -68,7 +68,9 @@ export function DataTable<T>({ items, columns, getRowId, ariaLabel, searchText, 
   }, [filtered, columns, sort]);
 
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
-  useEffect(() => setPage(1), [q]);
+  // A new search starts on the first page.
+  const [pageQuery, setPageQuery] = useState(q);
+  if (pageQuery !== q) { setPageQuery(q); setPage(1); }
   const current = Math.min(page, pages);
   const shown = sorted.slice((current - 1) * pageSize, current * pageSize);
 

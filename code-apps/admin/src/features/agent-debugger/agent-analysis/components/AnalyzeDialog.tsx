@@ -3,11 +3,12 @@ import {
   Spinner, Text, makeStyles, tokens,
 } from "@fluentui/react-components";
 import { DatePicker } from "@fluentui/react-datepicker-compat";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { busyText, useFlowOff, useOthersRunning, useScanPreview } from "../hooks/useAgentAnalysis";
 import { ANALYSIS } from "../models/AgentAnalysis";
 import { n0, plural } from "../lib/format";
-import { periodOf, useAnalysis, type DateRange } from "./AnalysisContext";
+import { periodOf, type DateRange } from "../lib/navigation";
+import { useAnalysis } from "./useAnalysis";
 
 const useStyles = makeStyles({
   surface: { maxWidth: "560px" },
@@ -42,11 +43,13 @@ export function AnalyzeDialog({ open, environment, agent, again, defaultRange, o
   const [startRejected, setStartRejected] = useState<string>();
   const [endRejected, setEndRejected] = useState<string>();
 
-  // Reset the dates whenever the dialog opens.
-  const startMs = defaultRange.start.getTime(), endMs = defaultRange.end.getTime();
-  useEffect(() => {
-    if (open) { setStart(new Date(startMs)); setEnd(new Date(endMs)); setStartRejected(undefined); setEndRejected(undefined); }
-  }, [open, startMs, endMs]);
+  // Reset the dates whenever the dialog opens, or its default dates change while it's open.
+  const resetKey = open ? `${defaultRange.start.getTime()}|${defaultRange.end.getTime()}` : null;
+  const [resetFor, setResetFor] = useState(resetKey);
+  if (resetFor !== resetKey) {
+    setResetFor(resetKey);
+    if (open) { setStart(new Date(defaultRange.start.getTime())); setEnd(new Date(defaultRange.end.getTime())); setStartRejected(undefined); setEndRejected(undefined); }
+  }
 
   const max = today();
   const startError = startRejected;

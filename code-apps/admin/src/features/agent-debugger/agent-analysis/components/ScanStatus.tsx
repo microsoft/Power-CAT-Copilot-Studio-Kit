@@ -6,7 +6,7 @@ import { ArrowClockwise16Regular, History16Regular, Play16Filled, Stop16Regular 
 import { ANALYSIS, type ScanProgress } from "../models/AgentAnalysis";
 import { n0, plural, shortDate } from "../lib/format";
 import { busyText, expired, useFlowOff, useOthersRunning, useRunFailures } from "../hooks/useAgentAnalysis";
-import { useAnalysis } from "./AnalysisContext";
+import { useAnalysis } from "./useAnalysis";
 
 const useStyles = makeStyles({
   meta: { color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },

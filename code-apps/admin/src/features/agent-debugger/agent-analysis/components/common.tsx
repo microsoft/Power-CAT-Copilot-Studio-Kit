@@ -93,15 +93,6 @@ export function Clipped({ text, children }: { text: string; children?: ReactNode
 /** Address of the Analyzer in the admin app's hash router; in-page links handle their clicks themselves. */
 export const AGENTS_HREF = "#/agent-debugger?view=analyzer";
 
-/** The element that scrolls this one: the admin app scrolls an inner panel, not the page. */
-export function scrollParent(el: HTMLElement | null): HTMLElement | null {
-  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
-    const o = getComputedStyle(p).overflowY;
-    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
-  }
-  return document.scrollingElement as HTMLElement | null;
-}
-
 /**
  * A breadcrumb link without a border. The admin app's Fluent version doesn't default BreadcrumbButton to "subtle" (and
  * its type doesn't list appearance), so it's passed here.

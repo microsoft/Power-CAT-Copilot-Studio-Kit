@@ -10,7 +10,8 @@ import {
 } from "../hooks/useAgentAnalysis";
 import { ANALYSIS, type AgentSummary, type OtherRun, type SavedAnalysis } from "../models/AgentAnalysis";
 import { ago, dateTime, plural } from "../lib/format";
-import { defaultRange, rangeOf, useAnalysis } from "./AnalysisContext";
+import { defaultRange, rangeOf } from "../lib/navigation";
+import { useAnalysis } from "./useAnalysis";
 import { AnalyzeDialog } from "./AnalyzeDialog";
 import { DataTable, type Column } from "./DataTable";
 import { AGENTS_HREF, EmptyState } from "./common";
@@ -56,14 +57,6 @@ const useStyles = makeStyles({
   fallback: { width: "32px", height: "32px", borderRadius: tokens.borderRadiusMedium, flexShrink: 0, display: "grid", placeItems: "center",
     backgroundColor: tokens.colorBrandBackground, color: tokens.colorNeutralForegroundOnBrand },
 });
-
-/** "today, 11:47" or "Sep 14". */
-export function analyzedWhen(iso: string) {
-  const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString()
-    ? `today, ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
-    : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
 
 /** The agent's own icon, else the default bot tile. */
 export function AgentIcon({ icon, size = 32 }: { icon?: string; size?: number }) {

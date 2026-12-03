@@ -6,18 +6,18 @@ import {
 } from "@fluentui/react-components";
 import { BookSearch20Regular, CheckmarkCircle20Regular, ChevronDown16Regular, ChevronRight16Regular, MoreHorizontal20Regular, QuestionCircle20Regular, ThumbLike20Regular, Timer20Regular } from "@fluentui/react-icons";
 import type { ConversationDigest } from "../models/AgentAnalysis";
-import { buildReview, type Review, type ReviewLens, type ReviewRow } from "../lib/review";
+import { LENSES, buildReview, type Review, type ReviewLens, type ReviewRow } from "../lib/review";
 import { SLOW_MS, conversationIdOf } from "../lib/analysis";
 import { outcomeOf } from "../lib/analysis";
-import { dateTime, ms, n0, plural, shortDate } from "../lib/format";
+import { analyzedWhen, dateTime, ms, n0, plural, shortDate } from "../lib/format";
 import { useDebuggerLink, useSavedAnalyses } from "../hooks/useAgentAnalysis";
-import { analyzedWhen } from "./AgentsScreen";
-import { TAB_LABEL, useAnalysis, type TabKey } from "./AnalysisContext";
+import { TAB_HOME, TAB_LABEL, type TabKey } from "../lib/navigation";
+import { useAnalysis } from "./useAnalysis";
 import { Clipped, EmptyState } from "./common";
-import { ActivityView, useViewsWithData } from "./Views";
+import { ActivityView } from "./Views";
+import { useViewsWithData } from "./useViewsWithData";
 import { Titled } from "./Info";
 
-export const LENSES: ReviewLens[] = ["errors", "latency", "knowledge", "feedback"];
 const LENS_LABEL: Record<ReviewLens, string> = { errors: "Errors", latency: "Latency", unrecognized: "Fallbacks", knowledge: "Knowledge", feedback: "Feedback" };
 const LENS_ICON: Record<ReviewLens, ReactNode> = {
   errors: <CheckmarkCircle20Regular />, latency: <Timer20Regular />, unrecognized: <QuestionCircle20Regular />, knowledge: <BookSearch20Regular />, feedback: <ThumbLike20Regular />,
@@ -34,8 +34,6 @@ function emptyCopy(lens: ReviewLens, m: Review["metrics"]): [string, string] {
 }
 /** Tabs in order. Review is labelled "Issues"; Tools holds agents and skills, Topics holds fallbacks and ambiguous messages. */
 const ORDER: (TabKey | "review")[] = ["usage", "review", "conversations", "users", "sessions", "tools", "prompts", "topics"];
-/** Older tab keys open the tab that now holds them. */
-export const TAB_HOME: Partial<Record<TabKey, TabKey>> = { agents: "tools", skills: "tools", unrecognized: "topics", ambiguous: "topics" };
 const SHOWN = 3;
 
 const useStyles = makeStyles({

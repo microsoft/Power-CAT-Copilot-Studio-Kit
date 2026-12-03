@@ -152,7 +152,7 @@ function ConnectionReferenceRow({ d }: { d: SetupStatus }) {
   const available = useAvailableConnections(ref.connectorId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const connections = available.data ?? [];
+  const connections = useMemo(() => available.data ?? [], [available.data]);
   const current = useMemo(() => connections.find((c) => connectionKey(c.name) === connectionKey(ref.connectionId)), [connections, ref.connectionId]);
   const hiddenMapping = !!ref.connectionId && !current && available.isSuccess;
 

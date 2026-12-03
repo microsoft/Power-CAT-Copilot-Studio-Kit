@@ -5,6 +5,7 @@ import { errorGroups, feedbackStats, isTrivialTopic, latency, promptStats, unrec
 import { ms, plural } from "./format";
 
 export type ReviewLens = "errors" | "latency" | "unrecognized" | "knowledge" | "feedback";
+export const LENSES: ReviewLens[] = ["errors", "latency", "knowledge", "feedback"];
 export type ReviewTone = "danger" | "warning" | "success";
 
 export interface ReviewRow {
@@ -185,10 +186,10 @@ export function buildReview(all: ConversationDigest[], visible: ConversationDige
   });
 
   const knowledge: ReviewRow[] = promptStats(visible).filter((p) => p.noAnswer > 0).sort((a, b) => b.noAnswer - a.noAnswer).map((p): ReviewRow => {
-    const convs = byNewest(byId, p.convs);
+    const convs = byNewest(byId, p.noAnswerConvs);
     return {
-      key: `kn:${p.key}`, title: p.text, tags: p.topics.slice(0, 1).map(([t]) => t), tone: "warning", toneLabel: "No answer", share: pct(p.convs.length),
-      meta: `found nothing ${plural(p.noAnswer, "time")}`, last: p.last,
+      key: `kn:${p.key}`, title: p.text, tags: p.topics.slice(0, 1).map(([t]) => t), tone: "warning", toneLabel: "No answer", share: pct(p.noAnswerConvs.length),
+      meta: `found nothing ${plural(p.noAnswer, "time")}`, last: p.noAnswerLast,
       cause: "Knowledge was searched but returned nothing usable.", recommendation: "Add a source that covers this question, or check that the existing source is indexed.",
       convs, asked: Object.fromEntries(convs.map((id) => [id, p.text])),
     };

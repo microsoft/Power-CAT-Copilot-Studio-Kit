@@ -6,21 +6,24 @@ import {
 import { ArrowClockwise20Regular, ArrowLeft16Regular, BotSparkle20Regular, CalendarLtr20Regular, DataUsage20Regular } from "@fluentui/react-icons";
 import { useFeatureTelemetry } from "../../../shared/hooks/useFeatureTelemetry";
 import { copilotTheme } from "./theme/theme";
-import { AnalysisProvider, useAnalysis, type TabKey } from "./components/AnalysisContext";
+import { AnalysisProvider } from "./components/AnalysisContext";
+import { useAnalysis } from "./components/useAnalysis";
+import type { TabKey } from "./lib/navigation";
 import { AgentIcon, AgentsScreen as AgentsGrid } from "./components/AgentsScreen";
 import { AnalyzeDialog } from "./components/AnalyzeDialog";
 import { BackBar, PageTransition } from "./components/Navigation";
 import { ScanStatus } from "./components/ScanStatus";
 import { SettingsScreen } from "./components/SettingsScreen";
-import { GeneralView, LENSES, ReviewScreen } from "./components/ReviewScreen";
-import type { ReviewLens } from "./lib/review";
+import { GeneralView, ReviewScreen } from "./components/ReviewScreen";
+import { LENSES, type ReviewLens } from "./lib/review";
 import { DiagnoseScreen } from "./components/DiagnoseScreen";
 import { TOASTER_ID } from "./components/common";
 import {
   ConversationsView, PromptsView, SessionsView, ToolsView, TopicsView, UsersView,
 } from "./components/Views";
 import { ConversationDetail, DebuggerButton } from "./components/Drawers";
-import { AGENTS_HREF, CrumbButton, EmptyState, OutcomeDot, SectionCard, scrollParent } from "./components/common";
+import { AGENTS_HREF, CrumbButton, EmptyState, OutcomeDot, SectionCard } from "./components/common";
+import { scrollParent } from "./lib/dom";
 import { busyText, expired, useAgents, useConversationList, useOthersRunning, useScanPreview } from "./hooks/useAgentAnalysis";
 import { MIN_TURNS, OUTCOME, OUTCOMES, outcomeOf, type Outcome } from "./lib/analysis";
 import { dateTime, n0, plural, shortDate } from "./lib/format";
