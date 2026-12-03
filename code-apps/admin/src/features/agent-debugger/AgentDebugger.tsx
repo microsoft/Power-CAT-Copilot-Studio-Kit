@@ -266,10 +266,10 @@ function formatDateForPicker(date?: Date | null): string {
 
 const AgentAnalysisPage = lazy(() => import("./agent-analysis/AgentAnalysisPage"));
 
-/** Agent Debugger: one conversation step by step, or (?view=agents) every analyzed agent across its conversations. */
+/** Agent Debugger: one conversation step by step, or (?view=analyzer) every analyzed agent across its conversations. */
 export default function AgentDebugger() {
   const [searchParams] = useSearchParams();
-  if (searchParams.get("view") === "agents")
+  if (searchParams.get("view")?.toLowerCase() === "analyzer")
     return (
       <Suspense fallback={<Spinner label="Loading agents" />}>
         <AgentAnalysisPage />
@@ -1004,7 +1004,7 @@ function ConversationDebugger() {
               appearance="transparent"
               className="w-btn outline"
               onClick={() => {
-                window.location.hash = "/agent-debugger?view=agents";
+                window.location.hash = "/agent-debugger?view=analyzer";
               }}
             >
               <Bot20Regular className="w-ic" />

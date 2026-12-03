@@ -91,7 +91,7 @@ export function Clipped({ text, children }: { text: string; children?: ReactNode
   );
 }
 /** Address of the Analyzer in the admin app's hash router; in-page links handle their clicks themselves. */
-export const AGENTS_HREF = "#/agent-debugger?view=agents";
+export const AGENTS_HREF = "#/agent-debugger?view=analyzer";
 
 /** The element that scrolls this one: the admin app scrolls an inner panel, not the page. */
 export function scrollParent(el: HTMLElement | null): HTMLElement | null {

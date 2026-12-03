@@ -208,7 +208,7 @@ You don't need to pick an agent, a conversation, or a session. Snapshot analysis
 
 Agent Debugger can be opened with a conversation already loaded by passing these query parameters: `conversationId`, `environmentUrl`, and `agentId` (the `botid`). If a parameter is missing, or no agent you can access matches the link, a message explains what went wrong. You can then pick the agent and conversation yourself.
 
-To open the Analyzer instead, use `view=agents`.
+To open the Analyzer instead, use `view=analyzer`.
 
 ---
 
