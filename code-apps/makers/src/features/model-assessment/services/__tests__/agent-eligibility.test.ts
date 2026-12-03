@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   agents: vi.fn(),
   add: vi.fn(),
-  environments: vi.fn(),
+  currentId: vi.fn(),
   saveKit: vi.fn(),
   updateTracked: vi.fn(),
 }));
@@ -19,7 +19,7 @@ vi.mock('../agent-discovery-service', async (importOriginal) => ({
 }));
 vi.mock('../agent-environments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../agent-environments')>()),
-  listAgentEnvironments: mocks.environments,
+  getCurrentEnvironmentId: mocks.currentId,
 }));
 vi.mock('../model-assessment-service', () => ({
   saveKitSettings: mocks.saveKit,
@@ -44,9 +44,9 @@ const tracked = (overrides: Partial<TrackedAgentVM>): TrackedAgentVM => ({
   pass: 0, fail: 0, ...overrides,
 } as TrackedAgentVM);
 
-/** Every environment has one MODELCHECK agent with the same bot id; Kit configs are empty. */
+/** Each environment has one MODELCHECK agent with the same bot id; Kit configs are empty. */
 function mockEnvironments(failing: string[] = []) {
-  mocks.environments.mockResolvedValue([KIT_ENV, OTHER_ENV]);
+  mocks.currentId.mockResolvedValue(KIT_ENV.id);
   mocks.agents.mockImplementation(async (organization: string) => {
     if (failing.includes(organization)) throw new Error('Forbidden');
     return [{ botId: BOT, name: 'Agent', schema: 'agent' }];
@@ -104,7 +104,7 @@ describe('syncEligibleAgents', () => {
     mockEnvironments();
     mocks.add.mockResolvedValue({ success: true, id: 'new' });
 
-    await syncEligibleAgents([]);
+    await syncEligibleAgents([], OTHER_ENV);
 
     expect(mocks.list).toHaveBeenCalledWith('current', ENTITY_SET.kitConfiguration, {
       select: 'cat_copilotconfigurationid,cat_agentidentifier,cat_environmentid,cat_dataverseurl',
@@ -113,42 +113,49 @@ describe('syncEligibleAgents', () => {
     });
   });
 
-  it('tracks the same bot id in two environments as two agents', async () => {
+  it('reads only the selected environment', async () => {
     mockEnvironments();
-    mocks.add.mockImplementation(async (_agent, _kit, environment: AgentEnvironment) =>
-      ({ success: true, id: `TRACKED-${environment.id}` }));
+    mocks.add.mockResolvedValue({ success: true, id: 'new' });
 
-    const sync = await syncEligibleAgents([]);
+    await syncEligibleAgents([], OTHER_ENV);
 
-    expect(mocks.add).toHaveBeenCalledTimes(2);
-    expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ botId: BOT }), undefined, KIT_ENV);
-    expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ botId: BOT }), undefined, OTHER_ENV);
-    expect(Object.keys(sync.agents).sort()).toEqual(['tracked-kit-env', 'tracked-other-env']);
-    expect(sync.changed).toBe(true);
+    expect(mocks.agents).toHaveBeenCalledTimes(1);
+    expect(mocks.agents).toHaveBeenCalledWith(OTHER_ENV.organization);
   });
 
-  it('reports an environment that cannot be read and keeps the others', async () => {
-    mockEnvironments([OTHER_ENV.organization]);
+  it('tracks a bot id already tracked in another environment as a new agent', async () => {
+    mockEnvironments();
+    mocks.add.mockResolvedValue({ success: true, id: 'TRACKED-OTHER' });
     const kitAgent = tracked({
-      id: 'Kit-Agent', environmentId: KIT_ENV.id, environmentUrl: KIT_ENV.url, environmentName: KIT_ENV.name,
+      id: 'kit-agent', environmentId: KIT_ENV.id, environmentUrl: KIT_ENV.url, environmentName: KIT_ENV.name,
     });
+
+    const sync = await syncEligibleAgents([kitAgent], OTHER_ENV);
+
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ botId: BOT }), undefined, OTHER_ENV);
+    expect(Object.keys(sync.agents)).toEqual(['tracked-other']);
+    expect(sync).toMatchObject({ unavailable: false, changed: true });
+  });
+
+  it('reports an environment that cannot be read', async () => {
+    mockEnvironments([OTHER_ENV.organization]);
     const otherAgent = tracked({
       id: 'other-agent', environmentId: OTHER_ENV.id, environmentUrl: OTHER_ENV.url, environmentName: OTHER_ENV.name,
     });
 
-    const sync = await syncEligibleAgents([kitAgent, otherAgent]);
+    const sync = await syncEligibleAgents([otherAgent], OTHER_ENV);
 
-    expect(sync.unavailableEnvironments).toEqual(['Other']);
-    expect(Object.keys(sync.agents)).toEqual(['kit-agent']);
+    expect(sync).toEqual({ agents: {}, unavailable: true, changed: false });
     expect(mocks.add).not.toHaveBeenCalled();
-    expect(sync.changed).toBe(false);
   });
 
   it('matches an agent tracked without an environment to the Kit environment and backfills it', async () => {
-    mockEnvironments([OTHER_ENV.organization]);
+    mockEnvironments();
 
-    const sync = await syncEligibleAgents([tracked({ id: 'legacy' })]);
+    const sync = await syncEligibleAgents([tracked({ id: 'legacy' })], KIT_ENV);
 
+    expect(mocks.currentId).not.toHaveBeenCalled();
     expect(mocks.add).not.toHaveBeenCalled();
     expect(mocks.updateTracked).toHaveBeenCalledWith('legacy', {
       cat_environmentid: KIT_ENV.id,

@@ -46,7 +46,7 @@ An agent can be assessed with either of two test engines. **Their results are ne
 
 ### Key capabilities
 
-- **Automatic agent discovery.** Agents with a `MODELCHECK` evaluation test set or a pipeline-enabled Kit Agent Configuration are listed and tracked automatically, from every environment you can access.
+- **Automatic agent discovery.** Agents with a `MODELCHECK` evaluation test set or a pipeline-enabled Kit Agent Configuration are listed and tracked automatically. Pick any environment you can access; the current environment is shown by default.
 - **Baseline capture.** The first run records how the agent performs on its current model.
 - **Model change detection.** The flow reads the agent's model from Copilot Studio and compares it with the last assessed model.
 - **In-app model switch.** You can pick the new model from the app. For Kit tests, the app also publishes the agent.
@@ -96,7 +96,7 @@ To assess agents in other environments, the users of both connections must also 
 
 ### 3.3 Make an agent eligible
 
-An agent appears in Model Assessment as soon as it meets **either** condition below. The app checks every environment that has Dataverse and that you can access, not only the Copilot Agent Kit environment. Eligible agents are added to the tracked-agents table automatically, with their environment.
+An agent appears in Model Assessment as soon as it meets **either** condition below. The app checks the environment selected in the **Environment** picker (the Copilot Agent Kit environment by default). You can pick any environment that has Dataverse and that you can access. Eligible agents are added to the tracked-agents table automatically, with their environment.
 
 **Option A: Copilot Studio evaluations**
 
@@ -128,14 +128,14 @@ Agent Configurations are stored in the Copilot Agent Kit environment. A configur
 
 ### 4.2 Find an agent
 
-The **Agents** grid lists every eligible agent with its **Environment**, **Previous model**, **Current model**, **Regression**, **Last run** and **Latest results** (pass, fail and error counts).
+The **Agents** grid lists the eligible agents in the selected environment with their **Previous model**, **Current model**, **Regression**, **Last run** and **Latest results** (pass, fail and error counts).
 
+- Use the **Environment** picker to choose the environment. It shows the current environment by default, and you can type to find an environment. The app reads only the selected environment.
 - Use the filter chips **All**, **Needs attention**, **Critical**, **Warning** and **Healthy**.
-- When the agents are in more than one environment, use the environment filter to show one environment.
-- Search by agent name or environment name.
+- Search by agent name.
 - Select **Refresh agents** to reload.
 
-If the app can't read the agents of an environment, it lists that environment in a warning and hides its agents until they can be read. Select **Retry** to read them again.
+If the app can't read the agents of the selected environment, it shows a warning. Select **Retry** to read them again, or choose another environment.
 
 ![Model Assessment agents grid](media/model-assessment/02-model-assessment-agents.png)
 
@@ -632,7 +632,7 @@ erDiagram
 | *"Couldn't load assessment data from Dataverse."* | The app isn't connected to the environment with the Model Assessment tables, or you lack a role | Use the right environment and assign **CSK - Maker** or **CSK - Administrator**. Select **Retry**. |
 | *"…flow is turned off, so the assessment can't start."* | A Model Assessment flow is off | Turn the flow on (see [3.1](#31-turn-on-the-model-assessment-flows)). |
 | *"Request wasn't picked up"* / *"Kit tests weren't picked up"* | The flow didn't start within 6 minutes | Turning the flow on doesn't start the request that's already waiting. Check that the flow is on, then select **Start again**. |
-| *"Couldn't read agents from this environment…"* | The app couldn't list the agents of that environment: you lack access, or the environment is unavailable | Make sure you have a role in that environment, then select **Retry**. The agents of the other environments are still listed. |
+| *"Couldn't read agents from …"* | The app couldn't list the agents of the selected environment: you lack access, or the environment is unavailable | Make sure you have a role in that environment, then select **Retry**, or choose another environment. |
 | Another user is already assessing the agent | Only one assessment per agent at a time | Wait for it to finish. If a run never finishes, its lock expires after 45 minutes; the next assessment reclaims it and marks that run **Stale**. |
 | **Failed**, Connector: *"The Copilot Studio connection used by the assessment flow is missing or not set up…"* | `cat_CopilotStudioKitAutomatedTests` has no connection | Set the connection reference (see [3.2](#32-set-up-the-connection-references)). |
 | *"Connection lacks permission to this agent"* | The tracked agent's **Source Status** is **Access Denied** | Make sure the agent still exists and is shared with the user of the Copilot Studio connection. |
