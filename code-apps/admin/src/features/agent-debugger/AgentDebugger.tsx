@@ -239,6 +239,8 @@ interface TranscriptAnalysisProps {
   botId: string;
   agentName: string;
   transcriptId: string;
+  /** Changes on every Analyze, so the same conversation is read again and newer sessions show up. */
+  requestId: number;
 }
 
 interface SnapshotAnalysisProps {
@@ -264,7 +266,21 @@ function formatDateForPicker(date?: Date | null): string {
   });
 }
 
+const AgentAnalysisPage = lazy(() => import("./agent-analysis/AgentAnalysisPage"));
+
+/** Agent Debugger: one conversation step by step, or (?view=analyzer) every analyzed agent across its conversations. */
 export default function AgentDebugger() {
+  const [searchParams] = useSearchParams();
+  if (searchParams.get("view")?.toLowerCase() === "analyzer")
+    return (
+      <Suspense fallback={<Spinner label="Loading agents" />}>
+        <AgentAnalysisPage />
+      </Suspense>
+    );
+  return <ConversationDebugger />;
+}
+
+function ConversationDebugger() {
   useFeatureTelemetry('agent-debugger-load', 'Agent Debugger');
   const [searchParams] = useSearchParams();
   const styles = useStyles();
@@ -440,6 +456,7 @@ export default function AgentDebugger() {
         botId: matchedAgent.botId ?? "",
         agentName: matchedAgent.name,
         transcriptId: conversationId,
+        requestId: Date.now(),
       } : null);
     }, 0);
 
@@ -906,6 +923,7 @@ export default function AgentDebugger() {
       botId: selectedAgent.botId ?? "",
       agentName: selectedAgent.name,
       transcriptId: selectedTranscriptName,
+      requestId: Date.now(),
     });
   };
 
@@ -985,6 +1003,17 @@ export default function AgentDebugger() {
                 processes and connected agents.
               </p>
             </div>
+            <Button
+              type="button"
+              appearance="transparent"
+              className="w-btn outline"
+              onClick={() => {
+                window.location.hash = "/agent-debugger?view=analyzer";
+              }}
+            >
+              <Bot20Regular className="w-ic" />
+              Analyzer
+            </Button>
             <Button
               type="button"
               appearance="transparent"
@@ -1291,7 +1320,7 @@ export default function AgentDebugger() {
               {analysisProps ? (
                 analysisProps.mode === "transcript" ? (
                   <AnalysisWorkspace
-                    key={`transcript-${analysisProps.agentId}-${analysisProps.transcriptId}`}
+                    key={`transcript-${analysisProps.agentId}-${analysisProps.transcriptId}-${analysisProps.requestId}`}
                     enableAnalysisExport
                     exportActionTarget={exportActionTarget}
                     agentId={analysisProps.agentId}
