@@ -1,6 +1,6 @@
 /**
- * Decides which agents Model Assessment shows: agents in any environment the
- * maker can access with an active Copilot Studio evaluation test set named with
+ * Decides which agents Model Assessment shows: agents in the selected
+ * environment with an active Copilot Studio evaluation test set named with
  * MODELCHECK or a pipeline-enabled Kit Agent Configuration for that environment.
  * Eligible agents are tracked automatically, and each agent's engine is kept
  * consistent with what is set up, so makers never add or remove agents by hand.
@@ -22,16 +22,12 @@ import {
 } from './agent-discovery-service';
 import {
   CURRENT_ORG,
+  getCurrentEnvironmentId,
   kitConfigurationTargets,
-  listAgentEnvironments,
   sameId,
-  settleWithLimit,
   type AgentEnvironment,
 } from './agent-environments';
 import { saveKitSettings, updateTrackedAgent } from './model-assessment-service';
-
-/** Environments read at the same time. */
-const ENVIRONMENT_CONCURRENCY = 4;
 
 export interface EligibleAgent extends Omit<DiscoveredAgent, 'harness'>, AgentEnginesVM {
   kitConfigurationIds: string[];
@@ -114,10 +110,10 @@ export interface EligibleAgentState {
 }
 
 export interface EligibilitySync {
-  /** Per tracked-agent id (lowercase); only eligible agents are present. */
+  /** Per tracked-agent id (lowercase); only eligible agents in the environment are present. */
   agents: Record<string, EligibleAgentState>;
-  /** Names of environments whose agents could not be read. */
-  unavailableEnvironments: string[];
+  /** The environment's agents could not be read. */
+  unavailable: boolean;
   /** Tracked agents were added or updated, so the tracked data must be re-read. */
   changed: boolean;
 }
@@ -137,17 +133,21 @@ function needsEnvironment(agent: TrackedAgentVM, environment: AgentEnvironment):
     || (Boolean(environment.name) && !agent.environmentName);
 }
 
-export async function syncEligibleAgents(tracked: readonly TrackedAgentVM[]): Promise<EligibilitySync> {
-  const [environments, kitConfigurations] = await Promise.all([listAgentEnvironments(), listKitConfigurations()]);
-  const currentId = environments.find((environment) => environment.current)?.id ?? '';
-  const settled = await settleWithLimit(
-    environments,
-    ENVIRONMENT_CONCURRENCY,
-    (environment) => listEligibleAgents(environment, kitConfigurations),
-  );
-  const eligible = settled.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-  const unavailableEnvironments = settled.flatMap((result, index) =>
-    result.status === 'rejected' ? [environments[index].name] : []);
+/** Tracks the eligible agents in one environment and returns their state. */
+export async function syncEligibleAgents(
+  tracked: readonly TrackedAgentVM[],
+  environment: AgentEnvironment,
+): Promise<EligibilitySync> {
+  const [currentId, kitConfigurations] = await Promise.all([
+    environment.current ? environment.id : getCurrentEnvironmentId(),
+    listKitConfigurations(),
+  ]);
+  let eligible: EligibleAgent[];
+  try {
+    eligible = await listEligibleAgents(environment, kitConfigurations);
+  } catch {
+    return { agents: {}, unavailable: true, changed: false };
+  }
 
   const trackedByKey = new Map(tracked.flatMap((agent) => agent.copilotAgentId
     ? [[agentKey(trackedEnvironmentId(agent, currentId), agent.copilotAgentId), agent] as const]
@@ -180,5 +180,5 @@ export async function syncEligibleAgents(tracked: readonly TrackedAgentVM[]): Pr
       changed = true;
     }
   }));
-  return { agents, unavailableEnvironments, changed };
+  return { agents, unavailable: false, changed };
 }

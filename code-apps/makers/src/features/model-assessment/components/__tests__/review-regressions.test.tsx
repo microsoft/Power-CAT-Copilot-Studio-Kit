@@ -52,7 +52,7 @@ vi.mock('../WelcomeTour', () => ({
 }));
 vi.mock('../../hooks/useModelAssessment', async importOriginal => ({
   ...await importOriginal<typeof import('../../hooks/useModelAssessment')>(),
-  useAssessmentData: (...args: unknown[]) => ({ unavailableEnvironments: [], ...mocks.assessment(...args) }),
+  useAssessmentData: (...args: unknown[]) => ({ environmentUnavailable: false, ...mocks.assessment(...args) }),
 }));
 
 let root: Root;
@@ -236,39 +236,59 @@ describe('review interaction regressions', () => {
     expect(mocks.refetch).toHaveBeenCalledOnce();
   });
 
-  it('lists agents from every environment with an environment filter, search and unavailable-environment warning', async () => {
-    mocks.assessment.mockReturnValue({
-      agents: [
-        { ...agent, id: 'kit-agent', name: 'Kit agent', environmentId: 'env-kit', environmentName: 'Kit env' },
-        { ...agent, id: 'other-agent', name: 'Other agent', environmentId: 'env-other', environmentName: 'Sales env' },
-      ],
-      runs: [], history: [], results: [], refetch: mocks.refetch, unavailableEnvironments: ['Locked env'],
-    });
-    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
-    const names = () => [...document.querySelectorAll('button[data-agent-details]')].map(node => node.textContent);
-    expect(names()).toEqual(['Kit agent', 'Other agent']);
-    expect(container.textContent).toContain('Sales env');
-    expect(container.querySelector('[aria-label="Environment filter"]')).not.toBeNull();
-    expect(container.textContent).toContain("Couldn't read agents from this environment: Locked env.");
-    await click(button('Retry'));
-    expect(mocks.refetch).toHaveBeenCalledOnce();
+  describe('environment picker', () => {
+    const KIT_ENV = { id: 'env-kit', name: 'Kit env', url: '', organization: 'current', current: true };
+    const SALES_ENV = {
+      id: 'env-sales', name: 'Sales env', url: 'https://sales.crm.dynamics.com/',
+      organization: 'https://sales.crm.dynamics.com/', current: false,
+    };
 
-    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search agents"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'sales');
-      search.dispatchEvent(new Event('input', { bubbles: true }));
+    beforeEach(() => {
+      mocks.query.mockImplementation((options: { queryKey: readonly unknown[] }) =>
+        options.queryKey[1] === 'environments'
+          ? { data: [KIT_ENV, SALES_ENV], isError: false, isFetching: false }
+          : { data: undefined, isError: false, isFetching: false });
+      mocks.assessment.mockReturnValue({
+        agents: [agent], runs: [], history: [], results: [], refetch: mocks.refetch,
+      });
     });
-    expect(names()).toEqual(['Other agent']);
-  });
 
-  it('hides the environment filter when every agent is in one environment', async () => {
-    mocks.assessment.mockReturnValue({
-      agents: [{ ...agent, environmentId: 'env-kit', environmentName: 'Kit env' }],
-      runs: [], history: [], results: [], refetch: mocks.refetch,
+    const picker = () => container.querySelector<HTMLInputElement>('input[aria-label="Environment"]')!;
+
+    it('loads the current environment by default', async () => {
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      expect(picker().value).toBe('Kit env');
+      expect(mocks.assessment).toHaveBeenLastCalledWith(KIT_ENV);
+      expect(mocks.assessment.mock.calls.every(([environment]) => environment === KIT_ENV)).toBe(true);
+      expect(container.textContent).not.toContain("Couldn't read agents");
     });
-    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
-    expect(container.querySelector('[aria-label="Environment filter"]')).toBeNull();
-    expect(container.textContent).not.toContain("Couldn't read agents");
+
+    it('loads only the environment the maker picks', async () => {
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      await click(picker());
+      const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === 'Sales env');
+      expect(option).toBeDefined();
+      await click(option as HTMLElement);
+      expect(mocks.assessment).toHaveBeenLastCalledWith(SALES_ENV);
+      expect(picker().value).toBe('Sales env');
+    }, 30_000); // Fluent's listbox takes seconds to mount in jsdom, more when the machine is busy.
+
+    it('warns when the selected environment cannot be read', async () => {
+      mocks.assessment.mockReturnValue({
+        agents: [], runs: [], history: [], results: [], refetch: mocks.refetch, environmentUnavailable: true,
+      });
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      expect(container.textContent).toContain("Couldn't read agents from Kit env.");
+      await click(button('Retry'));
+      expect(mocks.refetch).toHaveBeenCalledOnce();
+    });
+
+    it('shows the picker while the environments load', async () => {
+      mocks.query.mockReturnValue({ data: undefined, isError: false, isFetching: true });
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      expect(picker().placeholder).toBe('Current environment');
+      expect(mocks.assessment).toHaveBeenLastCalledWith(undefined);
+    });
   });
 
   it('uses the updated guidance in all four tour steps', async () => {
@@ -284,7 +304,7 @@ describe('review interaction regressions', () => {
       'Need guidance?',
     ];
     const descriptions = [
-      'Your eligible agents are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the search box or the regression status filter to find the one you need.',
+      'Your eligible agents in the selected environment are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the environment picker, the search box or the regression status filter to find the one you need.',
       'Select an agent to capture a baseline. Then change its model, assess the new model, and compare the runs.',
       'Regression shows whether the new model performed better or worse than the previous one. Latest results shows how many test cases passed, failed, or ended in an error.',
       'Open Help to read the Model Assessment documentation or to take this tour again.',

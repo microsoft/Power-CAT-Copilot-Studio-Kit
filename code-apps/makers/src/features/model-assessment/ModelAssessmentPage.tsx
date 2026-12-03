@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardPreview,
   Body1Strong,
-  Dropdown,
+  Combobox,
   FluentProvider,
   Menu,
   MenuItem,
@@ -32,7 +32,7 @@ import {
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
+import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, BuildingRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
 import {
   isRegression,
   previousModelsByAgent,
@@ -42,7 +42,8 @@ import {
   type TrackedAgentVM,
 } from './contracts/model-assessment';
 import { isComparableRun, isScoredRun } from './contracts/comparison-utils';
-import { useAgentDetail, useAssessmentData } from './hooks/useModelAssessment';
+import { useAgentDetail, useAgentEnvironments, useAssessmentData } from './hooks/useModelAssessment';
+import { CURRENT_ORG, type AgentEnvironment } from './services/agent-environments';
 import { AgentsGrid } from './components/AgentsGrid';
 import { AgentDrawer } from './components/AgentDrawer';
 import { CompareDialog } from './components/CompareDialog';
@@ -119,7 +120,9 @@ const useStyles = makeStyles({
     maxWidth: '100%',
   },
   searchScope: { width: '300px', minWidth: 0, maxWidth: '100%' },
-  environmentFilter: { minWidth: '200px', maxWidth: '100%' },
+  environmentPicker: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, minWidth: 0, maxWidth: '100%' },
+  environmentLabel: { color: tokens.colorNeutralForeground3, whiteSpace: 'nowrap' },
+  environmentFilter: { minWidth: '200px', maxWidth: '260px' },
   search: { width: '100%', minWidth: 0, maxWidth: '400px', boxSizing: 'border-box' },
   gridCard: {
     padding: 0,
@@ -174,30 +177,24 @@ interface CompareState {
   trigger?: HTMLButtonElement;
 }
 
-const ALL_ENVIRONMENTS = 'all';
-
-const environmentKey = (agent: TrackedAgentVM): string =>
-  (agent.environmentId || agent.environmentName || '').toLowerCase();
-
-/** Environments of the listed agents, by name. */
-function agentEnvironments(agents: readonly TrackedAgentVM[]): Array<{ key: string; name: string }> {
-  const byKey = new Map<string, string>();
-  for (const agent of agents) {
-    const key = environmentKey(agent);
-    if (key && !byKey.has(key)) byKey.set(key, agent.environmentName || agent.environmentId || key);
-  }
-  return [...byKey].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
-}
+/** Picker value of an environment; the Kit environment is the default. */
+const environmentKey = (environment: AgentEnvironment): string =>
+  environment.current ? CURRENT_ORG : environment.id.toLowerCase();
 
 export default function ModelAssessmentPage() {
   useFeatureTelemetry('model-assessment', 'Model Assessment');
   const styles = useStyles();
   const navigate = useNavigate();
-  const data = useAssessmentData();
+  const { data: environments = [] } = useAgentEnvironments();
+  const [environmentChoice, setEnvironmentChoice] = useState(CURRENT_ORG);
+  const [environmentInput, setEnvironmentInput] = useState<string | undefined>();
+  // A chosen environment that is no longer listed falls back to the Kit environment.
+  const environment = environments.find((env) => environmentKey(env) === environmentChoice)
+    ?? environments.find((env) => env.current);
+  const data = useAssessmentData(environment);
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [environmentFilter, setEnvironmentFilter] = useState(ALL_ENVIRONMENTS);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | undefined>();
@@ -214,7 +211,7 @@ export default function ModelAssessmentPage() {
   const tourSteps: TourStep[] = [
     {
       title: 'Choose an agent to assess',
-      body: 'Your eligible agents are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the search box or the regression status filter to find the one you need.',
+      body: 'Your eligible agents in the selected environment are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the environment picker, the search box or the regression status filter to find the one you need.',
       target: filtersRef,
       position: 'below',
     },
@@ -267,27 +264,24 @@ export default function ModelAssessmentPage() {
     }
   };
 
-  const environments = useMemo(() => agentEnvironments(data.agents), [data.agents]);
-  // A filter on an environment that no longer has agents falls back to all environments.
-  const activeEnvironment = environments.some((env) => env.key === environmentFilter)
-    ? environmentFilter
-    : ALL_ENVIRONMENTS;
-
   const filteredAgents = useMemo(() => {
     const q = query.trim().toLowerCase();
     return data.agents
       .filter(
         (a) =>
           matchesFilter(a) &&
-          (activeEnvironment === ALL_ENVIRONMENTS || environmentKey(a) === activeEnvironment) &&
           (q === '' ||
             a.name.toLowerCase().includes(q) ||
-            a.schema.toLowerCase().includes(q) ||
-            (a.environmentName?.toLowerCase().includes(q) ?? false)),
+            a.schema.toLowerCase().includes(q)),
       )
       .map((a) => withModelState(a, prevByAgent.get(a.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.agents, prevByAgent, query, filter, activeEnvironment]);
+  }, [data.agents, prevByAgent, query, filter]);
+
+  const environmentQuery = environmentInput?.trim().toLowerCase();
+  const environmentOptions = environmentQuery
+    ? environments.filter((env) => env.name.toLowerCase().includes(environmentQuery))
+    : environments;
 
   // Keep the page in range when filters or refreshes shrink the list.
   const pageCount = Math.max(1, Math.ceil(filteredAgents.length / pageSize));
@@ -428,11 +422,11 @@ export default function ModelAssessmentPage() {
         </MessageBar>
       )}
 
-      {!data.isError && data.unavailableEnvironments.length > 0 && (
+      {!data.isError && data.environmentUnavailable && (
         <MessageBar intent="warning">
           <MessageBarBody>
-            Couldn&apos;t read agents from {data.unavailableEnvironments.length === 1 ? 'this environment' : 'these environments'}:{' '}
-            {data.unavailableEnvironments.join(', ')}. Their agents are hidden until they can be read.
+            Couldn&apos;t read agents from {environment?.name ?? 'this environment'}. Check that you have
+            access to it, or choose another environment.
           </MessageBarBody>
           <MessageBarActions>
             <Button onClick={() => void data.refetch()}>Retry</Button>
@@ -474,23 +468,32 @@ export default function ModelAssessmentPage() {
                     </ToggleButton>
                   ))}
                 </div>
-                {environments.length > 1 && (
-                  <Dropdown
+                <div className={styles.environmentPicker}>
+                  <BuildingRegular fontSize={16} color={tokens.colorNeutralForeground3} aria-hidden />
+                  <Body1 className={styles.environmentLabel}>Environment:</Body1>
+                  <Combobox
                     className={styles.environmentFilter}
-                    aria-label="Environment filter"
-                    value={environments.find((env) => env.key === activeEnvironment)?.name ?? 'All environments'}
-                    selectedOptions={[activeEnvironment]}
+                    aria-label="Environment"
+                    placeholder="Current environment"
+                    value={environmentInput ?? environment?.name ?? ''}
+                    selectedOptions={environment ? [environmentKey(environment)] : []}
+                    onChange={(e) => setEnvironmentInput(e.target.value)}
+                    onOpenChange={(_, d) => {
+                      if (!d.open) setEnvironmentInput(undefined);
+                    }}
                     onOptionSelect={(_, d) => {
-                      setEnvironmentFilter(d.optionValue ?? ALL_ENVIRONMENTS);
+                      setEnvironmentInput(undefined);
+                      if (!d.optionValue || d.optionValue === environmentChoice) return;
+                      setEnvironmentChoice(d.optionValue);
+                      setSelectedId(undefined);
                       setPageIndex(0);
                     }}
                   >
-                    <Option value={ALL_ENVIRONMENTS}>All environments</Option>
-                    {environments.map((env) => (
-                      <Option key={env.key} value={env.key}>{env.name}</Option>
+                    {environmentOptions.map((env) => (
+                      <Option key={environmentKey(env)} value={environmentKey(env)}>{env.name}</Option>
                     ))}
-                  </Dropdown>
-                )}
+                  </Combobox>
+                </div>
                 <FluentProvider
                   theme={{ ...copilotStudioReviewLightTheme, fontFamilyBase: modelAssessmentTheme.fontFamilyBase }}
                   applyStylesToPortals={false}

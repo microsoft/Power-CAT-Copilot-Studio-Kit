@@ -1,8 +1,8 @@
 /**
- * Environments Model Assessment looks for agents in: every Dataverse environment
- * the maker can access. The Kit environment (where the app runs and the
- * assessment data lives) uses the connector's `'current'` organization sentinel;
- * other environments use their Dataverse URL.
+ * Environments the maker can pick in Model Assessment: every Dataverse
+ * environment the maker can access. The Kit environment (where the app runs and
+ * the assessment data lives) uses the connector's `'current'` organization
+ * sentinel; other environments use their Dataverse URL.
  */
 
 import { MicrosoftDataverseService } from '../../../generated/services/MicrosoftDataverseService';
