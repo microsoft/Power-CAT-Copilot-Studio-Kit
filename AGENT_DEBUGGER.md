@@ -26,7 +26,7 @@ The **Agent Debugger** is a diagnostic tool in the **Copilot Agent Kit Admin** a
    - [Agent Insights](#agent-insights)
    - [Recommendations](#recommendations)
    - [Raw JSON](#raw-json)
-6. [Agents View](#agents-view)
+6. [Analyzer](#analyzer)
 7. [Troubleshooting](#troubleshooting)
 
 ---
@@ -208,7 +208,7 @@ You don't need to pick an agent, a conversation, or a session. Snapshot analysis
 
 Agent Debugger can be opened with a conversation already loaded by passing these query parameters: `conversationId`, `environmentUrl`, and `agentId` (the `botid`). If a parameter is missing, or no agent you can access matches the link, a message explains what went wrong. You can then pick the agent and conversation yourself.
 
-To open the Agents view instead, use `view=agents`.
+To open the Analyzer instead, use `view=agents`.
 
 ---
 
@@ -296,9 +296,9 @@ When no issues are found, the panel shows **No issues detected in this conversat
 
 ---
 
-## Agents View
+## Analyzer
 
-The Agents view analyzes **all conversations of an agent** at once, instead of one conversation. Use it to see where an agent breaks, why, and how often, then open any conversation in the debugger.
+The Analyzer analyzes **all conversations of an agent** at once, instead of one conversation. Use it to see where an agent breaks, why, and how often, then open any conversation in the debugger.
 
 Select **Analyzer** in the Agent Debugger header to open it. Select **Debug a conversation** to go back.
 

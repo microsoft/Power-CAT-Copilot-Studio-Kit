@@ -90,7 +90,7 @@ export function Clipped({ text, children }: { text: string; children?: ReactNode
     </Tooltip>
   );
 }
-/** Address of the Agents view in the admin app's hash router; in-page links handle their clicks themselves. */
+/** Address of the Analyzer in the admin app's hash router; in-page links handle their clicks themselves. */
 export const AGENTS_HREF = "#/agent-debugger?view=agents";
 
 /** The element that scrolls this one: the admin app scrolls an inner panel, not the page. */
