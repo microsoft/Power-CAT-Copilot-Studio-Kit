@@ -239,6 +239,8 @@ interface TranscriptAnalysisProps {
   botId: string;
   agentName: string;
   transcriptId: string;
+  /** Changes on every Analyze, so the same conversation is read again and newer sessions show up. */
+  requestId: number;
 }
 
 interface SnapshotAnalysisProps {
@@ -454,6 +456,7 @@ function ConversationDebugger() {
         botId: matchedAgent.botId ?? "",
         agentName: matchedAgent.name,
         transcriptId: conversationId,
+        requestId: Date.now(),
       } : null);
     }, 0);
 
@@ -920,6 +923,7 @@ function ConversationDebugger() {
       botId: selectedAgent.botId ?? "",
       agentName: selectedAgent.name,
       transcriptId: selectedTranscriptName,
+      requestId: Date.now(),
     });
   };
 
@@ -1316,7 +1320,7 @@ function ConversationDebugger() {
               {analysisProps ? (
                 analysisProps.mode === "transcript" ? (
                   <AnalysisWorkspace
-                    key={`transcript-${analysisProps.agentId}-${analysisProps.transcriptId}`}
+                    key={`transcript-${analysisProps.agentId}-${analysisProps.transcriptId}-${analysisProps.requestId}`}
                     enableAnalysisExport
                     exportActionTarget={exportActionTarget}
                     agentId={analysisProps.agentId}
