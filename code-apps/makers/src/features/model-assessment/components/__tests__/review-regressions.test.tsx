@@ -280,6 +280,30 @@ describe('review interaction regressions', () => {
     expect(mocks.refetch).toHaveBeenCalledOnce();
   });
 
+  it('filters agents by status from one dropdown', async () => {
+    mocks.assessment.mockReturnValue({
+      agents: [
+        { ...agent, name: 'Broken agent', regression: 'Critical' },
+        { ...agent, id: `${agent.id}-ok`, name: 'Fine agent', schema: 'fine', regression: 'Healthy' },
+      ],
+      runs: [], history: [], results: [], refetch: mocks.refetch,
+    });
+    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+    const status = button('Agent status filter');
+    expect(status.textContent).toBe('All statuses');
+    expect(container.querySelector('[role="group"][aria-label="Agent status filter"]')).toBeNull();
+    const grid = () => container.querySelector('tbody')!.textContent;
+    expect(grid()).toContain('Broken agent');
+    expect(grid()).toContain('Fine agent');
+    await click(status);
+    const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === 'Critical');
+    expect(option).toBeDefined();
+    await click(option as HTMLElement);
+    expect(status.textContent).toBe('Critical');
+    expect(grid()).toContain('Broken agent');
+    expect(grid()).not.toContain('Fine agent');
+  }, 30_000); // Fluent's listbox takes seconds to mount in jsdom, more when the machine is busy.
+
   describe('environment picker', () => {
     const KIT_ENV = { id: 'env-kit', name: 'Kit env', url: '', organization: 'current', current: true };
     const SALES_ENV = {

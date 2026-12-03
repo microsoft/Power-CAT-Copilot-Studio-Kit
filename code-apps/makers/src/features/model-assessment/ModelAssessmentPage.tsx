@@ -12,6 +12,7 @@ import {
   CardPreview,
   Body1Strong,
   Combobox,
+  Dropdown,
   FluentProvider,
   Menu,
   MenuItem,
@@ -26,13 +27,12 @@ import {
   Spinner,
   Subtitle2,
   Title2,
-  ToggleButton,
   Tooltip,
   Body1,
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, BuildingRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
+import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
 import {
   isRegression,
   previousModelsByAgent,
@@ -109,7 +109,8 @@ const useStyles = makeStyles({
     width: '100%',
     boxSizing: 'border-box',
   },
-  chips: { display: 'flex', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
+  // Same corner radius as the Agent Review search box beside these filters.
+  statusFilter: { minWidth: '180px', '--borderRadiusMedium': copilotStudioReviewLightTheme.borderRadiusMedium },
   filters: {
     display: 'flex',
     alignItems: 'center',
@@ -121,8 +122,12 @@ const useStyles = makeStyles({
     maxWidth: '100%',
   },
   searchScope: { width: '300px', minWidth: 0, maxWidth: '100%' },
-  environmentPicker: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, minWidth: 0, maxWidth: '100%' },
-  environmentFilter: { minWidth: '200px', maxWidth: '260px' },
+  environmentFilter: {
+    width: '280px',
+    minWidth: 0,
+    maxWidth: '100%',
+    '--borderRadiusMedium': copilotStudioReviewLightTheme.borderRadiusMedium,
+  },
   search: { width: '100%', minWidth: 0, maxWidth: '400px', boxSizing: 'border-box' },
   gridCard: {
     padding: 0,
@@ -161,8 +166,8 @@ const useStyles = makeStyles({
   },
 });
 
-const CHIPS: Array<{ id: string; label: string }> = [
-  { id: 'all', label: 'All' },
+const STATUS_FILTERS: Array<{ id: string; label: string }> = [
+  { id: 'all', label: 'All statuses' },
   { id: 'attention', label: 'Needs attention' },
   { id: 'Critical', label: 'Critical' },
   { id: 'Warning', label: 'Warning' },
@@ -451,50 +456,43 @@ export default function ModelAssessmentPage() {
                     onClick={() => void data.refetch()}
                   />
                 </Tooltip>
-                <div className={styles.chips} role="group" aria-label="Agent status filter">
-                  {CHIPS.map((chip) => (
-                    <ToggleButton
-                      key={chip.id}
-                      size="medium"
-                      shape="circular"
-                      appearance={filter === chip.id ? 'primary' : 'outline'}
-                      isAccessible
-                      checked={filter === chip.id}
-                      onClick={() => {
-                        setFilter(chip.id);
-                        setPageIndex(0);
-                      }}
-                    >
-                      {chip.label}
-                    </ToggleButton>
+                <Dropdown
+                  className={styles.statusFilter}
+                  aria-label="Agent status filter"
+                  value={STATUS_FILTERS.find((status) => status.id === filter)?.label ?? ''}
+                  selectedOptions={[filter]}
+                  onOptionSelect={(_, d) => {
+                    setFilter(d.optionValue ?? 'all');
+                    setPageIndex(0);
+                  }}
+                >
+                  {STATUS_FILTERS.map((status) => (
+                    <Option key={status.id} value={status.id}>{status.label}</Option>
                   ))}
-                </div>
-                <div className={styles.environmentPicker}>
-                  <BuildingRegular fontSize={16} color={tokens.colorNeutralForeground3} aria-hidden />
-                  <Combobox
-                    className={styles.environmentFilter}
-                    aria-label="Environment"
-                    placeholder="Current environment"
-                    value={environmentInput ?? environment?.name ?? ''}
-                    selectedOptions={environment ? [environmentKey(environment)] : []}
-                    onChange={(e) => setEnvironmentInput(e.target.value)}
-                    onOpenChange={(_, d) => {
-                      if (!d.open) setEnvironmentInput(undefined);
-                    }}
-                    onOptionSelect={(_, d) => {
-                      setEnvironmentInput(undefined);
-                      if (!d.optionValue || d.optionValue === environmentChoice) return;
-                      setEnvironmentChoice(d.optionValue);
-                      if (selectedId) dismissFinishedCheck(selectedId);
-                      setSelectedId(undefined);
-                      setPageIndex(0);
-                    }}
-                  >
-                    {environmentOptions.map((env) => (
-                      <Option key={environmentKey(env)} value={environmentKey(env)}>{env.name}</Option>
-                    ))}
-                  </Combobox>
-                </div>
+                </Dropdown>
+                <Combobox
+                  className={styles.environmentFilter}
+                  aria-label="Environment"
+                  placeholder="Current environment"
+                  value={environmentInput ?? environment?.name ?? ''}
+                  selectedOptions={environment ? [environmentKey(environment)] : []}
+                  onChange={(e) => setEnvironmentInput(e.target.value)}
+                  onOpenChange={(_, d) => {
+                    if (!d.open) setEnvironmentInput(undefined);
+                  }}
+                  onOptionSelect={(_, d) => {
+                    setEnvironmentInput(undefined);
+                    if (!d.optionValue || d.optionValue === environmentChoice) return;
+                    setEnvironmentChoice(d.optionValue);
+                    if (selectedId) dismissFinishedCheck(selectedId);
+                    setSelectedId(undefined);
+                    setPageIndex(0);
+                  }}
+                >
+                  {environmentOptions.map((env) => (
+                    <Option key={environmentKey(env)} value={environmentKey(env)}>{env.name}</Option>
+                  ))}
+                </Combobox>
                 <FluentProvider
                   theme={{ ...copilotStudioReviewLightTheme, fontFamilyBase: modelAssessmentTheme.fontFamilyBase }}
                   applyStylesToPortals={false}
