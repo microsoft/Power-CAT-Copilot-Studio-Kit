@@ -8,7 +8,7 @@ import {
 } from "@fluentui/react-components";
 import {
   ArrowDownload20Regular, ChatBubblesQuestion20Regular, ChatMultiple20Regular, CheckmarkCircle20Regular,
-  DataBarVertical20Regular, DoorArrowLeft20Regular, Filter20Regular, Open12Regular, People20Regular, Search20Regular, TextBulletListSquare20Regular, Wrench20Regular,
+  DataBarVertical20Regular, DoorArrowLeft20Regular, Filter20Regular, People20Regular, Search20Regular, TextBulletListSquare20Regular, Wrench20Regular,
 } from "@fluentui/react-icons";
 import type { ConversationDigest } from "../models/AgentAnalysis";
 import { DAY, channelName, dateTime, ms, n0, plural, shortDate } from "../lib/format";
@@ -167,10 +167,10 @@ function OpenInDebugger({ c }: { c: ConversationDigest }) {
   const link = useDebuggerLink(v.environment, v.agent, c.transcriptName);
   if (!link.data) return null;
   return (
-    <Tooltip content="Open in the Agent Debugger, in a new tab" relationship="description" withArrow>
+    <Tooltip content="Open in the Agent Debugger" relationship="description" withArrow>
       <a className={s.link} href={link.data}
         aria-label={`Open conversation ${conversationIdOf(c)} from ${dateTime(c.start)} in the Agent Debugger`}>
-        <span className={mergeClasses(s.ellipsis, s.idSmall)}>{conversationIdOf(c)}</span><Open12Regular />
+        <span className={mergeClasses(s.ellipsis, s.idSmall)}>{conversationIdOf(c)}</span>
       </a>
     </Tooltip>
   );

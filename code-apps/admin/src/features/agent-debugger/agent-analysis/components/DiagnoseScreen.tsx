@@ -4,8 +4,8 @@ import {
   Link, Subtitle1, Tab, TabList, Text, Toast, ToastTitle, Tooltip, makeStyles, mergeClasses, tokens, useToastController,
 } from "@fluentui/react-components";
 import {
-  BookOpen16Regular, CheckmarkCircle48Regular, Checkmark16Filled, ChevronLeft16Regular, ChevronRight16Regular, Clock16Filled, DoorArrowLeft16Regular,
-  Copy16Regular, Dismiss12Filled, ErrorCircle16Filled, Info16Filled, Lightbulb16Regular, Open16Regular, Warning16Filled,
+  BookOpen16Regular, Bug16Regular, CheckmarkCircle48Regular, Checkmark16Filled, ChevronLeft16Regular, ChevronRight16Regular, Clock16Filled, DoorArrowLeft16Regular,
+  Copy16Regular, Dismiss12Filled, ErrorCircle16Filled, Info16Filled, Lightbulb16Regular, Warning16Filled,
 } from "@fluentui/react-icons";
 import type { ConversationDigest } from "../models/AgentAnalysis";
 import { ERROR_COLOR, SLOW_COLOR } from "../lib/analysis";
@@ -13,7 +13,7 @@ import { issueKind, label, topMessages, type Issue, type Severity } from "../lib
 import { channelName, dateTime, ms as fmtMs, n0, plural, shortDate, DAY } from "../lib/format";
 import { useDebuggerLink } from "../hooks/useAgentAnalysis";
 import { useAnalysis } from "./AnalysisContext";
-import { TOASTER_ID } from "./common";
+import { AGENTS_HREF, TOASTER_ID } from "./common";
 
 const SEV: Record<Severity | "ok", { color: string; label: string; Icon: typeof ErrorCircle16Filled }> = {
   danger: { color: tokens.colorStatusDangerForeground1, label: "Fix first", Icon: ErrorCircle16Filled },
@@ -306,7 +306,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
       </section>
 
       <div className={s.actions}>
-        <Button as="a" href="#conversations" appearance="primary"
+        <Button as="a" href={AGENTS_HREF} appearance="primary"
           onClick={(e) => { e.preventDefault(); if (affected.some((x) => !x.userMsgs)) v.setHideGreeting(false); v.showConversations(issue.filter); }}>
           {issue.ids.length === 1 ? "Show the conversation" : `List all ${plural(issue.ids.length, "conversation")}`}
         </Button>
@@ -349,7 +349,7 @@ function Replay({ c, issue, color, index, total, onMove }: {
           <Button size="small" appearance="subtle" icon={<ChevronLeft16Regular />} disabled={index === 0} onClick={() => onMove(-1)} aria-label="Newer example" />
           <Caption1 className={s.rCount}>{index + 1} of {total}</Caption1>
           <Button size="small" appearance="subtle" icon={<ChevronRight16Regular />} disabled={index >= total - 1} onClick={() => onMove(1)} aria-label="Older example" />
-          {link.data && <Button as="a" size="small" icon={<Open16Regular />} href={link.data}>Agent Debugger</Button>}
+          {link.data && <Button as="a" size="small" icon={<Bug16Regular />} href={link.data}>Agent Debugger</Button>}
         </div>
       </div>
       <ol className={s.trail}>

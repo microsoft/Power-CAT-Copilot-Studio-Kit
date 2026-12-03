@@ -13,7 +13,7 @@ import { ago, dateTime, plural } from "../lib/format";
 import { defaultRange, rangeOf, useAnalysis } from "./AnalysisContext";
 import { AnalyzeDialog } from "./AnalyzeDialog";
 import { DataTable, type Column } from "./DataTable";
-import { EmptyState } from "./common";
+import { AGENTS_HREF, EmptyState } from "./common";
 
 type Kind = "running" | "failed" | "todo" | "failures" | "issues" | "clean" | "analyzed" | "expired";
 
@@ -129,7 +129,7 @@ export function AgentsScreen() {
     { key: "agent", label: "Agent", width: 340, sort: (r) => r.agent.toLowerCase(), render: (r) => (
       <span className={s.name}>
         <AgentIcon icon={r.icon} />
-        <Link className={s.nameText} appearance="subtle" href={`#agent/${encodeURIComponent(r.agent)}`} onClick={go(r)}>{r.agent}</Link>
+        <Link className={s.nameText} appearance="subtle" href={AGENTS_HREF} onClick={go(r)}>{r.agent}</Link>
       </span>) },
     { key: "last", label: "Last active", width: 150, sort: (r) => (r.last ? Date.parse(r.last) : 0),
       render: (r) => (r.last ? <Tooltip content={dateTime(r.last)} relationship="description" withArrow><Text>{ago(r.last)}</Text></Tooltip> : <Text>{ago(r.last)}</Text>) },
@@ -144,7 +144,7 @@ export function AgentsScreen() {
             : r.kind === "running"
             ? <Button size="small" icon={<Stop16Regular />} aria-label={`Stop analyzing ${r.agent}`} onClick={() => { void stopAgentScan(v.environment, r.agent).finally(() => saved.refetch()); }}>Stop</Button>
             : isDone(r)
-              ? <Link href={`#agent/${encodeURIComponent(r.agent)}`} onClick={go(r)} aria-label={`View analysis for ${r.agent}`}>View analysis</Link>
+              ? <Link href={AGENTS_HREF} onClick={go(r)} aria-label={`View analysis for ${r.agent}`}>View analysis</Link>
               : r.busy
                 ? <Tooltip content={busyText(r.busy)} relationship="description" withArrow>
                     <Link as="button" disabled disabledFocusable aria-label={`Analyze ${r.agent}`}>{r.kind === "failed" ? "Try again" : "Analyze"}</Link>
@@ -280,7 +280,7 @@ function AnalysisCell({ row: r, onOpen }: { row: Row; onOpen: () => void }) {
   // Counted, but no production conversation was long enough to count (for example, only test pane chats).
   const note = r.kind === "analyzed" && r.saved?.failed !== undefined ? "No production conversations to count" : "";
   const link = (
-    <Link href={`#agent/${encodeURIComponent(r.agent)}`} onClick={(e) => { e.preventDefault(); onOpen(); }} aria-label={`${head}, view analysis for ${r.agent}`} className={s.badgeLink}>
+    <Link href={AGENTS_HREF} onClick={(e) => { e.preventDefault(); onOpen(); }} aria-label={`${head}, view analysis for ${r.agent}`} className={s.badgeLink}>
       <Badge appearance="tint" shape="rounded" color={tone(r.kind)}>{head}</Badge>
     </Link>
   );

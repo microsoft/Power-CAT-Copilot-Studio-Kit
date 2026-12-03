@@ -1,10 +1,11 @@
-import { Component, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
-  Badge, Body1, Breadcrumb, BreadcrumbButton, BreadcrumbDivider, BreadcrumbItem, Button, Caption1, Dropdown, Field, Link, Option,
+  Badge, Body1, Breadcrumb, BreadcrumbDivider, BreadcrumbItem, Button, Caption1, Dropdown, Field, FluentProvider, Link, Option,
   Skeleton, SkeletonItem, Switch, Tab, TabList, Text, Title2, Toaster, Toolbar, Tooltip, makeStyles, tokens,
 } from "@fluentui/react-components";
 import { ArrowClockwise20Regular, ArrowLeft16Regular, BotSparkle20Regular, CalendarLtr20Regular, DataUsage20Regular } from "@fluentui/react-icons";
 import { useFeatureTelemetry } from "../../../shared/hooks/useFeatureTelemetry";
+import { copilotTheme } from "./theme/theme";
 import { AnalysisProvider, useAnalysis, type TabKey } from "./components/AnalysisContext";
 import { AgentIcon, AgentsScreen as AgentsGrid } from "./components/AgentsScreen";
 import { AnalyzeDialog } from "./components/AnalyzeDialog";
@@ -19,7 +20,7 @@ import {
   ConversationsView, PromptsView, SessionsView, ToolsView, TopicsView, UsersView,
 } from "./components/Views";
 import { ConversationDetail, DebuggerButton } from "./components/Drawers";
-import { EmptyState, OutcomeDot, SectionCard } from "./components/common";
+import { AGENTS_HREF, CrumbButton, EmptyState, OutcomeDot, SectionCard, scrollParent } from "./components/common";
 import { busyText, expired, useAgents, useConversationList, useOthersRunning, useScanPreview } from "./hooks/useAgentAnalysis";
 import { MIN_TURNS, OUTCOME, OUTCOMES, outcomeOf, type Outcome } from "./lib/analysis";
 import { dateTime, n0, plural, shortDate } from "./lib/format";
@@ -63,13 +64,14 @@ const STATUS_COLOR: Record<Outcome, "danger" | "warning" | "important" | "succes
 /** Agent Debugger's agent-wide view (?view=agents): every analyzed agent, and one agent's analysis across its conversations. */
 export default function AgentAnalysisPage() {
   useFeatureTelemetry("agent-debugger-agents-load", "Agent Debugger");
+  // Its own Copilot Studio theme, as when it was a separate app; the rest of the admin app keeps its theme.
   return (
-    <>
+    <FluentProvider theme={copilotTheme} style={{ background: "transparent" }}>
       <Toaster toasterId={TOASTER_ID} position="bottom" />
       <AnalysisProvider>
         <Shell />
       </AnalysisProvider>
-    </>
+    </FluentProvider>
   );
 }
 
@@ -79,11 +81,12 @@ function Shell() {
   const { scope } = v;
   const [drawer, setDrawer] = useState(false);
   // Each screen opens at the top, not at the scroll position of the one before.
-  useEffect(() => { window.scrollTo(0, 0); }, [v.screen, v.agent]);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { scrollParent(top.current)?.scrollTo(0, 0); }, [v.screen, v.agent]);
 
   return (
     <>
-      <div className={s.content}>
+      <div className={s.content} ref={top}>
         {v.screen === "settings" ? <Guard><SettingsScreen onBack={() => v.setScreen("agents")} /></Guard>
           : v.screen === "agents" || !v.agent ? <Guard><AgentsGrid /></Guard> : (
           <div className={s.analysis}>
@@ -128,9 +131,9 @@ function AnalysisHeader({ onAnalyze }: { onAnalyze: () => void }) {
   return (
     <>
       <Breadcrumb aria-label="Breadcrumb" className={s.crumbs}>
-        <BreadcrumbItem><BreadcrumbButton href="#agents" onClick={home}>Agent Debugger</BreadcrumbButton></BreadcrumbItem>
+        <BreadcrumbItem><CrumbButton href={AGENTS_HREF} onClick={home}>Agent Debugger</CrumbButton></BreadcrumbItem>
         <BreadcrumbDivider />
-        <BreadcrumbItem><BreadcrumbButton current>{v.agent}</BreadcrumbButton></BreadcrumbItem>
+        <BreadcrumbItem><CrumbButton current>{v.agent}</CrumbButton></BreadcrumbItem>
       </Breadcrumb>
       <header className={s.header}>
         <AgentIcon icon={icon} size={56} />
@@ -166,7 +169,7 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
       <main data-screen-id="analysis" data-ui-state="empty" className={s.main}>
         <SectionCard title="Analysis">
           <EmptyState icon={<BotSparkle20Regular />} title="No agent picked yet"
-            action={<Link href="#agents" onClick={(e) => { e.preventDefault(); v.setScreen("agents"); }}>Go to Agents</Link>}>
+            action={<Link href={AGENTS_HREF} onClick={(e) => { e.preventDefault(); v.setScreen("agents"); }}>Go to Agents</Link>}>
             Pick an agent on the Agents tab and analyze it.
           </EmptyState>
         </SectionCard>

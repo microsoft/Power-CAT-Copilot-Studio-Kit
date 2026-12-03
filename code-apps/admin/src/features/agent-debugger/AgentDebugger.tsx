@@ -1006,7 +1006,7 @@ function ConversationDebugger() {
               className="w-btn outline"
             >
               <Bot20Regular className="w-ic" />
-              Agents
+              Analyzer
             </Button>
             <Button
               type="button"

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link, makeStyles, tokens } from "@fluentui/react-components";
 import { ArrowLeft20Regular } from "@fluentui/react-icons";
 import { hasDrawer, pageKeyOf, useAnalysis } from "./AnalysisContext";
+import { AGENTS_HREF } from "./common";
 
 const useStyles = makeStyles({
   bar: {
@@ -44,7 +45,7 @@ export function BackBar() {
   const prev = crumbs[crumbs.length - 1];
 
   return (
-    <Link href="#back" onClick={(e) => { e.preventDefault(); v.backTo(prev.index); }}
+    <Link href={AGENTS_HREF} onClick={(e) => { e.preventDefault(); v.backTo(prev.index); }}
       style={{ display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXS, alignSelf: "flex-start" }}>
       <ArrowLeft20Regular aria-hidden />Back to {prev.label}
     </Link>

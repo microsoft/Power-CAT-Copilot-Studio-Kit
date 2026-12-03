@@ -4,7 +4,7 @@ import {
   Badge, Body1, Body1Strong, Button, Caption1, Card, CardHeader, CounterBadge, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Overflow, OverflowItem,
   Tab, TabList, Link, Tooltip, makeStyles, mergeClasses, tokens, useIsOverflowItemVisible, useOverflowMenu,
 } from "@fluentui/react-components";
-import { BookSearch20Regular, CheckmarkCircle20Regular, ChevronDown16Regular, ChevronRight16Regular, MoreHorizontal20Regular, Open12Regular, QuestionCircle20Regular, ThumbLike20Regular, Timer20Regular } from "@fluentui/react-icons";
+import { BookSearch20Regular, CheckmarkCircle20Regular, ChevronDown16Regular, ChevronRight16Regular, MoreHorizontal20Regular, QuestionCircle20Regular, ThumbLike20Regular, Timer20Regular } from "@fluentui/react-icons";
 import type { ConversationDigest } from "../models/AgentAnalysis";
 import { buildReview, type Review, type ReviewLens, type ReviewRow } from "../lib/review";
 import { SLOW_MS, conversationIdOf } from "../lib/analysis";
@@ -341,9 +341,9 @@ function Example({ c, asked, note }: { c: ConversationDigest; asked?: string; no
         {note && <Caption1 className={s.fg3}>{note}</Caption1>}
       </span>
       {link.data ? (
-        <Tooltip content="Open in the Agent Debugger, in a new tab" relationship="description" withArrow>
+        <Tooltip content="Open in the Agent Debugger" relationship="description" withArrow>
           <a className={s.link} href={link.data}>
-            <span className={s.idText}>{conversationIdOf(c)}</span><Open12Regular />
+            <span className={s.idText}>{conversationIdOf(c)}</span>
           </a>
         </Tooltip>
       ) : (

@@ -300,7 +300,7 @@ When no issues are found, the panel shows **No issues detected in this conversat
 
 The Agents view analyzes **all conversations of an agent** at once, instead of one conversation. Use it to see where an agent breaks, why, and how often, then open any conversation in the debugger.
 
-Select **Agents** in the Agent Debugger header to open it. Select **Debug a conversation** to go back.
+Select **Analyzer** in the Agent Debugger header to open it. Select **Debug a conversation** to go back.
 
 | Screen | What you see |
 |---|---|

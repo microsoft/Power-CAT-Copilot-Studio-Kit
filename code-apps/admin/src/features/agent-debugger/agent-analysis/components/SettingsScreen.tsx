@@ -2,7 +2,7 @@
 // Laid out like the Kit's Power Shield setup: collapsible sections, one card each, a row per item.
 import { useMemo, useState, type ReactNode } from "react";
 import {
-  Breadcrumb, BreadcrumbButton, BreadcrumbDivider, BreadcrumbItem, Button, Card, Dropdown, Link, MessageBar, MessageBarBody,
+  Breadcrumb, BreadcrumbDivider, BreadcrumbItem, Button, Card, Dropdown, Link, MessageBar, MessageBarBody,
   MessageBarTitle, Option, Spinner, Switch, Text, Title2, Tooltip, makeStyles, mergeClasses, tokens,
 } from "@fluentui/react-components";
 import {
@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { agentKeys, useAvailableConnections, useSetupStatus } from "../hooks/useAgentAnalysis";
 import { agentAnalysisService } from "../services/AgentAnalysisService";
 import type { SetupStatus } from "../models/AgentAnalysis";
+import { AGENTS_HREF, CrumbButton } from "./common";
 
 const useStyles = makeStyles({
   main: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
@@ -70,9 +71,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   return (
     <main className={s.main} data-screen-id="settings" data-ui-state={uiState}>
       <Breadcrumb aria-label="Breadcrumb" className={s.crumbs}>
-        <BreadcrumbItem><BreadcrumbButton href="#agents" onClick={back}>Agent Debugger</BreadcrumbButton></BreadcrumbItem>
+        <BreadcrumbItem><CrumbButton href={AGENTS_HREF} onClick={back}>Agent Debugger</CrumbButton></BreadcrumbItem>
         <BreadcrumbDivider />
-        <BreadcrumbItem><BreadcrumbButton current>Setup</BreadcrumbButton></BreadcrumbItem>
+        <BreadcrumbItem><CrumbButton current>Setup</CrumbButton></BreadcrumbItem>
       </Breadcrumb>
       <Title2 as="h1" className={s.title}>Setup</Title2>
 

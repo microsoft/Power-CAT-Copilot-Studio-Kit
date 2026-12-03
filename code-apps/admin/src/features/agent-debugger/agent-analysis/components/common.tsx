@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Badge, Body1, Caption1, Card, Subtitle2, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Badge, Body1, BreadcrumbButton, Caption1, Card, Subtitle2, Tooltip, makeStyles, mergeClasses, tokens, type BreadcrumbButtonProps } from "@fluentui/react-components";
 import { type ConversationDigest } from "../models/AgentAnalysis";
 import { OUTCOME, outcomeOf, type Outcome } from "../lib/analysis";
 import { channelName, plural } from "../lib/format";
@@ -89,4 +89,24 @@ export function Clipped({ text, children }: { text: string; children?: ReactNode
       <span ref={ref} className={s.clip}>{children ?? text}</span>
     </Tooltip>
   );
+}
+/** Address of the Agents view in the admin app's hash router; in-page links handle their clicks themselves. */
+export const AGENTS_HREF = "#/agent-debugger?view=agents";
+
+/** The element that scrolls this one: the admin app scrolls an inner panel, not the page. */
+export function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement as HTMLElement | null;
+}
+
+/**
+ * A breadcrumb link without a border. The admin app's Fluent version doesn't default BreadcrumbButton to "subtle" (and
+ * its type doesn't list appearance), so it's passed here.
+ */
+export function CrumbButton({ href, onClick, current, children }: { href?: string; onClick?: (e: React.MouseEvent) => void; current?: boolean; children: ReactNode }) {
+  const props = { href, onClick, current, children, appearance: "subtle" } as unknown as BreadcrumbButtonProps;
+  return <BreadcrumbButton {...props} />;
 }
