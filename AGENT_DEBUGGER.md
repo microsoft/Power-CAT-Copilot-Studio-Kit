@@ -26,8 +26,7 @@ The **Agent Debugger** is a diagnostic tool in the **Copilot Agent Kit Admin** a
    - [Agent Insights](#agent-insights)
    - [Recommendations](#recommendations)
    - [Raw JSON](#raw-json)
-6. [Analyzer](#analyzer)
-7. [Troubleshooting](#troubleshooting)
+6. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -208,8 +207,6 @@ You don't need to pick an agent, a conversation, or a session. Snapshot analysis
 
 Agent Debugger can be opened with a conversation already loaded by passing these query parameters: `conversationId`, `environmentUrl`, and `agentId` (the `botid`). If a parameter is missing, or no agent you can access matches the link, a message explains what went wrong. You can then pick the agent and conversation yourself.
 
-To open the Analyzer instead, use `view=analyzer`.
-
 ---
 
 ## Analysis View
@@ -293,35 +290,6 @@ When no issues are found, the panel shows **No issues detected in this conversat
 - **Raw JSON** in the Conversation preview header opens the full transcript. You can search it (**Search JSON…**), copy it, or **Download** it.
 - **Raw JSON** on a turn in Execution flow opens only that turn's activities. You can download it as `execution-flow-turn-N.json`.
 - Each inline JSON block has **Copy** and **Expand** actions. **Expand** opens the block in a larger dialog that you can search.
-
----
-
-## Analyzer
-
-The Analyzer analyzes **all conversations of an agent** at once, instead of one conversation. Use it to see where an agent breaks, why, and how often, then open any conversation in the debugger.
-
-Select **Analyzer** in the Agent Debugger header to open it. Select **Debug a conversation** to go back.
-
-| Screen | What you see |
-|---|---|
-| Agents | Every agent with conversations in the environment, when it was last active, and its last analysis: failures, issues, or **Expired**. |
-| General | Conversations analyzed, errors, typical reply time, knowledge searches, activity over time, and channels. |
-| Issues | Problems grouped by type (errors, latency, knowledge, feedback), each with the conversations it affects and steps to fix it. |
-| Conversations, Users, Sessions, Tools, Prompts, Topics | Each conversation, signed-in users, how sessions ended, tool calls, common prompts, and topic reach. |
-
-**How an analysis runs**
-
-1. Select **Analyze** and pick a period. The newest 10,000 conversations of the period are analyzed; **Analyze next 10,000** adds older ones.
-2. The **Agent Debugger | Analyze agent** flow reads the transcripts in batches. The `cat_AnalyzeConversations` plug-in summarizes each conversation into the **Agent Debugger Digest** table.
-3. Conversations appear as they're analyzed, and you can leave the page while the analysis runs. Only the person who started it can stop it.
-4. Results are shared: everyone who opens the agent sees the latest analysis.
-
-**Good to know**
-
-- Only conversations with 2 or more turns are shown (a message and its reply are 2). Test-pane chats are hidden unless **Production only** is off.
-- Conversations that can't be analyzed are listed with the reason.
-- Results are kept for 30 days. After that the analysis shows as **Expired**; analyze the agent again.
-- The **Setup** button checks the Dataverse connection reference and turns the Analyze agent flow on or off.
 
 ---
 
