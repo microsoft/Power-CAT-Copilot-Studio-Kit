@@ -109,7 +109,7 @@ const useStyles = makeStyles({
     width: '100%',
     boxSizing: 'border-box',
   },
-  chips: { display: 'flex', gap: tokens.spacingHorizontalXS, flexWrap: 'wrap' },
+  chips: { display: 'flex', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
   filters: {
     display: 'flex',
     alignItems: 'center',

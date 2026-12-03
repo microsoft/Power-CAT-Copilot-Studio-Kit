@@ -169,7 +169,7 @@ export function withRunSummary(
     lastRunStatus: latestRun ? runDisplayStatus(latestRun) : 'None',
     lastRunId: latestRun?.id,
     ...(lastRunModel ? { lastRunModel } : {}),
-    lastRunCompletedOn: latestRun?.completedOn ?? latestRun?.startedOn,
+    lastRunCompletedOn: latestRun?.completedOn ?? latestRun?.startedOn ?? latestRun?.createdOn,
     lastKit: latestRun?.kit,
     lastRunMessage: runNotice(latestRun)?.message,
     regression: latestCompletedAssessment?.regression ?? 'Not Assessed',
