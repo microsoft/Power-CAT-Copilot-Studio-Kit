@@ -43,6 +43,7 @@ import {
 } from './contracts/model-assessment';
 import { isComparableRun, isScoredRun } from './contracts/comparison-utils';
 import { useAgentDetail, useAgentEnvironments, useAssessmentData } from './hooks/useModelAssessment';
+import { dismissFinishedCheck } from './hooks/useAssessmentCheck';
 import { CURRENT_ORG, type AgentEnvironment } from './services/agent-environments';
 import { AgentsGrid } from './components/AgentsGrid';
 import { AgentDrawer } from './components/AgentDrawer';
@@ -329,6 +330,7 @@ export default function ModelAssessmentPage() {
   };
   const closeAgentDetails = () => {
     comparisonReturnFocusRef.current = null;
+    if (selectedId) dismissFinishedCheck(selectedId);
     setSelectedId(undefined);
   };
 
@@ -498,6 +500,7 @@ export default function ModelAssessmentPage() {
                       setEnvironmentInput(undefined);
                       if (!d.optionValue || d.optionValue === environmentChoice) return;
                       setEnvironmentChoice(d.optionValue);
+                      if (selectedId) dismissFinishedCheck(selectedId);
                       setSelectedId(undefined);
                       setPageIndex(0);
                     }}

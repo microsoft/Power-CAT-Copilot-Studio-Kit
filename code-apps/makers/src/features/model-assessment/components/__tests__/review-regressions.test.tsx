@@ -13,6 +13,7 @@ import { LOCK_RELEASED_MESSAGE, type EvaluationRunVM, type TrackedAgentVM } from
 import { copilotStudioReviewLightTheme } from '../../../agent-review-tool/agents-experience/components/copilotStudioReviewTheme';
 import { modelAssessmentTheme } from '../../theme/modelAssessmentTheme';
 import { AgentModelPublishError } from '../../services/model-update-service';
+import { dismissFinishedCheck } from '../../hooks/useAssessmentCheck';
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), poll: vi.fn(), active: vi.fn(), query: vi.fn(), agents: vi.fn(), refetch: vi.fn(), assessment: vi.fn(), cancel: vi.fn(),
@@ -907,6 +908,7 @@ describe('review interaction regressions', () => {
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
     await render(null);
+    dismissFinishedCheck(agent.id);
     await render(<CheckModelPanel agent={agent} />);
     expect(container.querySelector('[role="progressbar"]') === null).toBe(hidden);
   });
@@ -954,6 +956,31 @@ describe('review interaction regressions', () => {
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(document.querySelector('[role="progressbar"]')).not.toBeNull();
     expect(document.body.textContent).toContain('Want to try a different model?');
+  });
+
+  it('keeps the finished card when the agent briefly drops out of the page data, until the drawer closes', async () => {
+    vi.useFakeTimers();
+    const data = { runs: [], history: [], results: [], refetch: mocks.refetch };
+    mocks.assessment.mockReturnValue({ ...data, agents: [agent] });
+    const page = () => <MemoryRouter><ModelAssessmentPage /></MemoryRouter>;
+    await render(page());
+    await click(button(agent.name));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await click(button('Run baseline assessment'));
+    await act(async () => vi.advanceTimersByTimeAsync(4000));
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(document.body.textContent).toContain('Assessment finished');
+    // A reload that briefly misses the agent remounts the panel.
+    mocks.assessment.mockReturnValue({ ...data, agents: [] });
+    await render(page());
+    mocks.assessment.mockReturnValue({ ...data, agents: [agent] });
+    await render(page());
+    expect(document.body.textContent).toContain('Assessment finished');
+    await click(button('Close'));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await click(button(agent.name));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(document.body.textContent).not.toContain('Assessment finished');
   });
 
   it('shows why the assessment failed when the flow reports a failure', async () => {
