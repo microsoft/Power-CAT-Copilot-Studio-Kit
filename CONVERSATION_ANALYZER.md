@@ -1,10 +1,8 @@
-# Conversation Analyzer v2
+# Conversation Analyzer
 
 Conversation Analyzer allows makers to analyze the conversation transcripts of their Copilot Studio custom agents using custom prompts. The feature ships with two pre-canned prompts - **Sentiment Analysis** and **PII Analysis** - and supports custom prompts that can be created, saved, and reused. Using custom prompts to analyze conversations provides insights not available through traditional analytics.
 
 Conversation Analyzer uses the agent data in the Agent Inventory, so it must be populated first before using Conversation Analyzer.
-
-Version 2 provides four tabs: **Overview**, **Agents**, **Prompt insights**, and **Conversations**. The new **Conversations** tab lets you browse conversations in a selected environment, preview chats, and analyze selected conversations. The **Analysis results** dropdown lists agents that have been analyzed so you can open their results.
 
 Conversation analysis uses Copilot Credits.
 
@@ -67,6 +65,8 @@ Select **+ Create prompt** to create a custom prompt.
 ## Conversations tab
 
 The Conversations tab lists conversations for the selected environment, across all agents or a specific agent. You can review transcripts before deciding which conversations to analyze.
+
+The **Conversations** tab lets you browse conversations in a selected environment, preview chats, and analyze selected conversations. The **Analysis results** dropdown lists agents that have been analyzed so you can open their results.
 
 Use the following controls to narrow the list:
 
