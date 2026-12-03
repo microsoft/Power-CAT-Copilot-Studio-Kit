@@ -1,5 +1,5 @@
 /**
- * Copilot Studio agents in the app's environment, read through the
+ * Copilot Studio agents in an environment, read through the
  * commondataserviceforapps connector, and registration of tracked agents.
  */
 
@@ -7,6 +7,7 @@ import { MicrosoftDataverseService } from '../../../generated/services/Microsoft
 import { listDataverseRows } from '../../../shared/services/dataversePaging';
 import { ENTITY_SET, type KitSettingsVM } from '../contracts/model-assessment';
 import { kitSettingsItem } from './model-assessment-service';
+import type { AgentEnvironment } from './agent-environments';
 import { parseAgentConfiguration, parseModelNameHint } from './model-parser';
 
 const ACCEPT = 'application/json';
@@ -38,6 +39,8 @@ export interface AddAgentResult {
   success: boolean;
   duplicate: boolean;
   modelUnavailable?: boolean;
+  /** The new tracked-agent row. */
+  id?: string;
 }
 
 type Row = Record<string, unknown>;
@@ -66,7 +69,8 @@ function mapDiscoveredAgents(rows: Row[]): DiscoveredAgent[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function listBots(organization: string): Promise<DiscoveredAgent[]> {
+/** Active Copilot Studio agents in an environment. */
+export async function listAgentsInEnvironment(organization: string = CURRENT_ENV): Promise<DiscoveredAgent[]> {
   const rows = await listDataverseRows(organization, 'bots', {
     select: 'botid,name,schemaname,configuration,iconbase64',
     filter: 'statecode eq 0',
@@ -75,19 +79,18 @@ async function listBots(organization: string): Promise<DiscoveredAgent[]> {
   return mapDiscoveredAgents(rows);
 }
 
-async function getAgentCurrentModel(agent: DiscoveredAgent): Promise<string | undefined> {
-  return getLiveAgentModel(agent.botId);
-}
-
 /**
  * Read the model an agent is configured with right now in Copilot Studio (the
  * same detection the tracked-agent row was seeded with). Read-only: the stored
  * cat_currentmodel is the orchestrator's baseline for change detection and is
  * only advanced by an assessment run.
  */
-export async function getLiveAgentModel(botId: string): Promise<string | undefined> {
+export async function getLiveAgentModel(
+  botId: string,
+  organization: string = CURRENT_ENV,
+): Promise<string | undefined> {
   const bot = await MicrosoftDataverseService.ListRecordsWithOrganization(
-    CURRENT_ENV, 'bots', undefined, ACCEPT, undefined, undefined,
+    organization, 'bots', undefined, ACCEPT, undefined, undefined,
     'configuration', `botid eq ${botId}`, undefined, undefined, undefined, 1,
   );
   if (!bot.success) return undefined;
@@ -97,7 +100,7 @@ export async function getLiveAgentModel(botId: string): Promise<string | undefin
   if (configuration.isHarness) return configuration.model;
 
   const result = await MicrosoftDataverseService.ListRecordsWithOrganization(
-    CURRENT_ENV,
+    organization,
     'botcomponents',
     undefined,
     ACCEPT,
@@ -117,33 +120,34 @@ export async function getLiveAgentModel(botId: string): Promise<string | undefin
     .find((model): model is string => Boolean(model));
 }
 
-/** Agent icons (bots.iconbase64) as data URLs, keyed by lower-case bot id. */
-export async function getAgentIcons(): Promise<Record<string, string>> {
-  const rows = await listDataverseRows(CURRENT_ENV, 'bots', {
-    select: 'botid,iconbase64',
-    filter: 'statecode eq 0',
-  });
-  const icons: Record<string, string> = {};
-  for (const row of rows) {
-    const id = row['botid'];
-    const icon = typeof row['iconbase64'] === 'string' ? row['iconbase64'].trim() : '';
-    if (typeof id === 'string' && icon) {
-      icons[id.toLowerCase()] = icon.startsWith('data:') ? icon : `data:image/png;base64,${icon}`;
-    }
-  }
-  return icons;
+/** Agent icon as a data URL. */
+export function agentIconUrl(iconBase64: string | undefined): string | undefined {
+  const icon = iconBase64?.trim();
+  if (!icon) return undefined;
+  return icon.startsWith('data:') ? icon : `data:image/png;base64,${icon}`;
 }
 
-/** Assessable agents in the app's own environment. */
-export const listAgentsInCurrentEnv = (): Promise<DiscoveredAgent[]> => listBots(CURRENT_ENV);
+/** cat_trackedagent columns for the agent's environment. */
+export function environmentItem(environment: AgentEnvironment): Record<string, unknown> {
+  return {
+    cat_environmentid: environment.id || null,
+    cat_environmenturl: environment.url ?? null,
+    cat_environmentname: environment.name,
+  };
+}
 
 /**
  * Add a discovered agent to the tracked-agent table, capturing its current
- * model and initial history atomically. The `cat_agentkey` alternate key (cat_copilotagentid) makes this
- * idempotent — a repeat add surfaces as `duplicate`, not a hard error.
+ * model and initial history atomically. The `cat_agentkey` alternate key
+ * (cat_copilotagentid, cat_environmentid) makes this idempotent — a repeat add
+ * surfaces as `duplicate`, not a hard error.
  */
-export async function addTrackedAgent(agent: DiscoveredAgent, kit?: KitSettingsVM): Promise<AddAgentResult> {
-  const currentModel = await getAgentCurrentModel(agent);
+export async function addTrackedAgent(
+  agent: DiscoveredAgent,
+  kit?: KitSettingsVM,
+  environment?: AgentEnvironment,
+): Promise<AddAgentResult> {
+  const currentModel = await getLiveAgentModel(agent.botId, environment?.organization);
   if (!currentModel) {
     return { success: false, duplicate: false, modelUnavailable: true };
   }
@@ -156,6 +160,7 @@ export async function addTrackedAgent(agent: DiscoveredAgent, kit?: KitSettingsV
       cat_name: agent.name,
       cat_copilotagentid: agent.botId,
       cat_schemaname: agent.schema,
+      ...(environment ? environmentItem(environment) : {}),
       cat_sourcestatuscode: SOURCE_STATUS_ACTIVE,
       cat_currentmodel: currentModel,
       ...(kit ? kitSettingsItem(kit) : {}),
@@ -166,7 +171,10 @@ export async function addTrackedAgent(agent: DiscoveredAgent, kit?: KitSettingsV
       }],
     },
   );
-  if (result.success) return { success: true, duplicate: false };
+  if (result.success) {
+    const id = (result.data as Record<string, unknown> | undefined)?.['cat_trackedagentid'];
+    return { success: true, duplicate: false, ...(typeof id === 'string' ? { id } : {}) };
+  }
   const message = String(result.error ?? '').toLowerCase();
   const duplicate = message.includes('duplicate') || message.includes('cat_agentkey');
   return { success: false, duplicate };

@@ -48,7 +48,10 @@ export function shouldPollKit(run: EvaluationRunVM | undefined, kitEnabled: bool
 
 export function useKitOptions(agent: TrackedAgentVM, enabled: boolean) {
   return useQuery({
-    queryKey: ['mat', 'kit-options', agent.id, agent.schema, agent.copilotAgentId],
+    queryKey: [
+      'mat', 'kit-options', agent.id, agent.schema, agent.copilotAgentId,
+      agent.organization ?? 'current', agent.environmentId ?? '',
+    ],
     queryFn: () => getKitOptions(agent),
     enabled,
     staleTime: 5 * 60_000,

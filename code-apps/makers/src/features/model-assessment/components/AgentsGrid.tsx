@@ -75,6 +75,7 @@ const cmp = (a?: string, b?: string) => (a ?? '').localeCompare(b ?? '');
 /** Column ids (the results column is not sortable). */
 type ColumnId =
   | 'name'
+  | 'environment'
   | 'previousModel'
   | 'currentModel'
   | 'regression'
@@ -83,6 +84,7 @@ type ColumnId =
 
 const COLUMN_SIZING: TableColumnSizingOptions = {
   name: { idealWidth: 240, minWidth: 160 },
+  environment: { idealWidth: 170, minWidth: 120 },
   previousModel: { idealWidth: 150, minWidth: 110 },
   currentModel: { idealWidth: 150, minWidth: 110 },
   regression: { idealWidth: 130, minWidth: 110 },
@@ -123,6 +125,10 @@ export function AgentsGrid({
       createTableColumn<TrackedAgentVM>({
         columnId: 'name',
         compare: (a, b) => cmp(a.name, b.name),
+      }),
+      createTableColumn<TrackedAgentVM>({
+        columnId: 'environment',
+        compare: (a, b) => cmp(a.environmentName, b.environmentName),
       }),
       createTableColumn<TrackedAgentVM>({
         columnId: 'previousModel',
@@ -180,7 +186,7 @@ export function AgentsGrid({
         aria-label="Tracked agents"
         sortable
         ref={tableRef}
-        {...columnSizing_unstable.getTableProps({ style: { minWidth: 760 } })}
+        {...columnSizing_unstable.getTableProps({ style: { minWidth: 900 } })}
       >
         <TableHeader>
           <TableRow>
@@ -190,6 +196,13 @@ export function AgentsGrid({
               {...sortableHeaderProps('name')}
             >
               <span className={styles.nameHeader}>Agent Name</span>
+            </TableHeaderCell>
+            <TableHeaderCell
+              className={styles.headerCell}
+              {...columnSizing_unstable.getTableHeaderCellProps('environment')}
+              {...sortableHeaderProps('environment')}
+            >
+              Environment
             </TableHeaderCell>
             <TableHeaderCell
               className={styles.headerCell}
@@ -257,6 +270,12 @@ export function AgentsGrid({
                       {agent.name}
                     </Button>
                   </div>
+                </TableCell>
+                <TableCell
+                  className={styles.cell}
+                  {...columnSizing_unstable.getTableCellProps('environment')}
+                >
+                  <span className={styles.muted}>{agent.environmentName || '—'}</span>
                 </TableCell>
                 <TableCell
                   className={styles.cell}

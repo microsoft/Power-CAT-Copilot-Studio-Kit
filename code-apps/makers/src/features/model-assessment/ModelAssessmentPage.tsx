@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardPreview,
   Body1Strong,
+  Dropdown,
   FluentProvider,
   Menu,
   MenuItem,
@@ -20,6 +21,7 @@ import {
   MessageBar,
   MessageBarActions,
   MessageBarBody,
+  Option,
   SearchBox,
   Spinner,
   Subtitle2,
@@ -120,6 +122,7 @@ const useStyles = makeStyles({
     maxWidth: '100%',
   },
   searchScope: { width: '300px', minWidth: 0, maxWidth: '100%' },
+  environmentFilter: { minWidth: '200px', maxWidth: '100%' },
   search: { width: '100%', minWidth: 0, maxWidth: '400px', boxSizing: 'border-box' },
   gridCard: {
     padding: 0,
@@ -174,6 +177,21 @@ interface CompareState {
   trigger?: HTMLButtonElement;
 }
 
+const ALL_ENVIRONMENTS = 'all';
+
+const environmentKey = (agent: TrackedAgentVM): string =>
+  (agent.environmentId || agent.environmentName || '').toLowerCase();
+
+/** Environments of the listed agents, by name. */
+function agentEnvironments(agents: readonly TrackedAgentVM[]): Array<{ key: string; name: string }> {
+  const byKey = new Map<string, string>();
+  for (const agent of agents) {
+    const key = environmentKey(agent);
+    if (key && !byKey.has(key)) byKey.set(key, agent.environmentName || agent.environmentId || key);
+  }
+  return [...byKey].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export default function ModelAssessmentPage() {
   useFeatureTelemetry('model-assessment', 'Model Assessment');
   const styles = useStyles();
@@ -182,6 +200,7 @@ export default function ModelAssessmentPage() {
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
+  const [environmentFilter, setEnvironmentFilter] = useState(ALL_ENVIRONMENTS);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | undefined>();
@@ -252,19 +271,27 @@ export default function ModelAssessmentPage() {
     }
   };
 
+  const environments = useMemo(() => agentEnvironments(data.agents), [data.agents]);
+  // A filter on an environment that no longer has agents falls back to all environments.
+  const activeEnvironment = environments.some((env) => env.key === environmentFilter)
+    ? environmentFilter
+    : ALL_ENVIRONMENTS;
+
   const filteredAgents = useMemo(() => {
     const q = query.trim().toLowerCase();
     return data.agents
       .filter(
         (a) =>
           matchesFilter(a) &&
+          (activeEnvironment === ALL_ENVIRONMENTS || environmentKey(a) === activeEnvironment) &&
           (q === '' ||
             a.name.toLowerCase().includes(q) ||
-            a.schema.toLowerCase().includes(q)),
+            a.schema.toLowerCase().includes(q) ||
+            (a.environmentName?.toLowerCase().includes(q) ?? false)),
       )
       .map((a) => withModelState(a, prevByAgent.get(a.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.agents, prevByAgent, query, filter]);
+  }, [data.agents, prevByAgent, query, filter, activeEnvironment]);
 
   // Keep the page in range when filters or refreshes shrink the list.
   const pageCount = Math.max(1, Math.ceil(filteredAgents.length / pageSize));
@@ -416,6 +443,18 @@ export default function ModelAssessmentPage() {
         </MessageBar>
       )}
 
+      {!data.isError && data.unavailableEnvironments.length > 0 && (
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            Couldn&apos;t read agents from {data.unavailableEnvironments.length === 1 ? 'this environment' : 'these environments'}:{' '}
+            {data.unavailableEnvironments.join(', ')}. Their agents are hidden until they can be read.
+          </MessageBarBody>
+          <MessageBarActions>
+            <Button onClick={() => void data.refetch()}>Retry</Button>
+          </MessageBarActions>
+        </MessageBar>
+      )}
+
       <Card className={styles.gridCard}>
         <CardHeader header={{
           className: styles.gridHeader,
@@ -450,6 +489,23 @@ export default function ModelAssessmentPage() {
                     </ToggleButton>
                   ))}
                 </div>
+                {environments.length > 1 && (
+                  <Dropdown
+                    className={styles.environmentFilter}
+                    aria-label="Environment filter"
+                    value={environments.find((env) => env.key === activeEnvironment)?.name ?? 'All environments'}
+                    selectedOptions={[activeEnvironment]}
+                    onOptionSelect={(_, d) => {
+                      setEnvironmentFilter(d.optionValue ?? ALL_ENVIRONMENTS);
+                      setPageIndex(0);
+                    }}
+                  >
+                    <Option value={ALL_ENVIRONMENTS}>All environments</Option>
+                    {environments.map((env) => (
+                      <Option key={env.key} value={env.key}>{env.name}</Option>
+                    ))}
+                  </Dropdown>
+                )}
                 <FluentProvider
                   theme={{ ...copilotStudioReviewLightTheme, fontFamilyBase: modelAssessmentTheme.fontFamilyBase }}
                   applyStylesToPortals={false}

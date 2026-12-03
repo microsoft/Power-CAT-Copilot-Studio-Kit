@@ -46,7 +46,7 @@ An agent can be assessed with either of two test engines. **Their results are ne
 
 ### Key capabilities
 
-- **Automatic agent discovery.** Agents with a `MODELCHECK` evaluation test set or a pipeline-enabled Kit Agent Configuration are listed and tracked automatically.
+- **Automatic agent discovery.** Agents with a `MODELCHECK` evaluation test set or a pipeline-enabled Kit Agent Configuration are listed and tracked automatically, from every environment you can access.
 - **Baseline capture.** The first run records how the agent performs on its current model.
 - **Model change detection.** The flow reads the agent's model from Copilot Studio and compares it with the last assessed model.
 - **In-app model switch.** You can pick the new model from the app. For Kit tests, the app also publishes the agent.
@@ -89,12 +89,14 @@ If a flow is off, the app shows a message such as *"The Model Assessment | Run C
 2. Make sure **Copilot Studio Kit - Dataverse** (`cat_CopilotStudioAcceleratorDataverse`) has a connection.
 3. Make sure **Copilot Agent Kit - Automated Tests** (`cat_CopilotStudioKitAutomatedTests`) has a Microsoft Copilot Studio connection. The connection's user must have access to the agents you want to assess.
 
+To assess agents in other environments, the users of both connections must also have access to those environments and their agents. The flows always run in the Copilot Agent Kit environment.
+
 > [!IMPORTANT]
 > If the Copilot Studio connection reference is missing or has no connection, evaluation runs fail with error category **Connector** and the message *"The Copilot Studio connection used by the assessment flow is missing or not set up…"*.
 
 ### 3.3 Make an agent eligible
 
-An agent appears in Model Assessment as soon as it meets **either** condition below. Eligible agents are added to the tracked-agents table automatically.
+An agent appears in Model Assessment as soon as it meets **either** condition below. The app checks every environment that has Dataverse and that you can access, not only the Copilot Agent Kit environment. Eligible agents are added to the tracked-agents table automatically, with their environment.
 
 **Option A: Copilot Studio evaluations**
 
@@ -107,6 +109,8 @@ An agent appears in Model Assessment as soon as it meets **either** condition be
 
 1. In the Copilot Agent Kit, create an **Agent Configuration** (Test Automation) for the agent and turn on **Pipeline Enabled**.
 2. Create a Kit **test set** with tests for the agent.
+
+Agent Configurations are stored in the Copilot Agent Kit environment. A configuration applies to an agent in the environment that its **Environment ID** (or, if that is empty, its **Dataverse URL**) points to. A configuration with neither applies to agents in the Copilot Agent Kit environment. Kit tests always run from the Copilot Agent Kit environment.
 
 > [!NOTE]
 > Kit test automation supports standard agents only. Agents that run on the GitHub Copilot harness can be assessed only with Copilot Studio evaluations.
@@ -124,11 +128,14 @@ An agent appears in Model Assessment as soon as it meets **either** condition be
 
 ### 4.2 Find an agent
 
-The **Agents** grid lists every eligible agent with its **Previous model**, **Current model**, **Regression**, **Last run** and **Latest results** (pass, fail and error counts).
+The **Agents** grid lists every eligible agent with its **Environment**, **Previous model**, **Current model**, **Regression**, **Last run** and **Latest results** (pass, fail and error counts).
 
 - Use the filter chips **All**, **Needs attention**, **Critical**, **Warning** and **Healthy**.
-- Search by agent name.
+- When the agents are in more than one environment, use the environment filter to show one environment.
+- Search by agent name or environment name.
 - Select **Refresh agents** to reload.
+
+If the app can't read the agents of an environment, it lists that environment in a warning and hides its agents until they can be read. Select **Retry** to read them again.
 
 ![Model Assessment agents grid](media/model-assessment/02-model-assessment-agents.png)
 
@@ -271,7 +278,7 @@ sequenceDiagram
     App->>DV: Create cat_evaluationrun (Requested)
     DV--)F1: Trigger (row created)
     F1->>DV: Take per-agent lock, status Detecting
-    F1->>DV: Detect model (bots / botcomponents), find baseline
+    F1->>DV: Detect model (bots / botcomponents in the agent's environment), find baseline
     F1->>DV: Status Evaluation Running
     alt Kit tests selected
         DV--)F2: Trigger (status changed, Kit-mode guard)
@@ -571,7 +578,7 @@ The app caches each recommendation per pair of runs for the session, so reopenin
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| **Tracked Agent** (`cat_trackedagent`) | One row per agent being followed | Copilot Agent ID, Current Model (last assessed), Source Status, Run Kit tests, Kit agent configuration, test set |
+| **Tracked Agent** (`cat_trackedagent`) | One row per agent being followed, per environment | Copilot Agent ID, Environment ID, Environment URL, Environment Name, Current Model (last assessed), Source Status, Run Kit tests, Kit agent configuration, test set. The alternate key **Agent Key** (`cat_AgentKey`) on Copilot Agent ID and Environment ID keeps one row per agent and environment. |
 | **Model History** (`cat_modelhistory`) | Baseline and model-change events | Change Type (Baseline / Model Changed), Previous Model, Current Model, Originating Evaluation Run |
 | **Evaluation Run** (`cat_evaluationrun`) | One assessment request and its outcome | Status, Analysis Status, Regression Status, Error Category/Message, counts, Overall AI Analysis, Conversation/Evaluator Credits, Credits Partial, Compared To Run, Kit status/counts/message/AI summary, Kit test run |
 | **Evaluation Result** (`cat_evaluationresult`) | One row per test case × metric (Copilot Studio evaluations) | Test Set, Test Case, Utterance, Metric Type, Result Status, Result Reason, credits |
@@ -625,6 +632,7 @@ erDiagram
 | *"Couldn't load assessment data from Dataverse."* | The app isn't connected to the environment with the Model Assessment tables, or you lack a role | Use the right environment and assign **CSK - Maker** or **CSK - Administrator**. Select **Retry**. |
 | *"…flow is turned off, so the assessment can't start."* | A Model Assessment flow is off | Turn the flow on (see [3.1](#31-turn-on-the-model-assessment-flows)). |
 | *"Request wasn't picked up"* / *"Kit tests weren't picked up"* | The flow didn't start within 6 minutes | Turning the flow on doesn't start the request that's already waiting. Check that the flow is on, then select **Start again**. |
+| *"Couldn't read agents from this environment…"* | The app couldn't list the agents of that environment: you lack access, or the environment is unavailable | Make sure you have a role in that environment, then select **Retry**. The agents of the other environments are still listed. |
 | Another user is already assessing the agent | Only one assessment per agent at a time | Wait for it to finish. If a run never finishes, its lock expires after 45 minutes; the next assessment reclaims it and marks that run **Stale**. |
 | **Failed**, Connector: *"The Copilot Studio connection used by the assessment flow is missing or not set up…"* | `cat_CopilotStudioKitAutomatedTests` has no connection | Set the connection reference (see [3.2](#32-set-up-the-connection-references)). |
 | *"Connection lacks permission to this agent"* | The tracked agent's **Source Status** is **Access Denied** | Make sure the agent still exists and is shared with the user of the Copilot Studio connection. |

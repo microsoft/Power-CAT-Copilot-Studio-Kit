@@ -35,15 +35,19 @@ export interface ModelPickerProps {
   liveModel?: string;
   /** The agent in Copilot Studio, for models the list does not offer. */
   studioUrl?: string;
+  /** Dataverse organization of the agent's environment; `'current'` for the Kit environment. */
+  organization?: string;
 }
 
 /** Picks and saves a model, publishing the agent for Kit evaluations only. */
-export function ModelPicker({ botId, harness, kitMode = false, disabled = false, liveModel, studioUrl }: ModelPickerProps) {
+export function ModelPicker({
+  botId, harness, kitMode = false, disabled = false, liveModel, studioUrl, organization = 'current',
+}: ModelPickerProps) {
   const styles = useStyles();
   const selectStyles = useAssessmentSelectStyles();
-  const update = useUpdateAgentModel(botId, harness, kitMode);
-  const publishFailure = useModelPublishFailure(botId);
-  const preview = usePreviewModelsEnabled();
+  const update = useUpdateAgentModel(botId, harness, kitMode, organization);
+  const publishFailure = useModelPublishFailure(botId, organization);
+  const preview = usePreviewModelsEnabled(organization);
   const allowPreview = preview.data !== false;
   const options = modelOptionsFor(harness, liveModel, allowPreview);
   const selected = update.isPending ? update.variables : options.find((option) => sameModel(option.code, liveModel));

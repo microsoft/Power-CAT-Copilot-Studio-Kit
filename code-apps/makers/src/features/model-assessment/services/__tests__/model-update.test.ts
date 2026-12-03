@@ -77,6 +77,18 @@ describe('updateAgentModel', () => {
     expect(finished).toBe(true);
   });
 
+  it('reads, saves and publishes the agent in its own environment', async () => {
+    const org = 'https://sales.crm.dynamics.com/';
+    mocks.list
+      .mockResolvedValueOnce([{ publishedon: null }])
+      .mockResolvedValueOnce([component])
+      .mockResolvedValueOnce([{ publishedon: PUBLISHED_ON }]);
+    await updateAgentModel(BOT_ID, false, { code: 'GPT41' }, true, org);
+    expect(mocks.list.mock.calls.map((call) => call[0])).toEqual([org, org, org]);
+    expect(mocks.update.mock.calls[0][2]).toBe(org);
+    expect(mocks.publish.mock.calls[0][0]).toBe(org);
+  });
+
   it('confirms publication for an agent that has never been published', async () => {
     mocks.list
       .mockResolvedValueOnce([{ publishedon: null }])
