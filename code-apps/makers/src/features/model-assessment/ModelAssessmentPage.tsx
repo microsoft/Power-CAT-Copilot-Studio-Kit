@@ -121,7 +121,6 @@ const useStyles = makeStyles({
   },
   searchScope: { width: '300px', minWidth: 0, maxWidth: '100%' },
   environmentPicker: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, minWidth: 0, maxWidth: '100%' },
-  environmentLabel: { color: tokens.colorNeutralForeground3, whiteSpace: 'nowrap' },
   environmentFilter: { minWidth: '200px', maxWidth: '260px' },
   search: { width: '100%', minWidth: 0, maxWidth: '400px', boxSizing: 'border-box' },
   gridCard: {
@@ -470,7 +469,6 @@ export default function ModelAssessmentPage() {
                 </div>
                 <div className={styles.environmentPicker}>
                   <BuildingRegular fontSize={16} color={tokens.colorNeutralForeground3} aria-hidden />
-                  <Body1 className={styles.environmentLabel}>Environment:</Body1>
                   <Combobox
                     className={styles.environmentFilter}
                     aria-label="Environment"
