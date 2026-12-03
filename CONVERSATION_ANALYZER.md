@@ -10,7 +10,7 @@ Conversation analysis uses Copilot Credits.
 
 The Overview tab provides a high-level dashboard of analysis activity across all agents. Key metrics displayed include:
 
-- **Total Agents** - total count of agents from Agent Inventory.
+- **Total Agents** - total count of agents from Agent Inventory with conversation transcripts available.
 - **Agents Analyzed** - number (and percentage) of agents that have been analyzed.
 - **Conversations Analyzed** - total conversations processed.
 - **PII Exposure** - number and percentage of analyzed conversations with PII exposure.
