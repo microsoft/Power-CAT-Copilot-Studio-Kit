@@ -52,7 +52,7 @@ vi.mock('../WelcomeTour', () => ({
 }));
 vi.mock('../../hooks/useModelAssessment', async importOriginal => ({
   ...await importOriginal<typeof import('../../hooks/useModelAssessment')>(),
-  useAssessmentData: mocks.assessment,
+  useAssessmentData: (...args: unknown[]) => ({ unavailableEnvironments: [], ...mocks.assessment(...args) }),
 }));
 
 let root: Root;
@@ -234,6 +234,41 @@ describe('review interaction regressions', () => {
     expect(container.textContent).toContain('8/10');
     await click(button('Refresh agents'));
     expect(mocks.refetch).toHaveBeenCalledOnce();
+  });
+
+  it('lists agents from every environment with an environment filter, search and unavailable-environment warning', async () => {
+    mocks.assessment.mockReturnValue({
+      agents: [
+        { ...agent, id: 'kit-agent', name: 'Kit agent', environmentId: 'env-kit', environmentName: 'Kit env' },
+        { ...agent, id: 'other-agent', name: 'Other agent', environmentId: 'env-other', environmentName: 'Sales env' },
+      ],
+      runs: [], history: [], results: [], refetch: mocks.refetch, unavailableEnvironments: ['Locked env'],
+    });
+    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+    const names = () => [...document.querySelectorAll('button[data-agent-details]')].map(node => node.textContent);
+    expect(names()).toEqual(['Kit agent', 'Other agent']);
+    expect(container.textContent).toContain('Sales env');
+    expect(container.querySelector('[aria-label="Environment filter"]')).not.toBeNull();
+    expect(container.textContent).toContain("Couldn't read agents from this environment: Locked env.");
+    await click(button('Retry'));
+    expect(mocks.refetch).toHaveBeenCalledOnce();
+
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search agents"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'sales');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(names()).toEqual(['Other agent']);
+  });
+
+  it('hides the environment filter when every agent is in one environment', async () => {
+    mocks.assessment.mockReturnValue({
+      agents: [{ ...agent, environmentId: 'env-kit', environmentName: 'Kit env' }],
+      runs: [], history: [], results: [], refetch: mocks.refetch,
+    });
+    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+    expect(container.querySelector('[aria-label="Environment filter"]')).toBeNull();
+    expect(container.textContent).not.toContain("Couldn't read agents");
   });
 
   it('uses the updated guidance in all four tour steps', async () => {

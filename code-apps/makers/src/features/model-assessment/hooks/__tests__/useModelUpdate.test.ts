@@ -64,18 +64,32 @@ describe('model update hooks', () => {
     const options = mocks.mutation.mock.calls[0][0];
     const model = { code: 'GPT41' };
     await options.mutationFn(model);
-    expect(mocks.update).toHaveBeenCalledExactlyOnceWith('bot', false, model, kitMode);
-    expect(options.mutationKey).toEqual(['mat', 'update-model', 'bot']);
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith('bot', false, model, kitMode, 'current');
+    expect(options.mutationKey).toEqual(['mat', 'update-model', 'current', 'bot']);
     expect(options.gcTime).toBe(Infinity);
     await options.onSettled();
     expect(mocks.invalidate).toHaveBeenCalledWith({ queryKey: ['mat', 'live-models'] });
     expect(mocks.invalidate).toHaveBeenCalledWith({ queryKey: ['mat', 'kit-options'] });
   });
 
+  it('updates the agent in its own environment, keyed apart from the same bot id elsewhere', async () => {
+    const org = 'https://Other.crm.dynamics.com/';
+    useUpdateAgentModel('bot', false, false, org);
+    const options = mocks.mutation.mock.calls[0][0];
+    const model = { code: 'GPT41' };
+    await options.mutationFn(model);
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith('bot', false, model, false, org);
+    expect(options.mutationKey).toEqual(['mat', 'update-model', 'https://other.crm.dynamics.com/', 'bot']);
+    useModelUpdating('bot', org);
+    expect(mocks.mutating).toHaveBeenCalledWith({
+      mutationKey: ['mat', 'update-model', 'https://other.crm.dynamics.com/', 'bot'],
+    });
+  });
+
   it('keeps the assessment locked for the duration of the model mutation', () => {
     mocks.mutating.mockReturnValue(1);
     expect(useModelUpdating('bot')).toBe(true);
-    expect(mocks.mutating).toHaveBeenCalledWith({ mutationKey: ['mat', 'update-model', 'bot'] });
+    expect(mocks.mutating).toHaveBeenCalledWith({ mutationKey: ['mat', 'update-model', 'current', 'bot'] });
     mocks.mutating.mockReturnValue(0);
     expect(useModelUpdating('bot')).toBe(false);
   });
@@ -85,7 +99,7 @@ describe('model update hooks', () => {
     mocks.state.mockReturnValue([null, failure]);
     expect(useModelPublishFailure('bot')).toBe(failure);
     expect(mocks.state).toHaveBeenCalledWith({
-      filters: { mutationKey: ['mat', 'update-model', 'bot'] },
+      filters: { mutationKey: ['mat', 'update-model', 'current', 'bot'] },
       select: expect.any(Function),
     });
   });

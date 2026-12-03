@@ -74,6 +74,13 @@ export interface TrackedAgentVM {
   name: string;
   schema: string;
   copilotAgentId?: string;
+  /** Power Platform environment of the agent; empty for agents tracked before cross-environment support. */
+  environmentId?: string;
+  /** Dataverse URL of the agent's environment. */
+  environmentUrl?: string;
+  environmentName?: string;
+  /** Organization for the agent's Dataverse calls: `'current'` for the Kit environment. */
+  organization?: string;
   /** Agent icon from Copilot Studio (data URL). */
   iconUrl?: string;
   sourceStatus: string;
@@ -95,7 +102,7 @@ export interface TrackedAgentVM {
   /** Why the latest run failed or stopped, in plain language. */
   lastRunMessage?: string;
   kit?: KitSettingsVM;
-  /** Assessment engines set up for the agent in this environment. */
+  /** Assessment engines set up for the agent in its environment. */
   engines?: AgentEnginesVM;
   pass: number;
   fail: number;

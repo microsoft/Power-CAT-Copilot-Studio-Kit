@@ -76,6 +76,15 @@ const useStyles = makeStyles({
   title: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalXS },
   name: { minWidth: 0, overflowWrap: 'anywhere' },
   openLink: { flexShrink: 0, display: 'inline-flex', alignItems: 'center' },
+  environment: {
+    display: 'block',
+    marginTop: tokens.spacingVerticalXXS,
+    fontSize: tokens.fontSizeBase200,
+    fontWeight: tokens.fontWeightRegular,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    overflowWrap: 'anywhere',
+  },
   sectionH: {
     display: 'block',
     margin: `${tokens.spacingVerticalL} 0 ${tokens.spacingVerticalS}`,
@@ -195,13 +204,15 @@ export function AgentDrawer({
   }
   const visibleHistory = historyView.expanded ? detail.history : detail.history.slice(0, COLLAPSED_HISTORY_COUNT);
   const botId = agent?.copilotAgentId?.trim() ?? '';
+  const organization = agent?.organization ?? 'current';
+  const environmentId = agent?.environmentId;
   const kitMode = agent?.kit?.enabled ?? false;
   const running = isRunInProgress(detail.latestRun?.status);
   // Once a baseline exists, a model is picked first and then assessed against it.
   const hasBaseline = detail.runs.some((run) => BASELINE_DONE.has(statusKey(run.status)));
   const kitIncomplete = kitMode && (!agent?.kit?.configurationId || !agent?.kit?.testSetId);
-  const updating = useModelUpdating(botId);
-  const publishFailure = useModelPublishFailure(botId);
+  const updating = useModelUpdating(botId, organization);
+  const publishFailure = useModelPublishFailure(botId, organization);
   const settingsSaving = useKitSettingsSaving(agent?.id ?? '');
   const blockedReason = settingsSaving
     ? 'Wait until the evaluation settings are saved.'
@@ -243,7 +254,7 @@ export function AgentDrawer({
   const confirmModelChange = async (): Promise<string | undefined> => {
     let live: string | undefined;
     try {
-      live = await getLiveAgentModel(botId);
+      live = await getLiveAgentModel(botId, organization);
     } catch {
       live = undefined;
     }
@@ -255,8 +266,8 @@ export function AgentDrawer({
     return undefined;
   };
   const studio = useQuery({
-    queryKey: ['mat', 'agent-studio-url', botId],
-    queryFn: () => getAssessmentAgentUrl(botId),
+    queryKey: ['mat', 'agent-studio-url', organization.toLowerCase(), botId],
+    queryFn: () => getAssessmentAgentUrl(botId, { organization, environmentId }),
     enabled: open && Boolean(botId),
     staleTime: 30 * 60_000,
   });
@@ -303,6 +314,9 @@ export function AgentDrawer({
               </Tooltip>
             )}
           </span>
+          {agent?.environmentName && (
+            <span className={styles.environment}>Environment: {agent.environmentName}</span>
+          )}
         </DrawerHeaderTitle>
       </DrawerHeader>
 
@@ -388,7 +402,7 @@ export function AgentDrawer({
                       newModel={pending ? agent.currentModel : undefined}
                       studioUrl={studio.data}
                       picker={botId && harness !== undefined
-                        ? <ModelPicker botId={botId} harness={harness} kitMode={kitMode} disabled={settingsSaving} liveModel={agent.currentModel} studioUrl={studio.data} />
+                        ? <ModelPicker botId={botId} organization={organization} harness={harness} kitMode={kitMode} disabled={settingsSaving} liveModel={agent.currentModel} studioUrl={studio.data} />
                         : undefined}
                     />
                   )}

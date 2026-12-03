@@ -5,10 +5,12 @@ import { useAssessmentData, type AssessmentData } from '../useModelAssessment';
 const mocks = vi.hoisted(() => ({
   useQueries: vi.fn(),
   useQuery: vi.fn(),
+  live: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  ...mocks,
+  useQueries: mocks.useQueries,
+  useQuery: mocks.useQuery,
   useMutation: vi.fn(),
   useQueryClient: vi.fn(),
 }));
@@ -22,9 +24,10 @@ vi.mock('../../services/model-assessment-service', () => ({
 }));
 
 vi.mock('../../services/agent-discovery-service', () => ({
-  getLiveAgentModel: vi.fn(),
-  getAgentIcons: vi.fn().mockResolvedValue({}),
+  getLiveAgentModel: mocks.live,
 }));
+
+vi.mock('../../../../generated/services/MicrosoftDataverseService', () => ({ MicrosoftDataverseService: {} }));
 
 vi.mock('../../services/agent-eligibility-service', () => ({
   syncEligibleAgents: vi.fn(),
@@ -65,7 +68,10 @@ describe('assessment refresh', () => {
     ];
     const details: Query = makeQuery(undefined);
     const liveModels: Query = makeQuery(undefined);
-    const eligibility: Query = makeQuery({ [BOT]: { copilot: true, kit: false, harness: false } });
+    const eligibility: Query = makeQuery({
+      agents: { a1: { engines: { copilot: true, kit: false, harness: false } } },
+      unavailableEnvironments: [],
+    });
     mocks.useQueries.mockReturnValue(queries);
     mocks.useQuery.mockImplementation((options: { queryKey: unknown[] }) =>
       options.queryKey[1] === 'live-models' ? liveModels
@@ -160,7 +166,7 @@ describe('assessment refresh', () => {
 
   it('exposes the live Copilot Studio model on each agent', () => {
     const { liveModels } = setup();
-    liveModels.data = { [BOT]: 'GPT5Auto' };
+    liveModels.data = { a1: 'GPT5Auto' };
     expect(readData().agents[0]).toMatchObject({ currentModel: 'GPT41', liveModel: 'GPT5Auto' });
   });
 
@@ -173,5 +179,42 @@ describe('assessment refresh', () => {
     expect(readData().agents.map((agent) => [agent.id, agent.engines?.copilot])).toEqual([['a1', true]]);
     eligibility.data = undefined;
     expect(readData().agents).toEqual([]);
+  });
+
+  it('keeps tracked agents apart when the same bot id is in two environments', () => {
+    const { queries, eligibility, liveModels } = setup();
+    queries[0].data = [
+      { id: 'A1', copilotAgentId: BOT },
+      { id: 'a2', copilotAgentId: BOT, environmentName: 'Sales', organization: 'https://sales.crm.dynamics.com/' },
+    ];
+    eligibility.data = {
+      agents: { a1: { engines: { copilot: true } }, a2: { engines: { kit: true }, iconUrl: 'icon' } },
+      unavailableEnvironments: ['Locked'],
+    };
+    liveModels.data = { a1: 'GPT41', a2: 'GPT5Auto' };
+    const data = readData();
+    expect(data.agents.map((agent) => [agent.id, agent.liveModel, agent.iconUrl])).toEqual([
+      ['A1', 'GPT41', undefined], ['a2', 'GPT5Auto', 'icon'],
+    ]);
+    expect(data.unavailableEnvironments).toEqual(['Locked']);
+  });
+
+  it('reads each live model in its agent environment and omits the ones that fail', async () => {
+    const { queries } = setup();
+    queries[0].data = [
+      { id: 'a1', copilotAgentId: BOT },
+      { id: 'a2', copilotAgentId: BOT, organization: 'https://sales.crm.dynamics.com/' },
+    ];
+    mocks.live.mockImplementation(async (_bot: string, org: string) => {
+      if (org === 'current') return 'GPT41';
+      throw new Error('Unavailable');
+    });
+    readData();
+    const options = callFor('live-models');
+    expect(await options.queryFn()).toEqual({ a1: 'GPT41' });
+    expect(mocks.live.mock.calls).toEqual([[BOT, 'current'], [BOT, 'https://sales.crm.dynamics.com/']]);
+    expect(options.queryKey.at(-1)).toEqual([
+      `a1|current|${BOT}`, `a2|https://sales.crm.dynamics.com/|${BOT}`,
+    ]);
   });
 });
