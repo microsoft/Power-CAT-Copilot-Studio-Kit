@@ -84,6 +84,7 @@ import { buildRecommendationRequest, evaluationChecks, kitChecks } from '../cont
 import { recommendationReport } from '../contracts/recommendation-display';
 import { useModelRecommendation } from '../hooks/useModelRecommendation';
 import { ModelRecommendation } from './ModelRecommendation';
+import { fieldCorners } from '../theme/assessmentSelectStyles';
 
 const useStyles = makeStyles({
   surface: {
@@ -113,6 +114,7 @@ const useStyles = makeStyles({
     overflowY: 'hidden',
   },
   selector: { maxWidth: '480px', flexShrink: 0 },
+  runPicker: fieldCorners,
   baselineNote: { flexShrink: 0 },
   runOption: {
     display: 'flex',
@@ -660,6 +662,7 @@ function CompareDialogContent({
               hint="Select up to three completed runs. Results are shown oldest to newest."
             >
               <Dropdown
+                className={styles.runPicker}
                 aria-label="Runs to compare"
                 multiselect
                 inlinePopup

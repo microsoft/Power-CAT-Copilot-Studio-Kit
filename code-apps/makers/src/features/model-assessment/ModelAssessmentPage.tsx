@@ -51,6 +51,7 @@ import { CompareDialog } from './components/CompareDialog';
 import { WelcomeTour, type TourStep } from './components/WelcomeTour';
 import { useFirstRunTour } from './hooks/useFirstRunTour';
 import { modelAssessmentTheme } from './theme/modelAssessmentTheme';
+import { fieldCorners } from './theme/assessmentSelectStyles';
 import { copilotStudioReviewLightTheme } from '../agent-review-tool/agents-experience/components/copilotStudioReviewTheme';
 import { MeteredActionChip } from '../../shared/components/MeteredActionChip';
 import { useFeatureTelemetry } from '../../shared/hooks/useFeatureTelemetry';
@@ -112,8 +113,7 @@ const useStyles = makeStyles({
     width: '100%',
     boxSizing: 'border-box',
   },
-  // Same corner radius as the Agent Review search box beside these filters.
-  statusFilter: { minWidth: '180px', '--borderRadiusMedium': copilotStudioReviewLightTheme.borderRadiusMedium },
+  statusFilter: { ...fieldCorners, minWidth: '180px' },
   filters: {
     display: 'flex',
     alignItems: 'center',
@@ -126,10 +126,10 @@ const useStyles = makeStyles({
   },
   searchScope: { width: '300px', minWidth: 0, maxWidth: '100%' },
   environmentFilter: {
+    ...fieldCorners,
     width: '280px',
     minWidth: 0,
     maxWidth: '100%',
-    '--borderRadiusMedium': copilotStudioReviewLightTheme.borderRadiusMedium,
   },
   search: { width: '100%', minWidth: 0, maxWidth: '400px', boxSizing: 'border-box' },
   gridCard: {
