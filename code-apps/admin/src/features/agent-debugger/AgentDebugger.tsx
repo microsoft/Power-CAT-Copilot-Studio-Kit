@@ -264,7 +264,21 @@ function formatDateForPicker(date?: Date | null): string {
   });
 }
 
+const AgentAnalysisPage = lazy(() => import("./agent-analysis/AgentAnalysisPage"));
+
+/** Agent Debugger: one conversation step by step, or (?view=agents) every analyzed agent across its conversations. */
 export default function AgentDebugger() {
+  const [searchParams] = useSearchParams();
+  if (searchParams.get("view") === "agents")
+    return (
+      <Suspense fallback={<Spinner label="Loading agents" />}>
+        <AgentAnalysisPage />
+      </Suspense>
+    );
+  return <ConversationDebugger />;
+}
+
+function ConversationDebugger() {
   useFeatureTelemetry('agent-debugger-load', 'Agent Debugger');
   const [searchParams] = useSearchParams();
   const styles = useStyles();
@@ -985,6 +999,15 @@ export default function AgentDebugger() {
                 processes and connected agents.
               </p>
             </div>
+            <Button
+              as="a"
+              href="#/agent-debugger?view=agents"
+              appearance="transparent"
+              className="w-btn outline"
+            >
+              <Bot20Regular className="w-ic" />
+              Agents
+            </Button>
             <Button
               type="button"
               appearance="transparent"
