@@ -176,6 +176,9 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   const trailRef = useRef(trail); trailRef.current = trail;
   const issuesRef = useRef(issues); issuesRef.current = issues;
   const skipPop = useRef(0);
+  const screenRef = useRef(screen); screenRef.current = screen;
+  /** Whether leaving the agents list added a browser history entry, so Back returns to the list. */
+  const screenPushed = useRef(false);
 
   const labelOf = useCallback((p: Place): string => {
     if (p.scope === "conversation") return "Conversation view";
@@ -215,7 +218,13 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   }, [restore]);
 
   useEffect(() => {
-    const onPop = () => { if (skipPop.current) { skipPop.current -= 1; return; } restore(1); };
+    const onPop = () => {
+      if (skipPop.current) { skipPop.current -= 1; return; }
+      if (!trailRef.current.length && screenPushed.current && screenRef.current !== "agents") {
+        screenPushed.current = false; setPlace(HOME); setScreen("agents"); return;
+      }
+      restore(1);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [restore]);
@@ -226,16 +235,32 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     if (n) { skipPop.current += 1; window.history.go(-n); }
   }, []);
 
+  /** Leaving the agents list adds a history entry; going back to it removes that entry and the agent's own trail. */
+  const openScreen = useCallback((s: Screen) => {
+    if (s === "agents") {
+      const n = trailRef.current.length + (screenPushed.current ? 1 : 0);
+      screenPushed.current = false;
+      setTrail([]); setPlace(HOME); setScreen("agents");
+      if (n) { skipPop.current += 1; window.history.go(-n); }
+      return;
+    }
+    if (screenRef.current === "agents" && !screenPushed.current) {
+      window.history.pushState({ agentAnalysisScreen: s }, "");
+      screenPushed.current = true;
+    }
+    setScreen(s);
+  }, []);
+
   // Picking an agent locks in the environment it came from, so a later access-check result can't switch it.
   const envRef = useRef(environment); envRef.current = environment;
-  const setAgent = useCallback((a: string | null) => { if (a) { setEnv((p) => p ?? (envRef.current || null)); setScreen("analysis"); } setAgentState(a); reset(); }, [reset]);
+  const setAgent = useCallback((a: string | null) => { if (a) setEnv((p) => p ?? (envRef.current || null)); setAgentState(a); reset(); if (a) openScreen("analysis"); }, [reset, openScreen]);
   /** Opens an agent's analysis for a period without starting a new read. */
-  const openAnalysis = useCallback((a: string, r: DateRange) => { setEnv((p) => p ?? (envRef.current || null)); setAgentState(a); setRange(r); setScreen("analysis"); reset(); }, [reset]);
+  const openAnalysis = useCallback((a: string, r: DateRange) => { setEnv((p) => p ?? (envRef.current || null)); setAgentState(a); setRange(r); reset(); openScreen("analysis"); }, [reset, openScreen]);
   const setEnvironment = useCallback((id: string) => { setEnv(id); rememberEnvironment(id); setAgentState(null); reset(); }, [reset]);
   const analyze = useCallback((a: string, r: DateRange) => {
     setEnv((p) => p ?? (envRef.current || null));
-    setAgentState(a); setRange(r); setScreen("analysis"); reset(); setPendingStart(true);
-  }, [reset]);
+    setAgentState(a); setRange(r); reset(); openScreen("analysis"); setPendingStart(true);
+  }, [reset, openScreen]);
   const setHideGreeting = useCallback((v: boolean) => {
     setHide(v);
     if (v) setPlace((p) => (p.filter === "greeting" ? { ...p, filter: "all" } : p));
@@ -248,7 +273,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   const pageKey = pageKeyOf(place);
   const value: AnalysisView = {
     ...place, environment, agent, screen, range, period, counts, hideGreeting, prodOnly, setProdOnly, skipped, scan, all, visible, tools, issues, caveats: notes, done, trail, pageKey, here: labelOf({ ...place, conversationId: null, toolName: null }),
-    back: () => back(1), toggleStep, setEnvironment, setAgent, setScreen, analyze, openAnalysis, setHideGreeting, showConversations,
+    back: () => back(1), toggleStep, setEnvironment, setAgent, setScreen: openScreen, analyze, openAnalysis, setHideGreeting, showConversations,
     setStage: (stage) => setPlace((p) => ({ ...p, stage, issueId: null })),
     setIssueId: (issueId) => setPlace((p) => ({ ...p, issueId })),
     setScope: (scope) => go({ scope, conversationId: null, toolName: null }, false),

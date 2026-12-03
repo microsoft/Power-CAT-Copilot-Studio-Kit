@@ -1,6 +1,6 @@
 import { Component, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
-  Badge, Body1, Breadcrumb, BreadcrumbDivider, BreadcrumbItem, Button, Caption1, Dropdown, Field, FluentProvider, Link, Option,
+  Badge, Body1, Breadcrumb, BreadcrumbDivider, BreadcrumbItem, Button, Caption1, Dropdown, Field, FluentProvider, Link, Option, ProgressBar,
   Skeleton, SkeletonItem, Switch, Tab, TabList, Text, Title2, Toaster, Toolbar, Tooltip, makeStyles, tokens,
 } from "@fluentui/react-components";
 import { ArrowClockwise20Regular, ArrowLeft16Regular, BotSparkle20Regular, CalendarLtr20Regular, DataUsage20Regular } from "@fluentui/react-icons";
@@ -50,6 +50,7 @@ const useStyles = makeStyles({
   main: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
   muted: { color: tokens.colorNeutralForeground3 },
   skeleton: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+  opening: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS, maxWidth: "420px" },
   ws: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
   wsPicker: { maxWidth: "560px" },
   count: { marginLeft: tokens.spacingHorizontalXS, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
@@ -223,6 +224,12 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
     return (
       <main data-screen-id="analysis" data-ui-state={state} className={s.main}>
         <ScanStatus />
+        {state === "loading" && v.scan.opening && v.scan.opening.total > 0 && (
+          <div className={s.opening} role="status">
+            <ProgressBar value={Math.min(1, v.scan.opening.read / v.scan.opening.total)} thickness="medium" aria-label="Loading conversations" />
+            <Caption1 className={s.muted}>Loading {n0(v.scan.opening.read)} of {n0(v.scan.opening.total)} conversations</Caption1>
+          </div>
+        )}
         {state === "loading" && (
           <Skeleton className={s.skeleton} aria-label="Loading results">
             <SkeletonItem shape="rectangle" style={{ height: 180, borderRadius: 16 }} />

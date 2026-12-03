@@ -180,6 +180,8 @@ export interface AgentScan {
   status: ScanStatus;
   /** The published run's conversations; they stay on screen while a new run is in progress. */
   conversations: ConversationDigest[];
+  /** While the saved results open: conversations read so far, of how many. */
+  opening: { read: number; total: number } | null;
   progress: ScanProgress | null;
   result: ScanResult | null;
   error: Error | null;
@@ -208,6 +210,8 @@ interface Entry {
   error: Error | null;
   period: Period | null;
   startedAt: number;
+  /** Saved conversations read so far while the published results open. */
+  fetched: number;
   /** Conversations of the run in progress, by digest row id, read as they're written. */
   live: Map<string, ConversationDigest> | null;
   liveRun: string | null;
@@ -215,7 +219,7 @@ interface Entry {
   liveSince: string | null;
 }
 
-const BLANK: Entry = { status: "loading", analysis: null, items: [], loaded: null, progress: null, result: null, error: null, period: null, startedAt: 0, live: null, liveRun: null, liveSince: null };
+const BLANK: Entry = { status: "loading", analysis: null, items: [], loaded: null, progress: null, result: null, error: null, period: null, startedAt: 0, fetched: 0, live: null, liveRun: null, liveSince: null };
 const err = (e: unknown) => (e instanceof Error ? e : new Error(String((e as { message?: unknown })?.message ?? e)));
 
 /** Analyses by environment and agent, kept outside React so a run is followed whichever screen is open. */
@@ -261,8 +265,12 @@ const runs = (() => {
         // A run just published: what was followed live is complete when the counts agree.
         if (a.run === e.liveRun && e.live && e.live.size >= a.conversations) items = byNewest([...e.live.values()]);
         else {
-          if (e.status !== "running") set(id, { status: "loading", analysis: a });
-          items = byNewest((await service.loadAnalyzed(env, agent, a, a.run!)).map((r) => r.digest));
+          if (e.status !== "running") set(id, { status: "loading", analysis: a, fetched: 0 });
+          let fetched = 0;
+          items = byNewest((await service.loadAnalyzed(env, agent, a, a.run!, undefined, (rows) => {
+            fetched += rows.length;
+            if (current() && get(id).status === "loading") set(id, { fetched });
+          })).map((r) => r.digest));
           if (!current()) return;
         }
         loaded = published;
@@ -348,6 +356,7 @@ export function useAgentScan(env: string, agent: string | null): AgentScan {
   return useMemo(() => ({
     status: e.status,
     conversations: e.items,
+    opening: e.status === "loading" && e.analysis?.run ? { read: e.fetched, total: e.analysis.conversations } : null,
     progress: e.progress,
     result: e.result,
     error: e.error,
