@@ -96,6 +96,7 @@ export interface TrackedAgentVM {
   lastRunId?: string;
   /** Model the latest run assessed (from its model-history entry), when the run is linked to one. */
   lastRunModel?: string;
+  /** When the latest run completed, else started, else was requested. */
   lastRunCompletedOn?: string;
   /** Kit test track of the latest run, when the run has one. */
   lastKit?: KitRunVM;

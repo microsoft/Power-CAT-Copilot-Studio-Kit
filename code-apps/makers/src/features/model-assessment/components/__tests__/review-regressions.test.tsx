@@ -209,6 +209,49 @@ describe('review interaction regressions', () => {
     expect(names).toEqual(['Charlie']);
   });
 
+  describe('grid sorting', () => {
+    const names = () => [...document.querySelectorAll('button[data-agent-details]')].map(node => node.textContent);
+    const sortBy = async (header: string) => {
+      const cell = [...document.querySelectorAll<HTMLElement>('th')].find(node => node.textContent?.trim() === header);
+      expect(cell, `Header ${header}`).toBeDefined();
+      await click(cell!.querySelector<HTMLElement>('[role="button"], button') ?? cell!);
+    };
+
+    it('orders Last run by date, including requested runs, with never-run agents last both ways', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={[
+        { ...agent, id: 's1', name: 'Never', lastRunStatus: 'None', lastRunCompletedOn: undefined },
+        { ...agent, id: 's2', name: 'Old', lastRunStatus: 'Completed', lastRunCompletedOn: '2026-12-01T00:00:00Z' },
+        { ...agent, id: 's3', name: 'Requested', lastRunStatus: 'Requested', lastRunCompletedOn: '2026-12-03T00:00:00Z' },
+        { ...agent, id: 's4', name: 'Running', lastRunStatus: 'Evaluation Running', lastRunCompletedOn: '2026-12-02T00:00:00Z' },
+      ]} />);
+      await sortBy('Last run');
+      expect(names()).toEqual(['Old', 'Running', 'Requested', 'Never']);
+      await sortBy('Last run');
+      expect(names()).toEqual(['Requested', 'Running', 'Old', 'Never']);
+    });
+
+    it('orders Regression by severity with unassessed agents last both ways', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={['Not Assessed', 'Warning', 'Critical', 'Healthy']
+        .map((regression, i) => ({ ...agent, id: `r${i}`, name: regression, regression }))} />);
+      await sortBy('Regression');
+      expect(names()).toEqual(['Healthy', 'Warning', 'Critical', 'Not Assessed']);
+      await sortBy('Regression');
+      expect(names()).toEqual(['Critical', 'Warning', 'Healthy', 'Not Assessed']);
+    });
+
+    it('keeps agents without a previous model last and orders ties by name', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={[
+        { ...agent, id: 'p1', name: 'Zed', previousModel: undefined },
+        { ...agent, id: 'p2', name: 'beta', previousModel: 'Opus47' },
+        { ...agent, id: 'p3', name: 'Alpha', previousModel: 'Opus47' },
+      ]} />);
+      await sortBy('Previous model');
+      expect(names()).toEqual(['Alpha', 'beta', 'Zed']);
+      await sortBy('Previous model');
+      expect(names()).toEqual(['Alpha', 'beta', 'Zed']);
+    });
+  });
+
   it('shows Preview beside the title and scopes the reference font and Agent Review search styling to Model Assessment', async () => {
     mocks.assessment.mockReturnValue({
       agents: [{ ...agent, pass: 8, fail: 2 }], runs: [], history: [], results: [], refetch: mocks.refetch,
