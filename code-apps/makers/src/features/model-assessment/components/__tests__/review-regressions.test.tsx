@@ -366,7 +366,7 @@ describe('review interaction regressions', () => {
 
       it("opens the linked agent's side panel in the linked environment", async () => {
         agent.copilotAgentId = 'BOT-1';
-        await render(linkTo('environmentId=ENV-SALES&agentId=bot-1'));
+        await render(linkTo('environmentUrl=SALES.crm.dynamics.com&agentId=bot-1'));
         expect(picker().value).toBe('Sales env');
         expect(mocks.assessment).toHaveBeenLastCalledWith(SALES_ENV);
         expect(drawerOpen()).toBe(true);
@@ -384,7 +384,7 @@ describe('review interaction regressions', () => {
 
       it('warns when the linked environment is not available', async () => {
         agent.copilotAgentId = 'bot-1';
-        await render(linkTo('environmentId=env-other&agentId=bot-1'));
+        await render(linkTo('environmentUrl=https%3A%2F%2Fother.crm.dynamics.com&agentId=bot-1'));
         expect(picker().value).toBe('Kit env');
         expect(drawerOpen()).toBe(false);
         expect(container.textContent).toContain("Couldn't open the linked agent. Its environment isn't available to you.");

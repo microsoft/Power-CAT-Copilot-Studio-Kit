@@ -140,11 +140,11 @@ If the app can't read the agents of the selected environment, it shows a warning
 **Link to an agent.** A link can open one agent's drawer directly. Add a `deeplink` parameter to the app's play URL:
 
 ```text
-https://apps.powerapps.com/play/e/<Kit environment ID>/app/<app ID>?deeplink=%2Fadvanced-testing%2Fmodel-assessment%3FenvironmentId%3D<agent environment ID>%26agentId%3D<agent ID>
+https://apps.powerapps.com/play/e/<Kit environment ID>/app/<app ID>?deeplink=%2Fadvanced-testing%2Fmodel-assessment%3FenvironmentUrl%3D<agent environment URL>%26agentId%3D<agent ID>
 ```
 
 - `agentId` is the agent's ID in Copilot Studio, the ID in the agent's URL after `/bots/`.
-- `environmentId` is the ID of the environment the agent is in. Leave out `%3FenvironmentId%3D<agent environment ID>%26` and use `%3FagentId%3D<agent ID>` for an agent in the Copilot Agent Kit environment.
+- `environmentUrl` is the Dataverse URL of the environment the agent is in, such as `contoso.crm.dynamics.com`. You can include `https://`; encode it as `https%3A%2F%2F`. Leave out `%3FenvironmentUrl%3D<agent environment URL>%26` and use `%3FagentId%3D<agent ID>` for an agent in the Copilot Agent Kit environment.
 
 The app selects the agent's environment and opens its drawer. If you can't access the environment, or the agent isn't eligible for Model Assessment, the app shows a warning instead.
 
