@@ -45,7 +45,7 @@ import { isComparableRun, isScoredRun } from './contracts/comparison-utils';
 import { useAgentDetail, useAgentEnvironments, useAssessmentData } from './hooks/useModelAssessment';
 import { dismissFinishedCheck } from './hooks/useAssessmentCheck';
 import { CURRENT_ORG, sameId, type AgentEnvironment } from './services/agent-environments';
-import { readAgentLink, withoutAgentLink, type AgentLink } from './contracts/agent-link';
+import { readAgentLink, sameEnvironmentUrl, withoutAgentLink, type AgentLink } from './contracts/agent-link';
 import { AgentsGrid } from './components/AgentsGrid';
 import { AgentDrawer } from './components/AgentDrawer';
 import { CompareDialog } from './components/CompareDialog';
@@ -275,8 +275,8 @@ export default function ModelAssessmentPage() {
 
   // The environment list always has the Kit environment once it has loaded.
   if (pendingLink && !pendingLink.environmentKey && environments.length > 0) {
-    const target = pendingLink.environmentId
-      ? environments.find((env) => sameId(env.id, pendingLink.environmentId))
+    const target = pendingLink.environmentUrl
+      ? environments.find((env) => sameEnvironmentUrl(env.url, pendingLink.environmentUrl))
       : environments.find((env) => env.current);
     if (!target) {
       setPendingLink(undefined);
