@@ -24,6 +24,17 @@ describe('assessment agent links', () => {
     });
   });
 
+  it('links an agent in another environment with its stored environment, without the app context', async () => {
+    mocks.buildUrl.mockResolvedValue('https://copilotstudio.microsoft.com/agent');
+    await getAssessmentAgentUrl('bot-id', { organization: 'https://sales.crm.dynamics.com/', environmentId: 'sales-env' });
+    expect(mocks.getContext).not.toHaveBeenCalled();
+    expect(mocks.buildUrl).toHaveBeenCalledWith({
+      agentId: 'bot-id',
+      environmentId: 'sales-env',
+      environmentUrl: 'https://sales.crm.dynamics.com/',
+    });
+  });
+
   it('drops the overview page from classic agent links', async () => {
     mocks.getContext.mockResolvedValue({ app: { environmentId: 'environment-id' } });
     mocks.buildUrl.mockResolvedValue('https://copilotstudio.microsoft.com/environments/e/bots/b/overview');

@@ -283,7 +283,7 @@ export function CheckModelPanel({
 }: CheckModelPanelProps) {
   const styles = useStyles();
   const {
-    phase, run, error, notice: startNotice, joined, requestKey, start, follow, resume, cancel,
+    phase, run, error, notice: startNotice, joined, requestKey, dismissed, start, follow, resume, cancel,
   } = useAssessmentCheck(agent, onRunChanged, kitMode);
   // Runs keep their own engine: a Kit track means Kit tests, evaluation counts
   // without one mean Copilot evaluations; otherwise follow the selected engine.
@@ -358,8 +358,8 @@ export function CheckModelPanel({
   // A request that didn't start has not run any step.
   const shownSteps: StepState[] = didNotStart ? steps.map(() => 'pending') : [...steps];
 
-  // A finished, clean run stays until the panel closes; when the panel opens on
-  // one that already finished, Model history covers it.
+  // A finished, clean run stays until the agent details close, even if the panel
+  // remounts meanwhile; when they open on one that already finished, Model history covers it.
   const runKey = run?.id ?? run?.name;
   const autoHide = phase === 'terminal' && Boolean(runKey) && !failure && !otherMessage
     && norm(run?.status) !== 'noevaluationsconfigured';
@@ -442,7 +442,8 @@ export function CheckModelPanel({
     <DataUsageRegular className={styles.titleIcon} />
   );
 
-  const cardHidden = autoHide && !watched;
+  // Runs only reach `terminal` while a panel follows them, so the store tracks what was seen.
+  const cardHidden = autoHide && Boolean(dismissed);
   const cardShown = !cardHidden
     && (didNotStart || ['requesting', 'tracking', 'terminal', 'stalled', 'poll-error'].includes(phase));
   const finished = phase === 'terminal';

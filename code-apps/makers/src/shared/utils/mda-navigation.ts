@@ -31,6 +31,43 @@ import type { NavigationConfig } from '../types/navigation';
 
 const MDA_ORG_URL_KEY = 'mda_org_url';
 const MDA_APP_ID_KEY = 'mda_app_id';
+const MODEL_ASSESSMENT_DEEP_LINK = '/advanced-testing/model-assessment';
+const MODEL_ASSESSMENT_QUERY_PARAMS = ['agentId', 'environmentUrl'] as const;
+
+function getQueryParam(
+  params: Record<string, string | undefined>,
+  key: string,
+): string | undefined {
+  const exact = params[key];
+  if (exact) return exact;
+
+  const match = Object.entries(params).find(
+    ([name, value]) => name.toLowerCase() === key.toLowerCase() && Boolean(value),
+  );
+  return match?.[1];
+}
+
+/**
+ * Copies Model Assessment parameters from the Power Apps play URL into the
+ * hash route, like the Agent Debugger link in the Admin app, so a link can pass
+ * them as top-level play parameters next to `deeplink`.
+ */
+export function appendModelAssessmentParams(
+  deeplink: string,
+  params: Record<string, string | undefined>,
+): string {
+  const [pathname, query = ''] = deeplink.split('?', 2);
+  if (pathname !== MODEL_ASSESSMENT_DEEP_LINK) return deeplink;
+
+  const routeParams = new URLSearchParams(query);
+  for (const key of MODEL_ASSESSMENT_QUERY_PARAMS) {
+    const value = getQueryParam(params, key)?.trim();
+    if (value && !routeParams.has(key)) routeParams.set(key, value);
+  }
+
+  const nextQuery = routeParams.toString();
+  return nextQuery ? `${pathname}?${nextQuery}` : pathname;
+}
 
 /**
  * Returns true when the Code App is running inside a Power Apps / MDA iframe
@@ -106,12 +143,12 @@ export async function initMdaContextFromSdk(): Promise<string | null> {
 
     const orgUrl = params['mda_org_url'];
     const appId = params['mda_app_id'];
-    const deeplink = params['deeplink'] ?? null;
+    const deeplink = getQueryParam(params, 'deeplink') ?? null;
 
     if (orgUrl) sessionStorage.setItem(MDA_ORG_URL_KEY, orgUrl);
     if (appId) sessionStorage.setItem(MDA_APP_ID_KEY, appId);
 
-    return deeplink && deeplink !== '/' ? deeplink : null;
+    return deeplink && deeplink !== '/' ? appendModelAssessmentParams(deeplink, params) : null;
   } catch (e) {
     console.warn('[mda-navigation] SDK getContext failed:', e);
     return null;

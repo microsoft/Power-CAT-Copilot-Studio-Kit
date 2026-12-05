@@ -44,6 +44,17 @@ describe('assessment evaluation links', () => {
     expect(mocks.list.mock.calls[1][7]).toBe(`_parentbotid_value eq ${botId} and componenttype eq 19`);
   });
 
+  it('reads and links an agent in another environment with its stored environment', async () => {
+    const org = 'https://sales.crm.dynamics.com/';
+    const links = await getAssessmentEvaluationLinks(botId, { organization: org, environmentId: 'sales-env' });
+    expect(links[evaluationId]).toBe(
+      `https://copilotstudio.microsoft.com/environments/sales-env/bots/${botId}/evaluation/configsDetails/${evaluationId}`,
+    );
+    expect(mocks.list.mock.calls.map((call) => call[0])).toEqual([org, org]);
+    expect(mocks.context).not.toHaveBeenCalled();
+    await expect(getAssessmentEvaluationLinks(botId, { organization: org })).rejects.toThrow('environment ID is unavailable');
+  });
+
   it('hides GitHub harness evaluation links without requesting configurations or URL context', async () => {
     mocks.bot.mockResolvedValue({
       success: true,

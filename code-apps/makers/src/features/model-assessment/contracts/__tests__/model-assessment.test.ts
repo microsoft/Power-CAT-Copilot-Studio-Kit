@@ -179,6 +179,11 @@ describe('multi-run comparison helpers', () => {
     expect(summary.regression).toBe('Critical');
     expect(summary.fail).toBe(2);
   });
+
+  it('dates a requested run that has not started by when it was requested', () => {
+    const requested = run({ agentId: 'a', status: 'Requested', createdOn: '2026-12-03T09:00:00Z' });
+    expect(withRunSummary(agent(), [requested], new Set()).lastRunCompletedOn).toBe('2026-12-03T09:00:00Z');
+  });
 });
 
 describe('model parser', () => {

@@ -13,6 +13,7 @@ import { LOCK_RELEASED_MESSAGE, type EvaluationRunVM, type TrackedAgentVM } from
 import { copilotStudioReviewLightTheme } from '../../../agent-review-tool/agents-experience/components/copilotStudioReviewTheme';
 import { modelAssessmentTheme } from '../../theme/modelAssessmentTheme';
 import { AgentModelPublishError } from '../../services/model-update-service';
+import { dismissFinishedCheck } from '../../hooks/useAssessmentCheck';
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), poll: vi.fn(), active: vi.fn(), query: vi.fn(), agents: vi.fn(), refetch: vi.fn(), assessment: vi.fn(), cancel: vi.fn(),
@@ -52,7 +53,7 @@ vi.mock('../WelcomeTour', () => ({
 }));
 vi.mock('../../hooks/useModelAssessment', async importOriginal => ({
   ...await importOriginal<typeof import('../../hooks/useModelAssessment')>(),
-  useAssessmentData: mocks.assessment,
+  useAssessmentData: (...args: unknown[]) => ({ environmentUnavailable: false, ...mocks.assessment(...args) }),
 }));
 
 let root: Root;
@@ -208,6 +209,49 @@ describe('review interaction regressions', () => {
     expect(names).toEqual(['Charlie']);
   });
 
+  describe('grid sorting', () => {
+    const names = () => [...document.querySelectorAll('button[data-agent-details]')].map(node => node.textContent);
+    const sortBy = async (header: string) => {
+      const cell = [...document.querySelectorAll<HTMLElement>('th')].find(node => node.textContent?.trim() === header);
+      expect(cell, `Header ${header}`).toBeDefined();
+      await click(cell!.querySelector<HTMLElement>('[role="button"], button') ?? cell!);
+    };
+
+    it('orders Last run by date, including requested runs, with never-run agents last both ways', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={[
+        { ...agent, id: 's1', name: 'Never', lastRunStatus: 'None', lastRunCompletedOn: undefined },
+        { ...agent, id: 's2', name: 'Old', lastRunStatus: 'Completed', lastRunCompletedOn: '2026-12-01T00:00:00Z' },
+        { ...agent, id: 's3', name: 'Requested', lastRunStatus: 'Requested', lastRunCompletedOn: '2026-12-03T00:00:00Z' },
+        { ...agent, id: 's4', name: 'Running', lastRunStatus: 'Evaluation Running', lastRunCompletedOn: '2026-12-02T00:00:00Z' },
+      ]} />);
+      await sortBy('Last run');
+      expect(names()).toEqual(['Old', 'Running', 'Requested', 'Never']);
+      await sortBy('Last run');
+      expect(names()).toEqual(['Requested', 'Running', 'Old', 'Never']);
+    });
+
+    it('orders Regression by severity with unassessed agents last both ways', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={['Not Assessed', 'Warning', 'Critical', 'Healthy']
+        .map((regression, i) => ({ ...agent, id: `r${i}`, name: regression, regression }))} />);
+      await sortBy('Regression');
+      expect(names()).toEqual(['Healthy', 'Warning', 'Critical', 'Not Assessed']);
+      await sortBy('Regression');
+      expect(names()).toEqual(['Critical', 'Warning', 'Healthy', 'Not Assessed']);
+    });
+
+    it('keeps agents without a previous model last and orders ties by name', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={[
+        { ...agent, id: 'p1', name: 'Zed', previousModel: undefined },
+        { ...agent, id: 'p2', name: 'beta', previousModel: 'Opus47' },
+        { ...agent, id: 'p3', name: 'Alpha', previousModel: 'Opus47' },
+      ]} />);
+      await sortBy('Previous model');
+      expect(names()).toEqual(['Alpha', 'beta', 'Zed']);
+      await sortBy('Previous model');
+      expect(names()).toEqual(['Alpha', 'beta', 'Zed']);
+    });
+  });
+
   it('shows Preview beside the title and scopes the reference font and Agent Review search styling to Model Assessment', async () => {
     mocks.assessment.mockReturnValue({
       agents: [{ ...agent, pass: 8, fail: 2 }], runs: [], history: [], results: [], refetch: mocks.refetch,
@@ -236,6 +280,118 @@ describe('review interaction regressions', () => {
     expect(mocks.refetch).toHaveBeenCalledOnce();
   });
 
+  it('filters agents by status from one dropdown', async () => {
+    mocks.assessment.mockReturnValue({
+      agents: [
+        { ...agent, name: 'Broken agent', regression: 'Critical' },
+        { ...agent, id: `${agent.id}-ok`, name: 'Fine agent', schema: 'fine', regression: 'Healthy' },
+      ],
+      runs: [], history: [], results: [], refetch: mocks.refetch,
+    });
+    await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+    const status = button('Agent status filter');
+    expect(status.textContent).toBe('All statuses');
+    expect(container.querySelector('[role="group"][aria-label="Agent status filter"]')).toBeNull();
+    const grid = () => container.querySelector('tbody')!.textContent;
+    expect(grid()).toContain('Broken agent');
+    expect(grid()).toContain('Fine agent');
+    await click(status);
+    const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === 'Critical');
+    expect(option).toBeDefined();
+    await click(option as HTMLElement);
+    expect(status.textContent).toBe('Critical');
+    expect(grid()).toContain('Broken agent');
+    expect(grid()).not.toContain('Fine agent');
+  }, 30_000); // Fluent's listbox takes seconds to mount in jsdom, more when the machine is busy.
+
+  describe('environment picker', () => {
+    const KIT_ENV = { id: 'env-kit', name: 'Kit env', url: '', organization: 'current', current: true };
+    const SALES_ENV = {
+      id: 'env-sales', name: 'Sales env', url: 'https://sales.crm.dynamics.com/',
+      organization: 'https://sales.crm.dynamics.com/', current: false,
+    };
+
+    beforeEach(() => {
+      mocks.query.mockImplementation((options: { queryKey: readonly unknown[] }) =>
+        options.queryKey[1] === 'environments'
+          ? { data: [KIT_ENV, SALES_ENV], isError: false, isFetching: false }
+          : { data: undefined, isError: false, isFetching: false });
+      mocks.assessment.mockReturnValue({
+        agents: [agent], runs: [], history: [], results: [], refetch: mocks.refetch,
+      });
+    });
+
+    const picker = () => container.querySelector<HTMLInputElement>('input[aria-label="Environment"]')!;
+
+    it('loads the current environment by default', async () => {
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      expect(picker().value).toBe('Kit env');
+      expect(mocks.assessment).toHaveBeenLastCalledWith(KIT_ENV);
+      expect(mocks.assessment.mock.calls.every(([environment]) => environment === KIT_ENV)).toBe(true);
+      expect(container.textContent).not.toContain("Couldn't read agents");
+    });
+
+    it('loads only the environment the maker picks', async () => {
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      await click(picker());
+      const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === 'Sales env');
+      expect(option).toBeDefined();
+      await click(option as HTMLElement);
+      expect(mocks.assessment).toHaveBeenLastCalledWith(SALES_ENV);
+      expect(picker().value).toBe('Sales env');
+    }, 30_000); // Fluent's listbox takes seconds to mount in jsdom, more when the machine is busy.
+
+    it('warns when the selected environment cannot be read', async () => {
+      mocks.assessment.mockReturnValue({
+        agents: [], runs: [], history: [], results: [], refetch: mocks.refetch, environmentUnavailable: true,
+      });
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      expect(container.textContent).toContain("Couldn't read agents from Kit env.");
+      await click(button('Retry'));
+      expect(mocks.refetch).toHaveBeenCalledOnce();
+    });
+
+    it('shows the picker while the environments load', async () => {
+      mocks.query.mockReturnValue({ data: undefined, isError: false, isFetching: true });
+      await render(<MemoryRouter><ModelAssessmentPage /></MemoryRouter>);
+      expect(picker().placeholder).toBe('Current environment');
+      expect(mocks.assessment).toHaveBeenLastCalledWith(undefined);
+    });
+
+    describe('deep link', () => {
+      const linkTo = (query: string) => (
+        <MemoryRouter initialEntries={[`/advanced-testing/model-assessment?${query}`]}><ModelAssessmentPage /></MemoryRouter>
+      );
+      const drawerOpen = () => [...document.querySelectorAll('[role="dialog"] button')].some(node => node.textContent === 'Run');
+
+      it("opens the linked agent's side panel in the linked environment", async () => {
+        agent.copilotAgentId = 'BOT-1';
+        await render(linkTo('environmentUrl=SALES.crm.dynamics.com&agentId=bot-1'));
+        expect(picker().value).toBe('Sales env');
+        expect(mocks.assessment).toHaveBeenLastCalledWith(SALES_ENV);
+        expect(drawerOpen()).toBe(true);
+      });
+
+      it('warns when the linked agent is not in the environment', async () => {
+        agent.copilotAgentId = 'bot-1';
+        await render(linkTo('agentId=bot-2'));
+        expect(mocks.assessment).toHaveBeenLastCalledWith(KIT_ENV);
+        expect(drawerOpen()).toBe(false);
+        expect(container.textContent).toContain("Couldn't find the linked agent in Kit env.");
+        await click(button('Dismiss'));
+        expect(container.textContent).not.toContain("Couldn't find the linked agent");
+      });
+
+      it('warns when the linked environment is not available', async () => {
+        agent.copilotAgentId = 'bot-1';
+        await render(linkTo('environmentUrl=https%3A%2F%2Fother.crm.dynamics.com&agentId=bot-1'));
+        expect(picker().value).toBe('Kit env');
+        expect(drawerOpen()).toBe(false);
+        expect(container.textContent).toContain("Couldn't open the linked agent. Its environment isn't available to you.");
+      });
+    });
+  });
+
   it('uses the updated guidance in all four tour steps', async () => {
     vi.useFakeTimers();
     localStorage.clear();
@@ -249,7 +405,7 @@ describe('review interaction regressions', () => {
       'Need guidance?',
     ];
     const descriptions = [
-      'Your eligible agents are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the search box or the regression status filter to find the one you need.',
+      'Your eligible agents in the selected environment are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the environment picker, the search box or the regression status filter to find the one you need.',
       'Select an agent to capture a baseline. Then change its model, assess the new model, and compare the runs.',
       'Regression shows whether the new model performed better or worse than the previous one. Latest results shows how many test cases passed, failed, or ended in an error.',
       'Open Help to read the Model Assessment documentation or to take this tour again.',
@@ -852,6 +1008,7 @@ describe('review interaction regressions', () => {
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
     await render(null);
+    dismissFinishedCheck(agent.id);
     await render(<CheckModelPanel agent={agent} />);
     expect(container.querySelector('[role="progressbar"]') === null).toBe(hidden);
   });
@@ -899,6 +1056,31 @@ describe('review interaction regressions', () => {
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(document.querySelector('[role="progressbar"]')).not.toBeNull();
     expect(document.body.textContent).toContain('Want to try a different model?');
+  });
+
+  it('keeps the finished card when the agent briefly drops out of the page data, until the drawer closes', async () => {
+    vi.useFakeTimers();
+    const data = { runs: [], history: [], results: [], refetch: mocks.refetch };
+    mocks.assessment.mockReturnValue({ ...data, agents: [agent] });
+    const page = () => <MemoryRouter><ModelAssessmentPage /></MemoryRouter>;
+    await render(page());
+    await click(button(agent.name));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await click(button('Run baseline assessment'));
+    await act(async () => vi.advanceTimersByTimeAsync(4000));
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(document.body.textContent).toContain('Assessment finished');
+    // A reload that briefly misses the agent remounts the panel.
+    mocks.assessment.mockReturnValue({ ...data, agents: [] });
+    await render(page());
+    mocks.assessment.mockReturnValue({ ...data, agents: [agent] });
+    await render(page());
+    expect(document.body.textContent).toContain('Assessment finished');
+    await click(button('Close'));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await click(button(agent.name));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(document.body.textContent).not.toContain('Assessment finished');
   });
 
   it('shows why the assessment failed when the flow reports a failure', async () => {

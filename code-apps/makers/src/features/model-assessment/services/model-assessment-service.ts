@@ -33,6 +33,7 @@ import { parseEvaluationProgress } from '../contracts/evaluation-progress';
 import { withMetricCategory } from '../contracts/metric-display';
 import type { KitTestResultVM, KitTestTurnVM } from '../contracts/kit-results';
 import { parseAgentConfiguration } from './model-parser';
+import { agentOrganization, getCurrentEnvironmentId, kitConfigurationTargets } from './agent-environments';
 
 const ACCEPT = 'application/json';
 const FV = '@OData.Community.Display.V1.FormattedValue';
@@ -78,6 +79,9 @@ const AGENT_SELECT = [
   'cat_name',
   'cat_schemaname',
   'cat_copilotagentid',
+  'cat_environmentid',
+  'cat_environmenturl',
+  'cat_environmentname',
   'cat_sourcestatuscode',
   'cat_currentmodel',
   'cat_runkittests',
@@ -86,29 +90,38 @@ const AGENT_SELECT = [
 ].join(',');
 
 export async function getTrackedAgents(): Promise<TrackedAgentVM[]> {
-  const rows = await list(ENTITY_SET.trackedAgent, {
-    select: AGENT_SELECT,
-    orderby: 'cat_name asc',
+  const [rows, currentId] = await Promise.all([
+    list(ENTITY_SET.trackedAgent, { select: AGENT_SELECT, orderby: 'cat_name asc' }),
+    getCurrentEnvironmentId(),
+  ]);
+  return rows.map((row) => {
+    const environment = {
+      environmentId: str(row, 'cat_environmentid'),
+      environmentUrl: str(row, 'cat_environmenturl'),
+      environmentName: str(row, 'cat_environmentname'),
+    };
+    return {
+      id: str(row, 'cat_trackedagentid') ?? '',
+      name: str(row, 'cat_name') ?? '(unnamed agent)',
+      schema: str(row, 'cat_schemaname') ?? '',
+      copilotAgentId: str(row, 'cat_copilotagentid'),
+      ...environment,
+      organization: agentOrganization(environment, currentId),
+      sourceStatus: fv(row, 'cat_sourcestatuscode') ?? 'Unknown',
+      currentModel: str(row, 'cat_currentmodel'),
+      kit: {
+        enabled: row['cat_runkittests'] === true,
+        configurationId: str(row, '_cat_kitagentconfiguration_value'),
+        testSetId: str(row, '_cat_kittestset_value'),
+      },
+      regression: 'Not Assessed',
+      lastRunStatus: 'None',
+      pass: 0,
+      fail: 0,
+      error: 0,
+      excluded: 0,
+    };
   });
-  return rows.map((row) => ({
-    id: str(row, 'cat_trackedagentid') ?? '',
-    name: str(row, 'cat_name') ?? '(unnamed agent)',
-    schema: str(row, 'cat_schemaname') ?? '',
-    copilotAgentId: str(row, 'cat_copilotagentid'),
-    sourceStatus: fv(row, 'cat_sourcestatuscode') ?? 'Unknown',
-    currentModel: str(row, 'cat_currentmodel'),
-    kit: {
-      enabled: row['cat_runkittests'] === true,
-      configurationId: str(row, '_cat_kitagentconfiguration_value'),
-      testSetId: str(row, '_cat_kittestset_value'),
-    },
-    regression: 'Not Assessed',
-    lastRunStatus: 'None',
-    pass: 0,
-    fail: 0,
-    error: 0,
-    excluded: 0,
-  }));
 }
 
 const HISTORY_SELECT = [
@@ -542,7 +555,7 @@ export interface KitOption {
 
 export interface KitOptions {
   /**
-   * Active Kit Agent Configurations for this agent's schema name with the
+   * Active Kit Agent Configurations for this agent's schema name and environment with the
    * pipeline enabled (cat_RunAgentTestsAutomated requires cat_ispipelineenabled).
    */
   configurations: KitOption[];
@@ -553,9 +566,12 @@ export interface KitOptions {
   published: boolean;
 }
 
-async function getKitAgentInfo(botId: string | undefined): Promise<{ harness: boolean; published: boolean }> {
+async function getKitAgentInfo(
+  botId: string | undefined,
+  organization: string,
+): Promise<{ harness: boolean; published: boolean }> {
   if (!botId || !GUID_PATTERN.test(botId)) return { harness: false, published: true };
-  const rows = await list('bots', { select: 'configuration,publishedon', filter: `botid eq ${botId}` });
+  const rows = await listDataverseRows(organization, 'bots', { select: 'configuration,publishedon', filter: `botid eq ${botId}` });
   const row = rows[0];
   if (!row) return { harness: false, published: true };
   let harness = false;
@@ -567,13 +583,14 @@ async function getKitAgentInfo(botId: string | undefined): Promise<{ harness: bo
   return { harness, published: Boolean(str(row, 'publishedon')) };
 }
 
-/** Kit configurations and test sets the agent's Kit tests can use. */
+/** Kit configurations (for the agent's schema and environment) and test sets the agent's Kit tests can use. */
 export async function getKitOptions(agent: TrackedAgentVM): Promise<KitOptions> {
   const schema = agent.schema.replace(/'/g, "''");
+  const organization = agent.organization ?? CURRENT_ORG;
   const [configurations, testSets, agentInfo] = await Promise.all([
     schema
       ? list(ENTITY_SET.kitConfiguration, {
-        select: 'cat_copilotconfigurationid,cat_name,cat_agentidentifier,createdon',
+        select: 'cat_copilotconfigurationid,cat_name,cat_agentidentifier,cat_environmentid,cat_dataverseurl,createdon',
         filter: `cat_agentidentifier eq '${schema}' and cat_ispipelineenabled eq true and statecode eq 0`,
         orderby: 'createdon desc',
       })
@@ -583,14 +600,25 @@ export async function getKitOptions(agent: TrackedAgentVM): Promise<KitOptions> 
       filter: 'statecode eq 0',
       orderby: 'cat_name asc',
     }),
-    getKitAgentInfo(agent.copilotAgentId),
+    getKitAgentInfo(agent.copilotAgentId, organization),
   ]);
+  const environment = {
+    id: agent.environmentId,
+    url: agent.environmentUrl,
+    current: organization === CURRENT_ORG,
+  };
   const option = (idKey: string) => (row: Row): KitOption => ({
     id: str(row, idKey) ?? '',
     name: str(row, 'cat_name') ?? str(row, 'cat_agentidentifier') ?? '(unnamed)',
   });
   return {
-    configurations: configurations.map(option('cat_copilotconfigurationid')).filter((o) => o.id),
+    configurations: configurations
+      .filter((row) => kitConfigurationTargets({
+        environmentId: str(row, 'cat_environmentid'),
+        dataverseUrl: str(row, 'cat_dataverseurl'),
+      }, environment))
+      .map(option('cat_copilotconfigurationid'))
+      .filter((o) => o.id),
     testSets: testSets.map(option('cat_copilottestsetid')).filter((o) => o.id),
     ...agentInfo,
   };
@@ -624,6 +652,19 @@ export async function saveKitSettings(agentId: string, settings: KitSettingsVM):
     item,
   );
   if (!result.success) throw new Error('Could not save the Kit test settings.');
+}
+
+/** Update columns of a tracked-agent row. */
+export async function updateTrackedAgent(agentId: string, item: Record<string, unknown>): Promise<void> {
+  const result = await MicrosoftDataverseService.UpdateRecordWithOrganization(
+    'return=minimal',
+    ACCEPT,
+    CURRENT_ORG,
+    ENTITY_SET.trackedAgent,
+    agentId,
+    item,
+  );
+  if (!result.success) throw new Error('Could not update the tracked agent.');
 }
 
 export interface KitProgress {

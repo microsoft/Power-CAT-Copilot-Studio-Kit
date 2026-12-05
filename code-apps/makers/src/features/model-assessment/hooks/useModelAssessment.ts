@@ -25,8 +25,9 @@ import {
 import { withRunSummary } from '../contracts/comparison-utils';
 import { withUniqueTestSetNames } from '../contracts/test-sets';
 import { classificationGraderName } from '../contracts/test-set-graders';
-import { getAgentIcons, getLiveAgentModel } from '../services/agent-discovery-service';
+import { getLiveAgentModel } from '../services/agent-discovery-service';
 import { syncEligibleAgents } from '../services/agent-eligibility-service';
+import { CURRENT_ORG, listAgentEnvironments, sameId, settleWithLimit, type AgentEnvironment } from '../services/agent-environments';
 
 const GUID = /^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$/;
 
@@ -39,14 +40,35 @@ const KEYS = {
   graders: ['mat', 'test-set-graders'] as const,
   liveModels: ['mat', 'live-models'] as const,
   eligibility: ['mat', 'eligibility'] as const,
-  icons: ['mat', 'agent-icons'] as const,
+  environments: ['mat', 'environments'] as const,
 };
+
+/** Live models are read in parallel, so the reads are limited. */
+const LIVE_MODEL_CONCURRENCY = 6;
+
+/** Environments the maker can pick, Kit environment first. */
+export function useAgentEnvironments() {
+  return useQuery({
+    queryKey: KEYS.environments,
+    queryFn: listAgentEnvironments,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Whether a tracked agent is in the environment; agents tracked without one are in the Kit environment. */
+export function isInEnvironment(agent: TrackedAgentVM, environment: AgentEnvironment): boolean {
+  return environment.current
+    ? (agent.organization ?? CURRENT_ORG) === CURRENT_ORG
+    : sameId(agent.environmentId, environment.id);
+}
 
 export interface AssessmentData {
   agents: TrackedAgentVM[];
   history: ModelHistoryVM[];
   runs: EvaluationRunVM[];
   results: EvaluationResultVM[];
+  /** The selected environment's agents could not be read. */
+  environmentUnavailable: boolean;
   isLoading: boolean;
   isError: boolean;
   isFetching: boolean;
@@ -61,7 +83,11 @@ const AUTO_REFRESH = {
 } as const;
 
 
-export function useAssessmentData(): AssessmentData {
+/**
+ * Assessment data for the agents in one environment. The page waits for the
+ * environment list, so `environment` is undefined until the picker has one.
+ */
+export function useAssessmentData(environment?: AgentEnvironment): AssessmentData {
   const queryClient = useQueryClient();
   const queries = useQueries({
     queries: [
@@ -74,20 +100,21 @@ export function useAssessmentData(): AssessmentData {
 
   const [agentsQ, historyQ, runsQ, resultsQ] = queries;
 
-  // Tracks every eligible agent automatically, then re-reads the tracked data.
+  // Tracks every eligible agent in the selected environment, then re-reads the tracked data.
   const eligibilityQ = useQuery({
-    queryKey: KEYS.eligibility,
+    queryKey: [...KEYS.eligibility, environment?.id.toLowerCase() ?? '', environment?.organization ?? ''],
     queryFn: async () => {
-      const sync = await syncEligibleAgents(agentsQ.data ?? []);
+      if (!environment) throw new Error('No environment selected');
+      const sync = await syncEligibleAgents(agentsQ.data ?? [], environment);
       if (sync.changed) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: KEYS.agents }),
           queryClient.invalidateQueries({ queryKey: KEYS.history }),
         ]);
       }
-      return sync.engines;
+      return { agents: sync.agents, unavailable: sync.unavailable };
     },
-    enabled: agentsQ.isSuccess,
+    enabled: agentsQ.isSuccess && Boolean(environment),
     ...AUTO_REFRESH,
   });
 
@@ -130,38 +157,37 @@ export function useAssessmentData(): AssessmentData {
     ...AUTO_REFRESH,
   });
 
-  // Each agent's live Copilot Studio model (read-only).
-  const botIds = useMemo(
-    () => Array.from(new Set((agentsQ.data ?? []).flatMap((a) =>
-      a.copilotAgentId && GUID.test(a.copilotAgentId) ? [a.copilotAgentId.toLowerCase()] : []))).sort(),
-    [agentsQ.data],
+  // Each agent's live Copilot Studio model (read-only), for the agents in the selected environment.
+  const liveTargets = useMemo(
+    () => (environment ? agentsQ.data ?? [] : []).flatMap((a) =>
+      environment && isInEnvironment(a, environment) && a.copilotAgentId && GUID.test(a.copilotAgentId)
+        ? [{ key: a.id.toLowerCase(), botId: a.copilotAgentId, organization: a.organization ?? CURRENT_ORG }]
+        : [])
+      .sort((a, b) => a.key.localeCompare(b.key)),
+    [agentsQ.data, environment],
   );
   const liveModelsQ = useQuery({
-    queryKey: [...KEYS.liveModels, botIds],
-    queryFn: () => getLiveModels(botIds),
-    enabled: botIds.length > 0,
+    queryKey: [...KEYS.liveModels, liveTargets.map((t) => `${t.key}|${t.organization.toLowerCase()}|${t.botId.toLowerCase()}`)],
+    queryFn: () => getLiveModels(liveTargets),
+    enabled: liveTargets.length > 0,
     ...AUTO_REFRESH,
   });
 
-  // Icons rarely change; a failed read just leaves the default icon.
-  const iconsQ = useQuery({ queryKey: KEYS.icons, queryFn: getAgentIcons, staleTime: 10 * 60_000 });
-
   const agents = useMemo(() => {
     const live = liveModelsQ.data;
-    const icons = iconsQ.data;
-    const engines = eligibilityQ.data;
-    if (!engines) return [];
+    const eligible = eligibilityQ.data?.agents;
+    if (!eligible) return [];
     // Only agents with a MODELCHECK evaluation or Kit configuration are shown.
     return (agentsQ.data ?? []).flatMap((agent) => {
-      const botId = agent.copilotAgentId?.toLowerCase();
-      const agentEngines = botId ? engines[botId] : undefined;
-      if (!botId || !agentEngines) return [];
-      const summarized = { ...withRunSummary(agent, runs, resultRunIds, history), engines: agentEngines };
-      const liveModel = live?.[botId];
-      const iconUrl = icons?.[botId];
-      return [{ ...summarized, ...(liveModel ? { liveModel } : {}), ...(iconUrl ? { iconUrl } : {}) }];
+      const key = agent.id.toLowerCase();
+      const state = eligible[key];
+      if (!state) return [];
+      const summarized = { ...withRunSummary(agent, runs, resultRunIds, history), engines: state.engines };
+      const liveModel = live?.[key];
+      return [{ ...summarized, ...(liveModel ? { liveModel } : {}), ...(state.iconUrl ? { iconUrl: state.iconUrl } : {}) }];
     });
-  }, [agentsQ.data, runs, resultRunIds, history, liveModelsQ.data, eligibilityQ.data, iconsQ.data]);
+  }, [agentsQ.data, runs, resultRunIds, history, liveModelsQ.data, eligibilityQ.data]);
+  const environmentUnavailable = eligibilityQ.data?.unavailable ?? false;
 
   const results = useMemo(() => {
     const map = detailsQ.data;
@@ -195,15 +221,16 @@ export function useAssessmentData(): AssessmentData {
     history,
     runs,
     results,
-    isLoading: queries.some((q) => q.isLoading) || eligibilityQ.isLoading,
+    environmentUnavailable,
+    isLoading: queries.some((q) => q.isLoading) || !environment || eligibilityQ.isLoading,
     isError: queries.some((q) => q.isError) || eligibilityQ.isError || (needsLabels && detailsQ.isError),
     isFetching: queries.some((q) => q.isFetching) || detailsQ.isFetching || gradersQ.isFetching || liveModelsQ.isFetching || eligibilityQ.isFetching,
     refetch: () => {
       queries.forEach((q) => void q.refetch());
-      void eligibilityQ.refetch();
+      if (environment) void eligibilityQ.refetch();
       if (caseIds.length > 0) void detailsQ.refetch();
       if (graderSetIds.length > 0) void gradersQ.refetch();
-      if (botIds.length > 0) void liveModelsQ.refetch();
+      if (liveTargets.length > 0) void liveModelsQ.refetch();
     },
   };
 }
@@ -211,12 +238,20 @@ export function useAssessmentData(): AssessmentData {
 const sameText = (a: string, b: string) =>
   a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** Live Copilot Studio model per bot id; agents whose model cannot be read are omitted. */
-async function getLiveModels(botIds: string[]): Promise<Record<string, string>> {
-  const settled = await Promise.allSettled(botIds.map((id) => getLiveAgentModel(id)));
+interface LiveModelTarget {
+  /** Tracked agent id, lowercase. */
+  key: string;
+  botId: string;
+  organization: string;
+}
+
+/** Live Copilot Studio model per tracked agent id; agents whose model cannot be read are omitted. */
+async function getLiveModels(targets: readonly LiveModelTarget[]): Promise<Record<string, string>> {
+  const settled = await settleWithLimit(targets, LIVE_MODEL_CONCURRENCY,
+    (target) => getLiveAgentModel(target.botId, target.organization));
   const map: Record<string, string> = {};
   settled.forEach((result, index) => {
-    if (result.status === 'fulfilled' && result.value) map[botIds[index]] = result.value;
+    if (result.status === 'fulfilled' && result.value) map[targets[index].key] = result.value;
   });
   return map;
 }
