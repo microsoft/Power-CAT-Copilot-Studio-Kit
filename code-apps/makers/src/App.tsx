@@ -88,9 +88,11 @@ function RoutePersistence({ onResolved }: { onResolved: (isMda: boolean, initial
       const mda = isMdaContext();
 
       if (!mda) {
-        onResolved(false, STANDALONE_ROUTE);
         // The Play URL can carry a deeplink too, e.g. to open one agent's Model Assessment.
-        navigate(deeplink?.startsWith('/') ? deeplink : STANDALONE_ROUTE, { replace: true });
+        // It must also be the initial route, or the catch-all route redirects to the default.
+        const route = deeplink?.startsWith('/') ? deeplink : STANDALONE_ROUTE;
+        onResolved(false, route);
+        navigate(route, { replace: true });
         markTelemetryReady();
         return;
       }
