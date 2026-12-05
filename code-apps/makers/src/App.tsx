@@ -89,7 +89,8 @@ function RoutePersistence({ onResolved }: { onResolved: (isMda: boolean, initial
 
       if (!mda) {
         onResolved(false, STANDALONE_ROUTE);
-        navigate(STANDALONE_ROUTE, { replace: true });
+        // The Play URL can carry a deeplink too, e.g. to open one agent's Model Assessment.
+        navigate(deeplink?.startsWith('/') ? deeplink : STANDALONE_ROUTE, { replace: true });
         markTelemetryReady();
         return;
       }

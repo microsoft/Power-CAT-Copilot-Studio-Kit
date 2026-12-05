@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Breadcrumb,
@@ -32,7 +32,7 @@ import {
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
+import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, DismissRegular, QuestionCircleRegular } from '@fluentui/react-icons';
 import {
   isRegression,
   previousModelsByAgent,
@@ -44,7 +44,8 @@ import {
 import { isComparableRun, isScoredRun } from './contracts/comparison-utils';
 import { useAgentDetail, useAgentEnvironments, useAssessmentData } from './hooks/useModelAssessment';
 import { dismissFinishedCheck } from './hooks/useAssessmentCheck';
-import { CURRENT_ORG, type AgentEnvironment } from './services/agent-environments';
+import { CURRENT_ORG, sameId, type AgentEnvironment } from './services/agent-environments';
+import { readAgentLink, withoutAgentLink, type AgentLink } from './contracts/agent-link';
 import { AgentsGrid } from './components/AgentsGrid';
 import { AgentDrawer } from './components/AgentDrawer';
 import { CompareDialog } from './components/CompareDialog';
@@ -204,6 +205,11 @@ export default function ModelAssessmentPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [compare, setCompare] = useState<CompareState>({ open: false });
+  const [searchParams, setSearchParams] = useSearchParams();
+  // A deep link waiting for its environment, then for that environment's agents.
+  const [pendingLink, setPendingLink] = useState<AgentLink & { environmentKey?: string }>();
+  const [seenLinkSearch, setSeenLinkSearch] = useState<string>();
+  const [linkProblem, setLinkProblem] = useState<'environment' | 'agent'>();
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const comparisonReturnFocusRef = useRef<HTMLButtonElement | null>(null);
   const filtersRef = useRef<HTMLDivElement | null>(null);
@@ -251,6 +257,52 @@ export default function ModelAssessmentPage() {
     const agent = data.agents.find((a) => a.id === selectedId);
     return agent ? withModelState(agent, prevByAgent.get(agent.id)) : undefined;
   }, [data.agents, selectedId, prevByAgent]);
+
+  // A deep link opens one agent's details: its environment first, then the agent once that
+  // environment's agents load. State is adjusted while rendering, as React recommends.
+  const urlLink = readAgentLink(searchParams);
+  const linkSearch = urlLink ? searchParams.toString() : undefined;
+  if (linkSearch !== seenLinkSearch) {
+    setSeenLinkSearch(linkSearch);
+    if (urlLink) {
+      setPendingLink(urlLink);
+      setLinkProblem(undefined);
+    }
+  }
+  useEffect(() => {
+    if (linkSearch) setSearchParams((params) => withoutAgentLink(params), { replace: true });
+  }, [linkSearch, setSearchParams]);
+
+  // The environment list always has the Kit environment once it has loaded.
+  if (pendingLink && !pendingLink.environmentKey && environments.length > 0) {
+    const target = pendingLink.environmentId
+      ? environments.find((env) => sameId(env.id, pendingLink.environmentId))
+      : environments.find((env) => env.current);
+    if (!target) {
+      setPendingLink(undefined);
+      setLinkProblem('environment');
+    } else {
+      const key = environmentKey(target);
+      if (key !== environmentChoice) {
+        setEnvironmentChoice(key);
+        setEnvironmentInput(undefined);
+        setSelectedId(undefined);
+        setPageIndex(0);
+      }
+      setPendingLink({ ...pendingLink, environmentKey: key });
+    }
+  } else if (
+    pendingLink?.environmentKey && !data.isLoading
+    && environment && environmentKey(environment) === pendingLink.environmentKey
+  ) {
+    setPendingLink(undefined);
+    const linked = data.isError
+      ? undefined
+      : data.agents.find((a) => sameId(a.copilotAgentId, pendingLink.agentId));
+    if (linked) setSelectedId(linked.id);
+    // A read error already has its own message.
+    else if (!data.isError) setLinkProblem('agent');
+  }
 
   const matchesFilter = (agent: TrackedAgentVM): boolean => {
     switch (filter) {
@@ -440,6 +492,26 @@ export default function ModelAssessmentPage() {
         </MessageBar>
       )}
 
+      {linkProblem && (
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            {linkProblem === 'environment'
+              ? "Couldn't open the linked agent. Its environment isn't available to you."
+              : `Couldn't find the linked agent in ${environment?.name ?? 'this environment'}. It may not be eligible for Model Assessment yet, or you may not have access to it.`}
+          </MessageBarBody>
+          <MessageBarActions
+            containerAction={
+              <Button
+                appearance="transparent"
+                aria-label="Dismiss"
+                icon={<DismissRegular />}
+                onClick={() => setLinkProblem(undefined)}
+              />
+            }
+          />
+        </MessageBar>
+      )}
+
       <Card className={styles.gridCard}>
         <CardHeader header={{
           className: styles.gridHeader,
@@ -484,6 +556,8 @@ export default function ModelAssessmentPage() {
                     setEnvironmentInput(undefined);
                     if (!d.optionValue || d.optionValue === environmentChoice) return;
                     setEnvironmentChoice(d.optionValue);
+                    setPendingLink(undefined);
+                    setLinkProblem(undefined);
                     if (selectedId) dismissFinishedCheck(selectedId);
                     setSelectedId(undefined);
                     setPageIndex(0);

@@ -357,6 +357,39 @@ describe('review interaction regressions', () => {
       expect(picker().placeholder).toBe('Current environment');
       expect(mocks.assessment).toHaveBeenLastCalledWith(undefined);
     });
+
+    describe('deep link', () => {
+      const linkTo = (query: string) => (
+        <MemoryRouter initialEntries={[`/advanced-testing/model-assessment?${query}`]}><ModelAssessmentPage /></MemoryRouter>
+      );
+      const drawerOpen = () => [...document.querySelectorAll('[role="dialog"] button')].some(node => node.textContent === 'Run');
+
+      it("opens the linked agent's side panel in the linked environment", async () => {
+        agent.copilotAgentId = 'BOT-1';
+        await render(linkTo('environmentId=ENV-SALES&agentId=bot-1'));
+        expect(picker().value).toBe('Sales env');
+        expect(mocks.assessment).toHaveBeenLastCalledWith(SALES_ENV);
+        expect(drawerOpen()).toBe(true);
+      });
+
+      it('warns when the linked agent is not in the environment', async () => {
+        agent.copilotAgentId = 'bot-1';
+        await render(linkTo('agentId=bot-2'));
+        expect(mocks.assessment).toHaveBeenLastCalledWith(KIT_ENV);
+        expect(drawerOpen()).toBe(false);
+        expect(container.textContent).toContain("Couldn't find the linked agent in Kit env.");
+        await click(button('Dismiss'));
+        expect(container.textContent).not.toContain("Couldn't find the linked agent");
+      });
+
+      it('warns when the linked environment is not available', async () => {
+        agent.copilotAgentId = 'bot-1';
+        await render(linkTo('environmentId=env-other&agentId=bot-1'));
+        expect(picker().value).toBe('Kit env');
+        expect(drawerOpen()).toBe(false);
+        expect(container.textContent).toContain("Couldn't open the linked agent. Its environment isn't available to you.");
+      });
+    });
   });
 
   it('uses the updated guidance in all four tour steps', async () => {

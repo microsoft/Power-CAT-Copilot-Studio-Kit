@@ -131,11 +131,22 @@ Agent Configurations are stored in the Copilot Agent Kit environment. A configur
 The **Agents** grid lists the eligible agents in the selected environment with their **Previous model**, **Current model**, **Regression**, **Last run** and **Latest results** (pass, fail and error counts).
 
 - Use the **Environment** picker to choose the environment. It shows the current environment by default, and you can type to find an environment. The app reads only the selected environment.
-- Use the filter chips **All**, **Needs attention**, **Critical**, **Warning** and **Healthy**.
+- Use the status filter to show **All statuses**, **Needs attention**, **Critical**, **Warning** or **Healthy** agents.
 - Search by agent name.
 - Select **Refresh agents** to reload.
 
 If the app can't read the agents of the selected environment, it shows a warning. Select **Retry** to read them again, or choose another environment.
+
+**Link to an agent.** A link can open one agent's drawer directly. Add a `deeplink` parameter to the app's play URL:
+
+```text
+https://apps.powerapps.com/play/e/<Kit environment ID>/app/<app ID>?deeplink=%2Fadvanced-testing%2Fmodel-assessment%3FenvironmentId%3D<agent environment ID>%26agentId%3D<agent ID>
+```
+
+- `agentId` is the agent's ID in Copilot Studio, the ID in the agent's URL after `/bots/`.
+- `environmentId` is the ID of the environment the agent is in. Leave out `%3FenvironmentId%3D<agent environment ID>%26` and use `%3FagentId%3D<agent ID>` for an agent in the Copilot Agent Kit environment.
+
+The app selects the agent's environment and opens its drawer. If you can't access the environment, or the agent isn't eligible for Model Assessment, the app shows a warning instead.
 
 ![Model Assessment agents grid](media/model-assessment/02-model-assessment-agents.png)
 
