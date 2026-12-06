@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState, createContext, useContext } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Spinner, makeStyles, tokens } from '@fluentui/react-components';
 import { Layout } from './shared/components/Layout';
@@ -9,6 +9,7 @@ import { StandardReviewRunnerProvider } from './features/agent-review-tool/conte
 import { DAReviewRunnerProvider } from './features/agent-review-tool/declarative-agent/context/DAReviewRunner';
 import { ReviewWorkflowRouteNotice } from './features/agent-review-tool/components/ReviewWorkflowNotice';
 import { navigationConfig } from './shared/config/navigation';
+import { MdaContext } from './shared/contexts/MdaContext';
 import { initMdaContextFromSdk, isMdaContext } from './shared/utils/mda-navigation';
 import { markTelemetryReady } from './shared/services/featureTelemetry';
 import './App.css';
@@ -28,9 +29,6 @@ const StandardReviewRoute = lazy(
 const SkillsReviewRoute = lazy(
   () => import('./features/agent-review-tool/skills-automations/SkillsReviewRoute')
 );
-
-export const MdaContext = createContext<boolean | null>(null);
-export const useMdaContext = () => useContext(MdaContext);
 
 /**
  * Forwards the pre-GA review URL to its current path.

@@ -6,7 +6,7 @@ import { Content } from './Content';
 import { useLayoutStyles, useSuspenseFallbackStyles } from './Layout.styles';
 import { navigationConfig } from '../../config/navigation';
 import { navigateToMda, getContextualNavConfig } from '../../utils/mda-navigation';
-import { useMdaContext } from '../../../App';
+import { useMdaContext } from '../../contexts/MdaContext';
 
 export interface LayoutProps {
   children?: React.ReactNode;
