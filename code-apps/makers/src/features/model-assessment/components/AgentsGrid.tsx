@@ -70,7 +70,7 @@ const runLabel = (status: string) => {
   return status;
 };
 
-/** Column ids (the results column is not sortable). */
+/** Column ids. */
 type ColumnId =
   | 'name'
   | 'previousModel'
@@ -90,6 +90,11 @@ const SORT_VALUES: Partial<Record<ColumnId, (agent: TrackedAgentVM) => SortValue
   currentModel: (agent) => modelDisplayName(agent.currentModel) || undefined,
   regression: (agent) => REGRESSION_SEVERITY[agent.regression.trim().toLowerCase()],
   lastRun: (agent) => Date.parse(agent.lastRunCompletedOn ?? '') || undefined,
+  // The pass share the results bar shows; agents without results are empty.
+  results: (agent) => {
+    const total = agent.pass + agent.fail + agent.error + agent.excluded;
+    return total > 0 ? agent.pass / total : undefined;
+  },
 };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -242,6 +247,8 @@ export function AgentsGrid({
             </TableHeaderCell>
             <TableHeaderCell
               className={mergeClasses(styles.headerCell, styles.resultsCell)}
+              {...columnSizing_unstable.getTableHeaderCellProps('results')}
+              {...sortableHeaderProps('results')}
             >
               Latest results
             </TableHeaderCell>
@@ -338,6 +345,7 @@ export function AgentsGrid({
                 </TableCell>
                 <TableCell
                   className={mergeClasses(styles.cell, styles.resultsCell)}
+                  {...columnSizing_unstable.getTableCellProps('results')}
                 >
                   <ResultsBar
                     compact

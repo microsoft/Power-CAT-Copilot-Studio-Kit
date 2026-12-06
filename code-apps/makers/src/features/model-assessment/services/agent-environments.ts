@@ -85,9 +85,29 @@ export function kitConfigurationTargets(
   return environment.current;
 }
 
+/** Unmatched organizations are resolved in parallel, so the reads are limited. */
+const ENVIRONMENT_ID_CONCURRENCY = 4;
+
+/**
+ * Power Platform environment ID of a Dataverse organization, read from the
+ * organization itself; undefined when it cannot be read.
+ */
+async function readEnvironmentId(organizationUrl: string): Promise<string | undefined> {
+  const result = await MicrosoftDataverseService.ListRecordsWithOrganization(
+    organizationUrl,
+    "RetrieveCurrentOrganization(AccessType=Microsoft.Dynamics.CRM.EndpointAccessType'Default')",
+  );
+  const data = result.data as { Detail?: { EnvironmentId?: unknown }; detail?: { EnvironmentId?: unknown } } | undefined;
+  const id = result.success ? (data?.Detail ?? data?.detail)?.EnvironmentId : undefined;
+  return typeof id === 'string' && id.trim() ? id.trim() : undefined;
+}
+
 /**
  * Every environment with Dataverse the maker can access, Kit environment first.
- * When the environment list cannot be read, only the Kit environment is returned.
+ * Organizations are matched to the environment list by Dataverse URL; the list is
+ * capped, so the environment ID of an organization it misses is read from the
+ * organization. When the organizations cannot be read, only the Kit environment
+ * is returned.
  */
 export async function listAgentEnvironments(): Promise<AgentEnvironment[]> {
   const [currentId, organizations, environments] = await Promise.all([
@@ -103,18 +123,30 @@ export async function listAgentEnvironments(): Promise<AgentEnvironment[]> {
     if (url && environment.name) byUrl.set(url, { id: environment.name, name: environment.properties?.displayName });
   }
 
+  const withUrl = (organizations?.data?.value ?? []).flatMap((organization) =>
+    organization.Url ? [{ url: organization.Url, friendlyName: organization.FriendlyName }] : []);
+  const unmatched = withUrl.filter((organization) => !byUrl.has(canonicalUrl(organization.url)));
+  const resolved = await settleWithLimit(unmatched, ENVIRONMENT_ID_CONCURRENCY,
+    (organization) => readEnvironmentId(organization.url));
+  unmatched.forEach((organization, index) => {
+    const outcome = resolved[index];
+    if (outcome.status === 'fulfilled' && outcome.value) {
+      byUrl.set(canonicalUrl(organization.url), { id: outcome.value });
+    }
+  });
+
   const seen = new Set<string>();
   const list: AgentEnvironment[] = [];
-  for (const organization of organizations?.data?.value ?? []) {
-    const match = byUrl.get(canonicalUrl(organization.Url));
-    if (!organization.Url || !match || seen.has(match.id.toLowerCase())) continue;
+  for (const organization of withUrl) {
+    const match = byUrl.get(canonicalUrl(organization.url));
+    if (!match || seen.has(match.id.toLowerCase())) continue;
     seen.add(match.id.toLowerCase());
     const current = sameId(match.id, currentId);
     list.push({
       id: match.id,
-      name: organization.FriendlyName?.trim() || match.name?.trim() || organization.Url,
-      url: organization.Url,
-      organization: current ? CURRENT_ORG : organization.Url,
+      name: organization.friendlyName?.trim() || match.name?.trim() || organization.url,
+      url: organization.url,
+      organization: current ? CURRENT_ORG : organization.url,
       current,
     });
   }

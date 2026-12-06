@@ -250,6 +250,19 @@ describe('review interaction regressions', () => {
       await sortBy('Previous model');
       expect(names()).toEqual(['Alpha', 'beta', 'Zed']);
     });
+
+    it('orders Latest results by pass share with agents without results last both ways', async () => {
+      await render(<AgentsGrid onSelect={vi.fn()} agents={[
+        { ...agent, id: 'q1', name: 'Empty', pass: 0, fail: 0, error: 0, excluded: 0 },
+        { ...agent, id: 'q2', name: 'Half', pass: 2, fail: 1, error: 0, excluded: 1 },
+        { ...agent, id: 'q3', name: 'All', pass: 3, fail: 0, error: 0, excluded: 0 },
+        { ...agent, id: 'q4', name: 'None', pass: 0, fail: 1, error: 1, excluded: 0 },
+      ]} />);
+      await sortBy('Latest results');
+      expect(names()).toEqual(['None', 'Half', 'All', 'Empty']);
+      await sortBy('Latest results');
+      expect(names()).toEqual(['All', 'Half', 'None', 'Empty']);
+    });
   });
 
   it('shows Preview beside the title and scopes the reference font and Agent Review search styling to Model Assessment', async () => {

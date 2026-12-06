@@ -125,35 +125,41 @@ export function useAssessmentData(environment?: AgentEnvironment): AssessmentDat
     () => new Set(rawResults.flatMap((result) => result.runId ? [result.runId.toLowerCase()] : [])),
     [rawResults],
   );
+  // Test cases and test sets are botcomponents of the agent's environment, so each
+  // result is looked up in the environment of its run's agent.
+  const organizationOf = useMemo(
+    () => resultOrganization(agentsQ.data ?? [], runs),
+    [agentsQ.data, runs],
+  );
+  const lookupReady = agentsQ.isSuccess && runsQ.isSuccess;
   // Every case is looked up: multi-turn cases need their full conversation, and
   // legacy results without a saved question need a current label.
-  const caseIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of rawResults) {
-      if (r.testCaseId) set.add(r.testCaseId.toLowerCase());
-    }
-    return Array.from(set).sort();
-  }, [rawResults]);
+  const caseLookups = useMemo(
+    () => lookupsByOrganization(rawResults, organizationOf, (r) => r.testCaseId),
+    [rawResults, organizationOf],
+  );
   const needsLabels = useMemo(
     () => rawResults.some((r) => !r.question?.trim() && r.testCaseId),
     [rawResults],
   );
 
   const detailsQ = useQuery({
-    queryKey: [...KEYS.testCases, caseIds],
-    queryFn: () => getTestCaseDetails(caseIds),
-    enabled: caseIds.length > 0,
+    queryKey: [...KEYS.testCases, caseLookups],
+    queryFn: () => readByOrganization(caseLookups, getTestCaseDetails),
+    enabled: lookupReady && caseLookups.length > 0,
     ...AUTO_REFRESH,
   });
 
   // Test sets with Business Classification results, to name each of their classification methods.
-  const graderSetIds = useMemo(() => Array.from(new Set(rawResults.flatMap((r) =>
-    r.testSetId && /^customlabels(?:#\d+)?$/i.test(r.metric?.trim() ?? '') ? [r.testSetId.toLowerCase()] : [],
-  ))).sort(), [rawResults]);
+  const graderLookups = useMemo(
+    () => lookupsByOrganization(rawResults, organizationOf, (r) =>
+      /^customlabels(?:#\d+)?$/i.test(r.metric?.trim() ?? '') ? r.testSetId : undefined),
+    [rawResults, organizationOf],
+  );
   const gradersQ = useQuery({
-    queryKey: [...KEYS.graders, graderSetIds],
-    queryFn: () => getTestSetGraders(graderSetIds),
-    enabled: graderSetIds.length > 0,
+    queryKey: [...KEYS.graders, graderLookups],
+    queryFn: () => readByOrganization(graderLookups, getTestSetGraders),
+    enabled: lookupReady && graderLookups.length > 0,
     ...AUTO_REFRESH,
   });
 
@@ -195,13 +201,13 @@ export function useAssessmentData(environment?: AgentEnvironment): AssessmentDat
     const agentByRun = new Map(runs.map((run) => [run.id.toLowerCase(), run.agentId]));
     const named = graders
       ? rawResults.map((r) => {
-        const grader = classificationGraderName(r.metric, r.reason, r.testSetId ? graders[r.testSetId.toLowerCase()] : undefined);
+        const grader = classificationGraderName(r.metric, r.reason, r.testSetId ? graders[lookupKey(organizationOf(r), r.testSetId)] : undefined);
         return grader ? { ...r, grader } : r;
       })
       : rawResults;
     if (!map) return withUniqueTestSetNames(named, agentByRun);
     return withUniqueTestSetNames(named.map((r) => {
-      const details = r.testCaseId ? map[r.testCaseId.toLowerCase()] : undefined;
+      const details = r.testCaseId ? map[lookupKey(organizationOf(r), r.testCaseId)] : undefined;
       if (!details) return r;
       const saved = r.question?.trim();
       const [first] = details.questions;
@@ -214,7 +220,7 @@ export function useAssessmentData(environment?: AgentEnvironment): AssessmentDat
       if (question === r.question && !questions && !multiTurn) return r;
       return { ...r, question, ...(questions ? { questions } : {}), ...(multiTurn ? { multiTurn } : {}) };
     }), agentByRun);
-  }, [rawResults, detailsQ.data, gradersQ.data, runs]);
+  }, [rawResults, detailsQ.data, gradersQ.data, runs, organizationOf]);
 
   return {
     agents,
@@ -228,11 +234,75 @@ export function useAssessmentData(environment?: AgentEnvironment): AssessmentDat
     refetch: () => {
       queries.forEach((q) => void q.refetch());
       if (environment) void eligibilityQ.refetch();
-      if (caseIds.length > 0) void detailsQ.refetch();
-      if (graderSetIds.length > 0) void gradersQ.refetch();
+      if (lookupReady && caseLookups.length > 0) void detailsQ.refetch();
+      if (lookupReady && graderLookups.length > 0) void gradersQ.refetch();
       if (liveTargets.length > 0) void liveModelsQ.refetch();
     },
   };
+}
+
+/** Organization of each result: its run's agent environment, else the Kit environment. */
+function resultOrganization(
+  agents: readonly TrackedAgentVM[],
+  runs: readonly EvaluationRunVM[],
+): (result: EvaluationResultVM) => string {
+  const byAgent = new Map(agents.map((agent) => [agent.id.toLowerCase(), agent.organization ?? CURRENT_ORG]));
+  const byRun = new Map(runs.map((run) => [
+    run.id.toLowerCase(),
+    (run.agentId && byAgent.get(run.agentId.toLowerCase())) || CURRENT_ORG,
+  ]));
+  return (result) => (result.runId && byRun.get(result.runId.toLowerCase())) || CURRENT_ORG;
+}
+
+/** Key of a looked-up record: botcomponent ids repeat across environments when a solution is imported. */
+const lookupKey = (organization: string, id: string) => `${organization.toLowerCase()}|${id.toLowerCase()}`;
+
+interface OrganizationLookup {
+  organization: string;
+  ids: string[];
+}
+
+/** The distinct ids each organization's results reference, in a stable order for query keys. */
+function lookupsByOrganization(
+  results: readonly EvaluationResultVM[],
+  organizationOf: (result: EvaluationResultVM) => string,
+  idOf: (result: EvaluationResultVM) => string | undefined,
+): OrganizationLookup[] {
+  const groups = new Map<string, { organization: string; ids: Set<string> }>();
+  for (const result of results) {
+    const id = idOf(result)?.toLowerCase();
+    if (!id) continue;
+    const organization = organizationOf(result);
+    const key = organization.toLowerCase();
+    const group = groups.get(key) ?? { organization, ids: new Set<string>() };
+    group.ids.add(id);
+    groups.set(key, group);
+  }
+  return Array.from(groups.values())
+    .map(({ organization, ids }) => ({ organization, ids: Array.from(ids).sort() }))
+    .sort((a, b) => a.organization.toLowerCase().localeCompare(b.organization.toLowerCase()));
+}
+
+/**
+ * Reads each organization's records, keyed by `lookupKey`. A failure in the Kit
+ * environment rejects; another environment that cannot be read is skipped, so
+ * its results keep their saved snapshot.
+ */
+async function readByOrganization<T>(
+  lookups: readonly OrganizationLookup[],
+  read: (ids: string[], organization: string) => Promise<Record<string, T>>,
+): Promise<Record<string, T>> {
+  const settled = await Promise.allSettled(lookups.map((lookup) => read(lookup.ids, lookup.organization)));
+  const map: Record<string, T> = {};
+  settled.forEach((outcome, index) => {
+    const { organization } = lookups[index];
+    if (outcome.status === 'rejected') {
+      if (organization === CURRENT_ORG) throw outcome.reason;
+      return;
+    }
+    for (const [id, value] of Object.entries(outcome.value)) map[lookupKey(organization, id)] = value;
+  });
+  return map;
 }
 
 const sameText = (a: string, b: string) =>

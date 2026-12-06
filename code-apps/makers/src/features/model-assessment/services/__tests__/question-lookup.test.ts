@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getTestCaseDetails } from '../model-assessment-service';
+import { getTestCaseDetails, getTestSetGraders } from '../model-assessment-service';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../../../../generated/services/MicrosoftDataverseService', () => ({
@@ -46,6 +46,16 @@ describe('question lookup batching', () => {
   it('surfaces connector failures instead of reporting an empty lookup as success', async () => {
     mocks.list.mockResolvedValue({ success: false, error: { message: 'Access denied' } });
     await expect(getTestCaseDetails([id(1)])).rejects.toThrow('Failed to load botcomponents');
+  });
+
+  it("reads test cases and test sets from the agent's environment", async () => {
+    mocks.list.mockResolvedValue({ success: true, data: { value: [] } });
+    await getTestCaseDetails([id(1)]);
+    await getTestCaseDetails([id(2)], 'https://sales.crm.dynamics.com/');
+    await getTestSetGraders([id(3)], 'https://sales.crm.dynamics.com/');
+    expect(mocks.list.mock.calls.map((call) => call[0])).toEqual([
+      'current', 'https://sales.crm.dynamics.com/', 'https://sales.crm.dynamics.com/',
+    ]);
   });
 
   it('reads every user turn of a multi-turn test case, in order', async () => {

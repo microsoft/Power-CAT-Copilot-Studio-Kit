@@ -70,8 +70,9 @@ function num(row: Row, key: string): number {
 async function list(
   entitySet: string,
   options: { select?: string; orderby?: string; filter?: string } = {},
+  organization: string = CURRENT_ORG,
 ): Promise<Row[]> {
-  return listDataverseRows(CURRENT_ORG, entitySet, options);
+  return listDataverseRows(organization, entitySet, options);
 }
 
 const AGENT_SELECT = [
@@ -323,13 +324,15 @@ export interface TestCaseDetails {
  * test case's botcomponent is read to recover every user turn of multi-turn
  * cases (and a label for legacy results without a snapshot). Missing records
  * keep the saved-question fallback; request failures reject so React Query and
- * the page can surface the error.
+ * the page can surface the error. Test cases are read from the agent's
+ * environment (`organization`, `'current'` for the Kit environment).
  */
 export async function getTestCaseDetails(
   ids: string[],
+  organization: string = CURRENT_ORG,
 ): Promise<Record<string, TestCaseDetails>> {
   const map: Record<string, TestCaseDetails> = {};
-  for (const row of await listBotComponentsById(ids)) {
+  for (const row of await listBotComponentsById(ids, organization)) {
     const id = str(row, 'botcomponentid');
     if (!id) continue;
     map[id.toLowerCase()] = {
@@ -342,13 +345,15 @@ export async function getTestCaseDetails(
 
 /**
  * Business Classification test methods of each test set (its botcomponent definition),
- * keyed by lower-case test set id; sets that no longer exist are omitted.
+ * keyed by lower-case test set id; sets that no longer exist are omitted. Test
+ * sets are read from the agent's environment (`organization`).
  */
 export async function getTestSetGraders(
   ids: string[],
+  organization: string = CURRENT_ORG,
 ): Promise<Record<string, ClassificationGrader[]>> {
   const map: Record<string, ClassificationGrader[]> = {};
-  for (const row of await listBotComponentsById(ids)) {
+  for (const row of await listBotComponentsById(ids, organization)) {
     const id = str(row, 'botcomponentid');
     if (id) map[id.toLowerCase()] = parseClassificationGraders(str(row, 'data'));
   }
@@ -356,7 +361,7 @@ export async function getTestSetGraders(
 }
 
 /** Read botcomponents by id in small parallel batches; invalid ids are skipped. */
-async function listBotComponentsById(ids: string[]): Promise<Row[]> {
+async function listBotComponentsById(ids: string[], organization: string): Promise<Row[]> {
   const guid = /^[0-9a-fA-F-]{36}$/;
   const unique = Array.from(new Set(ids.filter((id) => guid.test(id)).map((id) => id.toLowerCase())));
   const rows: Row[] = [];
@@ -366,7 +371,7 @@ async function listBotComponentsById(ids: string[]): Promise<Row[]> {
     const batches: Promise<Row[]>[] = [];
     for (let offset = i; offset < Math.min(i + CHUNK * CONCURRENCY, unique.length); offset += CHUNK) {
       const filter = unique.slice(offset, offset + CHUNK).map((id) => `botcomponentid eq ${id}`).join(' or ');
-      batches.push(list('botcomponents', { select: 'botcomponentid,name,data', filter }));
+      batches.push(list('botcomponents', { select: 'botcomponentid,name,data', filter }, organization));
     }
     for (const batch of await Promise.all(batches)) rows.push(...batch);
   }
