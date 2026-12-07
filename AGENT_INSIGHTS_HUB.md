@@ -80,9 +80,6 @@ Before using Agent Insights Hub, ensure the following are in place:
 
 ## 3. Setup Instructions
 
-> [!TIP]
-> Select the **Setup** (gear) icon in the Agent Insights Hub header to check the connection references, cloud flows, and environment variables this feature uses. From there you can set connections, turn flows on or off (or all at once with **Turn on all**), and update the **Power Automate Region** value.
-
 ### 3.1 Integrate Copilot Studio with Application Insights
 
 To collect telemetry from your Copilot Studio agents, you must connect them to Azure Application Insights:

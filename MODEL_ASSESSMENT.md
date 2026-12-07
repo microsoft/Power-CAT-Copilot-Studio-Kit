@@ -75,9 +75,6 @@ An agent can be assessed with either of two test engines. **Their results are ne
 
 ## 3. Setup Instructions
 
-> [!TIP]
-> Select the **Setup** (gear) icon in the Model Assessment header to check both flows and their connection references in one place. From there you can set connections and turn the flows on without leaving the app.
-
 ### 3.1 Turn on the Model Assessment flows
 
 1. Go to [make.powerapps.com](https://make.powerapps.com) and select the Copilot Agent Kit environment.

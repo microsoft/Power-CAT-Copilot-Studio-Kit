@@ -54,9 +54,6 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
 ## 3. Getting Started
 
-> [!TIP]
-> Select the **Setup** (gear) icon at the top right of Agent Change Tracker to check the connection references, cloud flows, and environment variables this feature uses. From there you can set connections, turn flows on or off (or all at once with **Turn on all**), and update environment variable values.
-
 ### 3.1 Run Agent Inventory Sync
 
 Agent Change Tracker uses Agent Inventory as its source for the agents available in the **Track Agent** dialog.
