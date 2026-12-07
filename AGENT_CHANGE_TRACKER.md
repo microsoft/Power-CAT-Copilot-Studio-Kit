@@ -8,7 +8,7 @@
   - [3.1 Run Agent Inventory Sync](#31-run-agent-inventory-sync)
   - [3.2 Add an Agent for Tracking](#32-add-an-agent-for-tracking)
   - [3.3 Continuous Change Tracking](#33-continuous-change-tracking)
-  - [3.4 Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking)
+  - [3.4 Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment)
 - [4. Properties That Are Not Tracked](#4-properties-that-are-not-tracked)
 - [5. Filters](#5-filters)
 - [6. Change History](#6-change-history)
@@ -38,7 +38,7 @@ Agent Change Tracker supports agents in the app's environment and in other envir
 - The **central environment** is where the **Copilot Agent Kit** app is installed and change history is stored.
 - A **source environment** is where the agents being tracked are located. The central environment can also be a source environment.
 
-For agents outside the central environment, complete [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking) in each source environment before adding agents for tracking.
+For agents outside the central environment, complete [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment) in each source environment before adding agents for tracking.
 
 ---
 
@@ -50,13 +50,13 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
    See [Agent Inventory documentation](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_INVENTORY.md).
 
-2. **User security role** - The feature is available to users with the **CSK - Maker** or **CSK - Administrator** security role.
+2. **User security role** - The feature is available to users with the **CSK - Maker** or **CSK - Administrator** security role in the central environment.
 
 3. **Source-environment access** - The signed-in user must be able to read the agent and its Copilot Studio components in the source Dataverse environment.
 
 4. **App sharing** - The Copilot Agent Kit app must be shared with the maker who will use the feature.
 
-5. **Cross-environment setup** - Each source environment must have Dataverse and Copilot Studio. To import the tracking solution, you must be a **System Administrator** or **System Customizer** in that source environment. The account used by the flow's Dataverse connection must be able to read and write the tracker tables in the central environment and have the source-table permissions listed in [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking).
+5. **Cross-environment setup** - Each source environment must have Dataverse and Copilot Studio. To import the tracking solution, you must be a **System Administrator** or **System Customizer** in that source environment. The account used by the flow's Dataverse connection must be able to read and write the tracker tables in the central environment. See [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
 
 ---
 
@@ -76,7 +76,7 @@ If an agent is missing from the selection list, confirm that its source environm
 
 ### 3.2 Add an Agent for Tracking
 
-For an agent outside the central environment, first complete [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking) in its source environment.
+For an agent outside the central environment, first complete [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment) in its source environment.
 
 1. Open **Agent Change Tracker**.
 2. Select **Track Agent**.
@@ -104,38 +104,41 @@ To review the history, select the tracked agent in Agent Change Tracker. The tim
 
 The history refreshes automatically. Select **Refresh** if a recent saved change is not yet visible.
 
-### 3.4 Set Up Cross-Environment Tracking
+### 3.4 Set Up Agent Change Tracker in a Source Environment
 
-Follow these steps in **each source environment** whose agents you want to track. Keep the Copilot Agent Kit app in the central environment.
+Follow these steps for each environment whose agents you want to track.
+
+The **central environment** is the one where the **Copilot Agent Kit** app is installed. A **source environment** is one where the agents are.
+
+Before you start, check:
+
+- The source environment has **Dataverse** and **Copilot Studio**.
+- You're a **System Administrator** or **System Customizer** in the source environment.
+- The person who owns the flow connection can read and write the tracker tables in the central environment.
+
+Download `AgentChangeTrackerSolution_<version>.zip` from the assets in the [latest release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/latest).
 
 #### Import and configure the solution
 
-1. Download `AgentChangeTrackerSolution_<version>.zip` from the assets in the [latest release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/latest).
-2. In [Power Apps](https://make.powerapps.com/), switch to the **source environment**.
-3. Select **Solutions > Import solution**, then choose `AgentChangeTrackerSolution_<version>.zip`.
-4. When prompted for the **Copilot Studio Kit - Dataverse** connection reference, select or create a Dataverse connection. The account used by this connection must have the permissions described below.
-5. When prompted for **Agent Change Tracker Base Environment URL**, enter the central environment's Dataverse URL, for example `https://<org>.crm.dynamics.com`.
-6. Select **Import** and wait for the import to complete.
+1. **Import the solution.** In [Power Apps](https://make.powerapps.com/), switch to the **source environment** and select **Solutions > Import solution**. Choose `AgentChangeTrackerSolution_<version>.zip`.
+2. **Connection reference.** When the import asks for **Copilot Studio Kit - Dataverse**, select or create a Dataverse connection.
+3. **Environment variable.** When the import asks for **Agent Change Tracker Base Environment URL**, enter the central environment's URL, for example `https://<org>.crm.dynamics.com`. Then select **Import**.
 
 > **Important:** If **Agent Change Tracker Base Environment URL** is empty, history is written to the source environment instead of the central environment.
 
 #### Turn on the flows
 
-Open the imported solution, select **Cloud flows**, and turn on both flows:
+Open the imported solution, select **Cloud flows**, and turn on these flows, in any order:
 
 - **Agent Change Tracker | Process Outbox**
 - **Agent Change Tracker | Replay Recovery and Cleanup**
 
 #### Configure security
 
-The account used by the **Copilot Studio Kit - Dataverse** connection reference must have **Read**, **Create**, **Write**, and **Delete** permissions on both tables in the **source environment**:
+Assign the **CSK - Maker** security role in the **central environment** to makers who track agents. The role gives them access to these tables:
 
-| Table | Required permissions |
-|---|---|
-| **Agent Tracking Configuration** | Read, Create, Write, Delete |
-| **Agent Change Outbox** | Read, Create, Write, Delete |
-
-This account must also be able to read and write the tracker tables in the **central environment**. Permissions in the source environment alone are not sufficient.
+- **Agent Tracking Configuration**
+- **Agent Change History**
 
 #### Verify tracking
 
@@ -273,7 +276,7 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 
 ### Tracking cannot be activated
 
-Confirm that the **source environment** contains the **Agent Tracking Configuration** and **Agent Change Outbox** tables. Check that the signed-in user can access the agent and these components, and that the flow connection account has the permissions listed in [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking).
+Confirm that the **source environment** contains the **Agent Tracking Configuration** and **Agent Change Outbox** tables and that the signed-in user can access the agent and these components. Check that makers have the **CSK - Maker** security role in the central environment and that the flow connection account can read and write its tracker tables. See [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
 
 ### History is written to the source environment instead of the central environment
 
