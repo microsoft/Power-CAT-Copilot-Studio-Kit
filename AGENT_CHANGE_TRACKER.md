@@ -32,7 +32,7 @@ The timeline can show:
 - Before and after values for supported settings
 - Friendly summaries and YAML details for supported agent components
 
-> **Preview scope:** Agent Change Tracker currently supports agents in the **current environment**. Support for tracking all agents available in Agent Inventory is planned for a future release.
+> **Cross-environment tracking:** Agent Change Tracker can track agents in the current environment and in any other environment listed in Agent Inventory. History is stored in the current environment. Each other environment needs the Agent Change Tracker spoke components (see [Prerequisites](#2-prerequisites)).
 
 ---
 
@@ -46,9 +46,11 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
 2. **User security role** - The feature is available to users with the **CSK - Maker** or **CSK - Administrator** security role.
 
-3. **Current-environment access** - The signed-in user must be able to read the agent and its Copilot Studio components in the current Dataverse environment.
+3. **Environment access** - The signed-in user must be able to read the agent and its Copilot Studio components in the agent's environment.
 
-4. **App sharing** - The Copilot Studio Kit Maker app must be shared with the maker who will use the feature.
+4. **Components in other environments** - To track an agent in an environment other than the current one, that environment must contain the Agent Change Tracker spoke components: the change-capture plug-in and the **Agent Tracking Configuration** and **Agent Change Outbox** tables. The signed-in user must be able to read and write these tables.
+
+5. **App sharing** - The Copilot Studio Kit Maker app must be shared with the maker who will use the feature.
 
 ---
 
@@ -58,29 +60,32 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
 Agent Change Tracker uses Agent Inventory as its source for the agents available in the **Track Agent** dialog.
 
-1. Run the Agent Inventory sync for the current environment.
+1. Run the Agent Inventory sync.
 2. Wait for the sync to complete.
 3. Confirm that the agent appears in Agent Inventory.
 4. Open the **Copilot Studio Kit Maker** app.
 5. Select **Agent Change Tracker** under **Productivity**.
 
-If an agent is missing from the selection list, run Agent Inventory sync again and confirm that the agent belongs to the current environment.
+If an agent is missing from the selection list, run Agent Inventory sync again and confirm that the agent appears in Agent Inventory.
 
 ### 3.2 Add an Agent for Tracking
 
 1. Open **Agent Change Tracker**.
 2. Select **Track Agent**.
-3. In **Select agent for tracking**, type an agent name to search.
+3. In **Select agent for tracking**, type an agent name or environment name to search. Each agent is listed with its environment name.
 4. Select the agent.
 5. Select **Add**.
 
 When the agent is added, Agent Change Tracker:
 
-1. Creates a tracking configuration for the agent.
-2. Reads the agent and its components from the current environment.
-3. Captures the current configuration as the baseline.
-4. Stores the baseline as the agent's tracked state.
-5. Activates change tracking.
+1. Checks that the agent's environment contains the Agent Change Tracker components.
+2. Creates a tracking configuration for the agent in the current environment. If the agent is in another environment, it also creates a copy of the configuration there.
+3. Reads the agent and its components from the agent's environment.
+4. Captures the current configuration as the baseline.
+5. Stores the baseline as the agent's tracked state in the current environment.
+6. Activates change tracking.
+
+If the agent can't be added, the dialog opens again and shows the reason.
 
 The baseline represents the agent at the moment tracking starts. It does not appear as a change in the timeline.
 
@@ -178,7 +183,7 @@ For long histories, the timeline initially displays 25 save groups. Additional g
 
 | Action | Description |
 |---|---|
-| **Track Agent** | Opens the agent selection dialog and adds the selected current-environment agent to change tracking. |
+| **Track Agent** | Opens the agent selection dialog and adds the selected agent from any inventoried environment to change tracking. |
 | **Select tracked agent** | Opens the selected agent's change history. |
 | **Search agents** | Filters the tracked-agent list by agent name or environment. |
 | **Open agent in Copilot Studio** | Opens the selected agent in Copilot Studio in a new browser tab. |
@@ -192,8 +197,8 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 
 ## 8. Current Limitations
 
-- Agent Change Tracker is currently limited to tracking agents in the **current environment**.
-- A future release is planned to support tracking all agents available in Agent Inventory across environments.
+- Agents in environments other than the current one can be tracked only if those environments contain the Agent Change Tracker spoke components.
+- Automatic first-run setup adds agents from the current environment only.
 - Tracking begins when the baseline is captured; changes made before the agent was added are not reconstructed.
 - Change history is retained for 30 days.
 - The properties listed in [Properties That Are Not Tracked](#4-properties-that-are-not-tracked) do not appear in the timeline.
@@ -207,8 +212,12 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 
 1. Confirm that Agent Inventory sync completed successfully.
 2. Confirm that the agent appears in Agent Inventory.
-3. Confirm that the agent is in the current environment.
+3. Confirm that the agent isn't already tracked.
 4. Refresh Agent Change Tracker.
+
+### Tracking cannot be activated
+
+Confirm that the agent's environment contains the Agent Change Tracker configuration and outbox components and that the signed-in user can access them. If the agent is in another environment, the error message says which components are missing.
 
 ### A recent save does not appear
 
@@ -218,14 +227,10 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 4. Clear any active filters.
 5. Confirm that the changed property is not listed under [Properties That Are Not Tracked](#4-properties-that-are-not-tracked).
 
-### Tracking cannot be activated
-
-Confirm that the current environment contains the Agent Change Tracker configuration and outbox components and that the signed-in user can access them.
-
 ### The timeline shows no changes
 
 The baseline itself is not displayed. Save a tracked change in Copilot Studio, return to Agent Change Tracker, and select **Refresh** if the change does not appear automatically.
 
 ### A tracked agent is marked Deleted
 
-The underlying Copilot Studio agent no longer exists in the current environment. The retained history can still be reviewed until tracking is removed or the 30-day history retention period expires.
+The underlying Copilot Studio agent no longer exists in its environment. The retained history can still be reviewed until tracking is removed or the 30-day history retention period expires.
