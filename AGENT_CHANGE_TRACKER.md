@@ -8,6 +8,7 @@
   - [3.1 Run Agent Inventory Sync](#31-run-agent-inventory-sync)
   - [3.2 Add an Agent for Tracking](#32-add-an-agent-for-tracking)
   - [3.3 Continuous Change Tracking](#33-continuous-change-tracking)
+  - [3.4 Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking)
 - [4. Properties That Are Not Tracked](#4-properties-that-are-not-tracked)
 - [5. Filters](#5-filters)
 - [6. Change History](#6-change-history)
@@ -32,7 +33,12 @@ The timeline can show:
 - Before and after values for supported settings
 - Friendly summaries and YAML details for supported agent components
 
-> **Preview scope:** Agent Change Tracker currently supports agents in the **current environment**. Support for tracking all agents available in Agent Inventory is planned for a future release.
+Agent Change Tracker supports agents in the app's environment and in other environments available in Agent Inventory.
+
+- The **central environment** is where the **Copilot Agent Kit for Makers** app is installed and change history is stored.
+- A **source environment** is where the agents being tracked are located. The central environment can also be a source environment.
+
+For agents outside the central environment, complete [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking) in each source environment before adding agents for tracking.
 
 ---
 
@@ -46,9 +52,11 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
 2. **User security role** - The feature is available to users with the **CSK - Maker** or **CSK - Administrator** security role.
 
-3. **Current-environment access** - The signed-in user must be able to read the agent and its Copilot Studio components in the current Dataverse environment.
+3. **Source-environment access** - The signed-in user must be able to read the agent and its Copilot Studio components in the source Dataverse environment.
 
-4. **App sharing** - The Copilot Studio Kit Maker app must be shared with the maker who will use the feature.
+4. **App sharing** - The Copilot Agent Kit for Makers app must be shared with the maker who will use the feature.
+
+5. **Cross-environment setup** - Each source environment must have Dataverse and Copilot Studio. To import the tracking solution, you must be a **System Administrator** or **System Customizer** in that source environment. The account used by the flow's Dataverse connection must be able to read and write the tracker tables in the central environment and have the source-table permissions listed in [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking).
 
 ---
 
@@ -58,26 +66,28 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
 Agent Change Tracker uses Agent Inventory as its source for the agents available in the **Track Agent** dialog.
 
-1. Run the Agent Inventory sync for the current environment.
+1. Run the Agent Inventory sync with the source environments you want to track included in its scope.
 2. Wait for the sync to complete.
 3. Confirm that the agent appears in Agent Inventory.
-4. Open the **Copilot Studio Kit Maker** app.
+4. Open the **Copilot Agent Kit for Makers** app in the central environment.
 5. Select **Agent Change Tracker** under **Productivity**.
 
-If an agent is missing from the selection list, run Agent Inventory sync again and confirm that the agent belongs to the current environment.
+If an agent is missing from the selection list, confirm that its source environment is included in Agent Inventory sync, then run the sync again.
 
 ### 3.2 Add an Agent for Tracking
+
+For an agent outside the central environment, first complete [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking) in its source environment.
 
 1. Open **Agent Change Tracker**.
 2. Select **Track Agent**.
 3. In **Select agent for tracking**, type an agent name to search.
-4. Select the agent.
+4. Select the agent, checking its environment to distinguish agents with the same name.
 5. Select **Add**.
 
 When the agent is added, Agent Change Tracker:
 
 1. Creates a tracking configuration for the agent.
-2. Reads the agent and its components from the current environment.
+2. Reads the agent and its components from the source environment.
 3. Captures the current configuration as the baseline.
 4. Stores the baseline as the agent's tracked state.
 5. Activates change tracking.
@@ -93,6 +103,47 @@ After an agent is added for tracking, tracking continues automatically. Makers c
 To review the history, select the tracked agent in Agent Change Tracker. The timeline groups related changes by save and shows when the change was made, who made it, and what was added, updated, or removed. Expand a save or an individual change card to view more details, including before and after values or YAML when available.
 
 The history refreshes automatically. Select **Refresh** if a recent saved change is not yet visible.
+
+### 3.4 Set Up Cross-Environment Tracking
+
+Follow these steps in **each source environment** whose agents you want to track. Keep the Copilot Agent Kit for Makers app in the central environment.
+
+#### Import and configure the solution
+
+1. Download `AgentChangeTrackerSolution_<version>.zip` from the assets in the [latest release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/latest).
+2. In [Power Apps](https://make.powerapps.com/), switch to the **source environment**.
+3. Select **Solutions > Import solution**, then choose `AgentChangeTrackerSolution_<version>.zip`.
+4. When prompted for the **Copilot Studio Kit - Dataverse** connection reference, select or create a Dataverse connection. The account used by this connection must have the permissions described below.
+5. When prompted for **Agent Change Tracker Base Environment URL**, enter the central environment's Dataverse URL, for example `https://<org>.crm.dynamics.com`.
+6. Select **Import** and wait for the import to complete.
+
+> **Important:** If **Agent Change Tracker Base Environment URL** is empty, history is written to the source environment instead of the central environment.
+
+#### Turn on the flows
+
+Open the imported solution, select **Cloud flows**, and turn on both flows:
+
+- **Agent Change Tracker | Process Outbox**
+- **Agent Change Tracker | Replay Recovery and Cleanup**
+
+#### Configure security
+
+The account used by the **Copilot Studio Kit - Dataverse** connection reference must have **Read**, **Create**, **Write**, and **Delete** permissions on both tables in the **source environment**:
+
+| Table | Required permissions |
+|---|---|
+| **Agent Tracking Configuration** | Read, Create, Write, Delete |
+| **Agent Change Outbox** | Read, Create, Write, Delete |
+
+This account must also be able to read and write the tracker tables in the **central environment**. Permissions in the source environment alone are not sufficient.
+
+#### Verify tracking
+
+1. In the **Copilot Agent Kit for Makers** app in the central environment, open **Agent Change Tracker** and select **Track Agent**.
+2. Select an agent from the source environment and select **Add**.
+3. In Copilot Studio, edit one of that agent's topics and save it.
+4. Return to Agent Change Tracker and select the tracked agent. Within a minute or two, a new change-history row should appear. Select **Refresh** if needed.
+5. If no row appears, check the **Agent Change Tracker | Process Outbox** flow's run history in the **source environment**, then review [Troubleshooting](#9-troubleshooting).
 
 ---
 
@@ -178,7 +229,7 @@ For long histories, the timeline initially displays 25 save groups. Additional g
 
 | Action | Description |
 |---|---|
-| **Track Agent** | Opens the agent selection dialog and adds the selected current-environment agent to change tracking. |
+| **Track Agent** | Opens the agent selection dialog and adds the selected agent from an inventoried source environment to change tracking. |
 | **Select tracked agent** | Opens the selected agent's change history. |
 | **Search agents** | Filters the tracked-agent list by agent name or environment. |
 | **Open agent in Copilot Studio** | Opens the selected agent in Copilot Studio in a new browser tab. |
@@ -192,8 +243,8 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 
 ## 8. Current Limitations
 
-- Agent Change Tracker is currently limited to tracking agents in the **current environment**.
-- A future release is planned to support tracking all agents available in Agent Inventory across environments.
+- Cross-environment tracking requires the tracking solution, connection permissions, central environment URL, and enabled flows in each source environment.
+- Agents must be available in Agent Inventory before they can be selected for tracking.
 - Tracking begins when the baseline is captured; changes made before the agent was added are not reconstructed.
 - Change history is retained for 30 days.
 - The properties listed in [Properties That Are Not Tracked](#4-properties-that-are-not-tracked) do not appear in the timeline.
@@ -207,20 +258,26 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 
 1. Confirm that Agent Inventory sync completed successfully.
 2. Confirm that the agent appears in Agent Inventory.
-3. Confirm that the agent is in the current environment.
+3. Confirm that Agent Inventory sync includes the agent's source environment.
 4. Refresh Agent Change Tracker.
 
 ### A recent save does not appear
 
 1. Confirm that the agent was added for tracking before the change was made.
-2. Wait at least 20 seconds for automatic refresh.
+2. Allow a minute or two for processing and automatic refresh.
 3. Select **Refresh**.
 4. Clear any active filters.
 5. Confirm that the changed property is not listed under [Properties That Are Not Tracked](#4-properties-that-are-not-tracked).
+6. For cross-environment tracking, confirm that both tracking flows are on and check the **Agent Change Tracker | Process Outbox** flow's run history in the source environment.
+7. Confirm that **Agent Change Tracker Base Environment URL** points to the central environment and that the flow connection account can read and write its tracker tables.
 
 ### Tracking cannot be activated
 
-Confirm that the current environment contains the Agent Change Tracker configuration and outbox components and that the signed-in user can access them.
+Confirm that the **source environment** contains the **Agent Tracking Configuration** and **Agent Change Outbox** tables. Check that the signed-in user can access the agent and these components, and that the flow connection account has the permissions listed in [Set Up Cross-Environment Tracking](#34-set-up-cross-environment-tracking).
+
+### History is written to the source environment instead of the central environment
+
+Check **Agent Change Tracker Base Environment URL** in the source environment. If it is empty, history is written locally. Set it to the central environment's Dataverse URL, then save another supported change and check the central app's timeline.
 
 ### The timeline shows no changes
 
@@ -228,4 +285,4 @@ The baseline itself is not displayed. Save a tracked change in Copilot Studio, r
 
 ### A tracked agent is marked Deleted
 
-The underlying Copilot Studio agent no longer exists in the current environment. The retained history can still be reviewed until tracking is removed or the 30-day history retention period expires.
+The underlying Copilot Studio agent no longer exists in its source environment. The retained history can still be reviewed until tracking is removed or the 30-day history retention period expires.
