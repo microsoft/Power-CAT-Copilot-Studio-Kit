@@ -251,6 +251,13 @@ export interface Benchmark {
   prompts: BenchmarkPrompt[];
 }
 
+/** An analysis's run of its runner flow in Power Automate (the runner sends the analysis's prompts). */
+export interface RunnerFlowRun {
+  url: string;
+  /** False when the analysis's own run couldn't be identified: the link opens the flow's run history. */
+  matched: boolean;
+}
+
 export interface NewBenchmarkInput {
   agentId: string;
   /** The prompts sent in every run (the runner flows send the "Number of runs" setting). */

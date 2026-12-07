@@ -46,6 +46,14 @@ export const SETTINGS_ENV_VARS = {
   runCount: "cat_ResponseAnalyzerRunCount",
 } as const;
 
+/** The runner flows by agent harness, by name (cloud flows have no unique name): each starts when a run row is added. */
+export const RUNNER_FLOW_NAMES = {
+  standard: "Response Analyzer | Execute Runs Standard Harness",
+  githubCopilot: "Response Analyzer | Execute Runs Copilot Harness",
+} as const;
+/** Child flow of the standard harness runner: reads the agent times. */
+export const ENRICH_FLOW_NAME = "Response Analyzer | Enrich Agent Time (Child)";
+
 /** cat_responseanalyzerresult — one row per prompt × run, saved by the runner flows when the call ends. */
 export const RESULT = {
   id: "cat_responseanalyzerresultid",

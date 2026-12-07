@@ -35,6 +35,7 @@ import { BackButton, ConfirmDialog, ErrorDetails, PageBreadcrumb, ScreenSection,
 import type { UiState } from "./shared";
 import { RunsChart } from "./RunsChart";
 import { RunsTable } from "./RunsTable";
+import { RunnerFlowRunLink } from "./RunnerFlowRunLink";
 
 /** Microsoft Learn: how to set a Copilot Studio agent's Application Insights connection string (agent-level telemetry). */
 const APP_INSIGHTS_CONNECTION_DOCS =
@@ -227,6 +228,7 @@ export function ResultsView({ benchmarkId, onBack, onSwitchBenchmark, onRunAgain
           {/* Where this run's response times come from and when all its prompts were sent; the start time is in the run picker. */}
           <Caption1 className={styles.sources}>
             Evaluated using {source}{benchmark.completedOn ? `. Completed on ${formatDateTime(benchmark.completedOn)}` : ""}
+            <RunnerFlowRunLink analysis={benchmark} analyses={allBenchmarks} />
           </Caption1>
         </div>
         <div className={mergeClasses(styles.headerActions, styles.headerActionsNarrow)}>

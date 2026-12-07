@@ -140,7 +140,7 @@ The build uses Vite 8.2.0 with Rolldown and `@vitejs/plugin-react` 6.0.5. The ty
 
 `npm test` runs the tests of the Agent Review Tool, Model Assessment, Advanced Testing, and Request Center features. For the test files, see `vitest.config.ts`.
 
-The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5213 tests pass. Lint reports 0 errors and 63 warnings. See [Known gaps](#known-gaps).
+The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5226 tests pass. Lint reports 0 errors and 63 warnings. See [Known gaps](#known-gaps).
 
 ## Deploy a development copy
 
@@ -265,6 +265,12 @@ Some links open `copilotstudio.preview.microsoft.com` in a new browser tab. The 
 - **Open in Copilot Studio** on the **Evaluation coverage** tab of a review that has no coverage data. The URL has the ID of the environment of the agent and the agent ID. This link does not show for ZIP reviews.
 - **Copilot Studio** in the text "Create agents in Copilot Studio to get started", when the Agent Review Tool finds no agents. The URL has only the environment ID.
 - In Model Assessment: **Open agent in Copilot Studio**, **Open in Copilot Studio**, and **Open and update this agent**. The URL has the environment ID of the app and the agent ID. These links use the preview host only in the commercial cloud. In other clouds, they use the Copilot Studio host of that cloud.
+
+### Links to Power Automate
+
+On the results page of Response Analyzer, **Open flow run** opens the run of the flow that sent the prompts. The link opens Power Automate in a new browser tab. The URL has the environment ID of the app, the flow ID, and the name of the run. The link uses the Power Automate host of the cloud in the `cat_PowerAutomateEndpoint` environment variable.
+
+For a failed analysis, the app gets the name of the run from the error that the flow saved. For other analyses, the app reads the **Flow Run** table (cloud flow run history in Dataverse) in the environment of the app, and finds the run by its start time. If the app cannot find the run, the link is **Open flow run history** and opens the run history of the flow.
 
 ## Known issues
 

@@ -43,6 +43,9 @@ vi.mock("../services", () => ({
     listBenchmarks: async () => runs,
     getAgentLiveDetails: async () => ({ icons: {}, names: {} }),
     deleteBenchmarks: async () => 1,
+    getRunnerFlowRun: async (analysis: Benchmark) => (analysis.id === "r5"
+      ? { url: "https://make.powerautomate.com/environments/env-1/flows/flow-1/runs/run-5", matched: true }
+      : { url: "https://make.powerautomate.com/environments/env-1/flows/flow-1/runs", matched: false }),
   },
 }));
 vi.mock("../../../../shared/utils/mda-navigation", () => ({ buildMdaUrl: (params: string) => `https://kit.crm.dynamics.com/main.aspx?${params}`, navigateToMda: vi.fn() }));
@@ -157,6 +160,21 @@ describe("Results without agent time", () => {
     const container = await renderResults("r4");
     expect(container.textContent).toContain("Evaluated using Application Insights");
     expect(container.textContent).not.toContain("Completed on");
+  }, 60_000);
+
+  it("links to the run of the flow that sent the prompts, after Completed on", async () => {
+    const container = await renderResults("r5");
+    const link = linkStartingWith(container, "Open flow run");
+    expect(link?.textContent).toBe("Open flow run in Power Automate (opens in a new tab)");
+    expect(link?.getAttribute("href")).toBe("https://make.powerautomate.com/environments/env-1/flows/flow-1/runs/run-5");
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(container.textContent).toContain(`Completed on ${formatDateTime("2026-12-02T05:52:10Z")} · Open flow run in Power Automate`);
+  }, 60_000);
+
+  it("links to the flow's run history when the run's flow run isn't identified", async () => {
+    const container = await renderResults("r4");
+    expect(linkStartingWith(container, "Open flow run history")?.getAttribute("href")).toBe("https://make.powerautomate.com/environments/env-1/flows/flow-1/runs");
   }, 60_000);
 });
 

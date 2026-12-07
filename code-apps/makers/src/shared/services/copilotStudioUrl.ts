@@ -2,6 +2,7 @@ import { MicrosoftDataverseService } from "../../generated/services/MicrosoftDat
 
 const POWER_AUTOMATE_ENDPOINT_SCHEMA_NAME = "cat_PowerAutomateEndpoint";
 const COMMERCIAL_COPILOT_STUDIO_BASE_URL = "https://copilotstudio.microsoft.com";
+const COMMERCIAL_POWER_AUTOMATE_BASE_URL = "https://make.powerautomate.com";
 
 type EnvironmentVariableDefinitionRow = Record<string, unknown> & {
   environmentvariabledefinitionid?: string;
@@ -13,6 +14,7 @@ type EnvironmentVariableValueRow = Record<string, unknown> & {
 };
 
 let configuredCopilotStudioBaseUrlPromise: Promise<string> | undefined;
+let configuredPowerAutomateBaseUrlPromise: Promise<string> | undefined;
 
 function escapeODataString(value: string): string {
   return value.replace(/'/g, "''");
@@ -104,6 +106,38 @@ export function getCopilotStudioBaseUrlForEndpoint(endpointValue?: string | null
 export async function getConfiguredCopilotStudioBaseUrl(): Promise<string> {
   configuredCopilotStudioBaseUrlPromise ??= resolveConfiguredCopilotStudioBaseUrl();
   return configuredCopilotStudioBaseUrlPromise;
+}
+
+/** Returns the Power Automate portal URL for a Power Automate endpoint/cloud value. */
+export function getPowerAutomateBaseUrlForEndpoint(endpointValue?: string | null): string {
+  const normalized = endpointValue?.replace(/[\s_-]/g, "").toLowerCase();
+
+  switch (normalized) {
+    case "gcc":
+      return "https://make.gov.powerautomate.us";
+    case "gcc(high)":
+    case "gcchigh":
+      return "https://make.high.powerautomate.us";
+    case "dod":
+      return "https://make.powerautomate.appsplatform.us";
+    case "commercial":
+    default:
+      return COMMERCIAL_POWER_AUTOMATE_BASE_URL;
+  }
+}
+
+async function resolveConfiguredPowerAutomateBaseUrl(): Promise<string> {
+  try {
+    return getPowerAutomateBaseUrlForEndpoint(await getPowerAutomateEndpointValue());
+  } catch {
+    return COMMERCIAL_POWER_AUTOMATE_BASE_URL;
+  }
+}
+
+/** Fetches the configured Power Automate portal URL from Dataverse environment variables. */
+export async function getConfiguredPowerAutomateBaseUrl(): Promise<string> {
+  configuredPowerAutomateBaseUrlPromise ??= resolveConfiguredPowerAutomateBaseUrl();
+  return configuredPowerAutomateBaseUrlPromise;
 }
 
 /** Builds the correct overview URL for classic and new-experience agents. */
