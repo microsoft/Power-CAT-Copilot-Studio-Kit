@@ -23,6 +23,20 @@ export function normalizeEnvironmentUrl(value: string): string {
   }
 }
 
+/** Route of the conversation debugger; the analyzer is Agent Debugger's default view. */
+export const CONVERSATION_DEBUGGER_HREF = "#/agent-debugger?view=conversation";
+
+/**
+ * Whether Agent Debugger opens its analyzer (every agent across its conversations) rather than the conversation
+ * debugger. The analyzer is the default; `?view=conversation` or a link to an agent or conversation opens the debugger.
+ */
+export function opensAnalyzer(params: URLSearchParams): boolean {
+  const view = params.get("view")?.trim().toLowerCase();
+  if (view === "analyzer") return true;
+  if (view === "conversation") return false;
+  return !["conversationId", "environmentUrl", "environmentId", "agentId", "debuggerDeepLink"].some((k) => params.get(k)?.trim());
+}
+
 /** Resolve Agent Debugger deep-link query parameters against the discovered agents. */
 export function resolveDebuggerDeepLink(
   params: URLSearchParams,

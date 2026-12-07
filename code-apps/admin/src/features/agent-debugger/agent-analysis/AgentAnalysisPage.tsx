@@ -72,7 +72,7 @@ const STATUS_COLOR: Record<Outcome, "danger" | "warning" | "important" | "succes
   fail: "danger", consent: "important", slow: "warning", engaged: "success", greeting: "subtle",
 };
 
-/** Agent Debugger's agent-wide view (?view=analyzer): every analyzed agent, and one agent's analysis across its conversations. */
+/** Agent Debugger's default, agent-wide view: every analyzed agent, and one agent's analysis across its conversations. */
 export default function AgentAnalysisPage() {
   useFeatureTelemetry("agent-debugger-agents-load", "Agent Debugger");
   // Its own Copilot Studio theme, as when it was a separate app; the rest of the admin app keeps its theme.

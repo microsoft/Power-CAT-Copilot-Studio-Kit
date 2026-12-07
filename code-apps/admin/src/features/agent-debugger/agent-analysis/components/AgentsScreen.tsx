@@ -15,6 +15,7 @@ import { useAnalysis } from "./useAnalysis";
 import { AnalyzeDialog } from "./AnalyzeDialog";
 import { DataTable, type Column } from "./DataTable";
 import { AGENTS_HREF, EmptyState } from "./common";
+import { CONVERSATION_DEBUGGER_HREF } from "../../utils/deep-link";
 
 type Kind = "running" | "failed" | "todo" | "failures" | "issues" | "clean" | "analyzed" | "expired";
 
@@ -164,7 +165,7 @@ export function AgentsScreen() {
           <Title2 as="h1" className={s.title} block>Agent Debugger</Title2>
           <Body1 className={s.description} block>See where every agent breaks, why, and how often across all its conversations, then debug any single conversation step by step.</Body1>
         </div>
-        <Button as="a" href="#/agent-debugger" appearance="secondary" icon={<Bug20Regular />}>Debug a conversation</Button>
+        <Button as="a" href={CONVERSATION_DEBUGGER_HREF} appearance="secondary" icon={<Bug20Regular />}>Debug a conversation</Button>
         <Tooltip content="Setup" relationship="label">
           <Button appearance="subtle" icon={<Settings20Regular />} aria-label="Setup" onClick={() => v.setScreen("settings")} />
         </Tooltip>
