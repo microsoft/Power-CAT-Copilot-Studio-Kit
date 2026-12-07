@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Badge,
@@ -30,7 +30,7 @@ import {
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
+import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, QuestionCircleRegular, SettingsRegular } from '@fluentui/react-icons';
 import {
   isRegression,
   previousModelsByAgent,
@@ -51,7 +51,10 @@ import { copilotStudioReviewLightTheme } from '../agent-review-tool/agents-exper
 import { MeteredActionChip } from '../../shared/components/MeteredActionChip';
 import { useFeatureTelemetry } from '../../shared/hooks/useFeatureTelemetry';
 import { AssessmentPagination } from './components/AssessmentPagination';
+import { MODEL_ASSESSMENT_SETUP } from './contracts/setup-config';
 import noResultsImage from '../../shared/assets/no-results.png?inline';
+
+const FeatureSetupScreen = lazy(() => import('../../shared/components/FeatureSetupScreen'));
 
 const DOCUMENTATION_URL = 'https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/MODEL_ASSESSMENT.md';
 const DEFAULT_PAGE_SIZE = 10;
@@ -183,6 +186,7 @@ export default function ModelAssessmentPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [compare, setCompare] = useState<CompareState>({ open: false });
+  const [showSetup, setShowSetup] = useState(false);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const comparisonReturnFocusRef = useRef<HTMLButtonElement | null>(null);
   const filtersRef = useRef<HTMLDivElement | null>(null);
@@ -325,6 +329,14 @@ export default function ModelAssessmentPage() {
     };
   }, [compare.run, data.runs, data.results, data.history, data.agents]);
 
+  if (showSetup) {
+    return (
+      <Suspense fallback={<Spinner label="Loading setup..." />}>
+        <FeatureSetupScreen config={MODEL_ASSESSMENT_SETUP} theme={copilotStudioReviewLightTheme} onBack={() => setShowSetup(false)} />
+      </Suspense>
+    );
+  }
+
   return (
     <FluentProvider theme={modelAssessmentTheme} style={{ backgroundColor: 'transparent' }}>
       <div
@@ -369,6 +381,9 @@ export default function ModelAssessmentPage() {
           description="Running an assessment spends Copilot Credits: the agent answers each test question, and an AI prompt summarizes the results."
         />
         <div className={styles.headerActions}>
+          <Tooltip content="Setup" relationship="label" withArrow>
+            <Button appearance="subtle" icon={<SettingsRegular />} aria-label="Setup" onClick={() => setShowSetup(true)} />
+          </Tooltip>
           <Menu positioning="below-end">
             <MenuTrigger disableButtonEnhancement>
               <Tooltip content="Help" relationship="label" withArrow>

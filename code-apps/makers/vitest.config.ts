@@ -28,6 +28,7 @@ export default defineConfig({
       'src/features/agent-review-tool/**/*.test.ts',
       'src/features/model-assessment/**/__tests__/**/*.test.{ts,tsx}',
       'src/features/advanced-testing/**/__tests__/**/*.test.tsx',
+      'src/shared/utils/featureSetupDependencies.test.ts',
     ],
     environment: 'node',
   },
