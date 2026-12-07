@@ -130,14 +130,3 @@ export interface PortalHosts {
   powerAutomate: string;
   makerPortal: string;
 }
-
-/** Each section loads on its own; a failed section carries its own error. */
-export type SectionResult<T> = { data: T; error: null } | { data: null; error: string };
-
-export interface FeatureSetupStatus {
-  environmentId: string | null;
-  portals: PortalHosts;
-  flows: SectionResult<FlowSlot[]>;
-  connectionReferences: SectionResult<ConnectionReferenceSlot[]>;
-  environmentVariables: SectionResult<EnvironmentVariableSlot[]>;
-}

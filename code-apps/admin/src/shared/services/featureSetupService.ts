@@ -13,10 +13,8 @@ import type {
   EnvironmentVariableRecord,
   EnvironmentVariableSlot,
   FeatureSetupConfig,
-  FeatureSetupStatus,
   FlowSlot,
   PortalHosts,
-  SectionResult,
   SetupFlow,
 } from '../types/featureSetup';
 import {
@@ -28,7 +26,6 @@ import {
   odataString,
   parseFlowDependencies,
   portalHostsFor,
-  setupErrorMessage,
 } from '../utils/featureSetupDependencies';
 
 const ORG = 'current';
@@ -95,15 +92,6 @@ async function updateRow(entity: string, id: string, item: Record<string, unknow
   ensureSuccess(
     await MicrosoftDataverseService.UpdateRecordWithOrganization('return=minimal', 'application/json', ORG, entity, id, item),
   );
-}
-
-async function settle<T>(action: string, load: () => Promise<T>): Promise<SectionResult<T>> {
-  try {
-    return { data: await load(), error: null };
-  } catch (error) {
-    console.error(`[FeatureSetup] Failed to ${action}`, error);
-    return { data: null, error: setupErrorMessage(action, error) };
-  }
 }
 
 /** Current Power Platform environment id from the Power Apps host, or null. */
@@ -393,29 +381,14 @@ export async function saveEnvironmentVariable(record: EnvironmentVariableRecord,
   );
 }
 
-// ─── Status ──────────────────────────────────────────────────────────────────
+// ─── Portals ─────────────────────────────────────────────────────────────────
 
-async function readPortalHosts(environmentVariables: EnvironmentVariableSlot[] | null): Promise<PortalHosts> {
-  const fromSection = environmentVariables?.find((slot) => slot.schemaName?.toLowerCase() === POWER_AUTOMATE_REGION.toLowerCase());
-  if (fromSection) return portalHostsFor(fromSection.record?.value ?? fromSection.record?.defaultValue);
+/** Power Automate and maker portal hosts for this environment's cloud, from the Power Automate Region variable. */
+export async function fetchPortalHosts(): Promise<PortalHosts> {
   try {
     const [record] = await readDefinitions([POWER_AUTOMATE_REGION], []);
     return portalHostsFor(record?.value ?? record?.defaultValue);
   } catch {
     return portalHostsFor(null);
   }
-}
-
-/** Loads every Setup section; a failing section reports its own error without hiding the others. */
-export async function fetchFeatureSetupStatus(config: FeatureSetupConfig): Promise<FeatureSetupStatus> {
-  const [environmentId, flows] = await Promise.all([
-    getEnvironmentId(),
-    settle('read cloud flows', () => fetchFlows(config)),
-  ]);
-  const [connectionReferences, environmentVariables] = await Promise.all([
-    settle('read connection references', () => fetchConnectionReferences(config, flows.data)),
-    settle('read environment variables', () => fetchEnvironmentVariables(config, flows.data)),
-  ]);
-  const portals = await readPortalHosts(environmentVariables.data);
-  return { environmentId, portals, flows, connectionReferences, environmentVariables };
 }

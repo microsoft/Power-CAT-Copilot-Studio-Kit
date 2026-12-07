@@ -50,9 +50,8 @@ import {
   PlayCircle20Regular,
   PlugConnected20Regular,
   Warning16Regular,
-  Warning20Regular,
 } from '@fluentui/react-icons';
-import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ConnectionReferenceSlot,
   EnvironmentVariableRecord,
@@ -64,7 +63,11 @@ import type {
 } from '../types/featureSetup';
 import {
   fetchAvailableConnections,
-  fetchFeatureSetupStatus,
+  fetchConnectionReferences,
+  fetchEnvironmentVariables,
+  fetchFlows,
+  fetchPortalHosts,
+  getEnvironmentId,
   saveEnvironmentVariable,
   setConnection,
   setFlowState,
@@ -79,6 +82,8 @@ import {
 } from '../utils/featureSetupDependencies';
 
 const STALE_TIME_MS = 30_000;
+/** Shared by every flow on/off switch, so "Turn on all" can wait for pending switches. */
+const FLOW_STATE_MUTATION_KEY = ['feature-setup', 'flow-state'] as const;
 /** The dropdown option that creates a connection instead of picking one. */
 const NEW_CONNECTION = '__new_connection__';
 /** Copilot Studio font stack, applied with the screen's theme. */
@@ -107,6 +112,9 @@ const useStyles = makeStyles({
   crumbs: { marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})` },
   title: { margin: 0 },
   section: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },
+  collapsed: { display: 'none' },
+  // Wraps a row-level message onto its own line inside a flex row.
+  rowBreak: { flexBasis: '100%' },
   sectionHeader: {
     display: 'flex',
     alignItems: 'center',
@@ -173,15 +181,9 @@ const useStyles = makeStyles({
   },
   newLabel: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalS },
   optionText: { display: 'flex', flexDirection: 'column' },
-  statusIcon: { fontSize: '20px', display: 'inline-flex' },
-  warn: { color: tokens.colorPaletteDarkOrangeForeground1 },
   spinner: { display: 'flex', justifyContent: 'center', padding: tokens.spacingVerticalXXL },
   empty: { padding: `${tokens.spacingVerticalM} 0` },
 });
-
-function statusKey(featureId: string) {
-  return ['feature-setup', featureId, 'status'] as const;
-}
 
 function newConnectionUrl(makerPortal: string, environmentId: string, connectorId: string): string {
   return `${makerPortal}/environments/${encodeURIComponent(environmentId)}/connections/available?apiName=${encodeURIComponent(connectorApiName(connectorId))}`;
@@ -251,7 +253,8 @@ function SetupSection({ id, title, icon, info, action, children }: SetupSectionP
         </span>
         {open && action ? <div className={styles.sectionActions}>{action}</div> : null}
       </div>
-      <div id={panelId} hidden={!open} className={styles.section}>
+      {/* The flex layout overrides the hidden attribute's display:none, so a collapsed panel sets it explicitly. */}
+      <div id={panelId} hidden={!open} className={open ? styles.section : styles.collapsed}>
         {children}
       </div>
     </section>
@@ -329,7 +332,8 @@ function RowError({ title, message }: { title: string; message: string }) {
 interface ConnectionRowProps {
   slot: ConnectionReferenceSlot;
   environmentId: string | null;
-  portals: PortalHosts;
+  /** Null until the portal hosts for this environment's cloud are known. */
+  portals: PortalHosts | null;
   onChanged: () => Promise<void>;
 }
 
@@ -360,25 +364,13 @@ function ConnectionRow({ slot, environmentId, portals, onChanged }: ConnectionRo
     if (!value) return;
     if (value === NEW_CONNECTION) {
       // Opens the maker portal; Refresh reloads the list so the new connection shows up.
-      if (environmentId) {
+      if (environmentId && portals) {
         window.open(newConnectionUrl(portals.makerPortal, environmentId, slot.connectorId), '_blank', 'noopener');
       }
       return;
     }
     if (connectionKey(value) !== storedKey) mutation.mutate(value);
   };
-
-  const statusIcon = mutation.isPending ? (
-    <Spinner size="tiny" aria-label="Saving the connection" />
-  ) : mutation.isError ? (
-    <Tooltip
-      content={`${setupErrorMessage('save the connection', mutation.error)} Select a connection again to retry.`}
-      relationship="label"
-      withArrow
-    >
-      <Warning20Regular className={mergeClasses(styles.statusIcon, styles.warn)} aria-label="Saving failed" />
-    </Tooltip>
-  ) : null;
 
   return (
     <>
@@ -415,11 +407,17 @@ function ConnectionRow({ slot, environmentId, portals, onChanged }: ConnectionRo
               );
             })}
           </Dropdown>
-          {statusIcon}
+          {mutation.isPending ? <Spinner size="tiny" aria-label="Saving the connection" /> : null}
         </div>
       </div>
       {connectionsQuery.isError ? (
         <RowError title="Couldn't load your connections." message={setupErrorMessage('read your connections', connectionsQuery.error)} />
+      ) : null}
+      {mutation.isError ? (
+        <RowError
+          title="Couldn't save the connection."
+          message={`${setupErrorMessage('save the connection', mutation.error)} Select a connection again to retry.`}
+        />
       ) : null}
     </>
   );
@@ -439,7 +437,7 @@ interface FlowRowProps {
   slot: FlowSlot;
   connectionReferences: ConnectionReferenceSlot[] | null;
   environmentId: string | null;
-  portals: PortalHosts;
+  portals: PortalHosts | null;
   onChanged: () => Promise<void>;
   /** True while "Turn on all" runs; the switch is locked. */
   locked: boolean;
@@ -453,7 +451,9 @@ function FlowRow({ slot, connectionReferences, environmentId, portals, onChanged
   const styles = useStyles();
   const flow = slot.flow;
   const mutation = useMutation({
+    mutationKey: FLOW_STATE_MUTATION_KEY,
     mutationFn: (on: boolean) => setFlowState(flow?.id ?? '', on),
+    // Returning the refresh keeps the mutation pending until the flows are re-read, which "Turn on all" waits for.
     onSettled: onChanged,
   });
 
@@ -463,7 +463,7 @@ function FlowRow({ slot, connectionReferences, environmentId, portals, onChanged
   const on = flow.state === 'on';
   const busy = mutation.isPending || turningOn;
   const switchLabel = busy ? (on ? 'Turning off...' : 'Turning on...') : on ? 'On' : 'Off';
-  const portalLink = environmentId && flow.resourceId ? (
+  const portalLink = environmentId && portals && flow.resourceId ? (
     <Tooltip content="Open in Power Automate to see its run history" relationship="label" withArrow>
       <Link
         className={styles.infoIcon}
@@ -583,12 +583,12 @@ function EnvironmentValueEditor({ slot, record, onChanged }: ValueEditorProps) {
     },
   });
   const current = record.value ?? record.defaultValue ?? '';
-  const statusIcon = mutation.isPending ? (
-    <Spinner size="tiny" aria-label="Saving the value" />
-  ) : mutation.isError ? (
-    <Tooltip content={setupErrorMessage('save this value', mutation.error)} relationship="label" withArrow>
-      <Warning20Regular className={mergeClasses(styles.statusIcon, styles.warn)} aria-label="Saving failed" />
-    </Tooltip>
+  const statusIcon = mutation.isPending ? <Spinner size="tiny" aria-label="Saving the value" /> : null;
+  // Shown inline on its own line within the row, so keyboard and screen reader users get the details.
+  const saveError = mutation.isError ? (
+    <div className={styles.rowBreak}>
+      <RowError title="Couldn't save the value." message={setupErrorMessage('save this value', mutation.error)} />
+    </div>
   ) : null;
 
   if (record.type === 'secret' || record.type === 'datasource') {
@@ -598,39 +598,45 @@ function EnvironmentValueEditor({ slot, record, onChanged }: ValueEditorProps) {
   if (slot.options && slot.options.length > 0) {
     const selected = slot.options.find((option) => option.toLowerCase() === current.toLowerCase());
     return (
-      <div className={styles.rowActions}>
-        <Dropdown
-          className={styles.dropdown}
-          aria-label={slot.displayName}
-          value={selected ?? current}
-          selectedOptions={selected ? [selected] : []}
-          disabled={mutation.isPending}
-          onOptionSelect={(_event, data) => {
-            if (data.optionValue && data.optionValue !== selected) mutation.mutate(data.optionValue);
-          }}
-        >
-          {slot.options.map((option) => (
-            <Option key={option} value={option}>{option}</Option>
-          ))}
-        </Dropdown>
-        {statusIcon}
-      </div>
+      <>
+        <div className={styles.rowActions}>
+          <Dropdown
+            className={styles.dropdown}
+            aria-label={slot.displayName}
+            value={selected ?? current}
+            selectedOptions={selected ? [selected] : []}
+            disabled={mutation.isPending}
+            onOptionSelect={(_event, data) => {
+              if (data.optionValue && data.optionValue !== selected) mutation.mutate(data.optionValue);
+            }}
+          >
+            {slot.options.map((option) => (
+              <Option key={option} value={option}>{option}</Option>
+            ))}
+          </Dropdown>
+          {statusIcon}
+        </div>
+        {saveError}
+      </>
     );
   }
 
   if (record.type === 'boolean') {
     const checked = isTruthyEnvironmentValue(current);
     return (
-      <div className={styles.rowActions}>
-        <Switch
-          checked={checked}
-          label={mutation.isPending ? 'Saving...' : checked ? 'Yes' : 'No'}
-          aria-label={slot.displayName}
-          disabled={mutation.isPending}
-          onChange={(_event, data) => mutation.mutate(data.checked ? 'yes' : 'no')}
-        />
-        {statusIcon}
-      </div>
+      <>
+        <div className={styles.rowActions}>
+          <Switch
+            checked={checked}
+            label={mutation.isPending ? 'Saving...' : checked ? 'Yes' : 'No'}
+            aria-label={slot.displayName}
+            disabled={mutation.isPending}
+            onChange={(_event, data) => mutation.mutate(data.checked ? 'yes' : 'no')}
+          />
+          {statusIcon}
+        </div>
+        {saveError}
+      </>
     );
   }
 
@@ -638,40 +644,43 @@ function EnvironmentValueEditor({ slot, record, onChanged }: ValueEditorProps) {
   const dirty = draft !== null && draft !== current;
   const validation = dirty ? validateEnvironmentVariableValue(record.type, value) : null;
   return (
-    <div className={styles.rowActions}>
-      <Field
-        className={styles.editor}
-        validationMessage={validation ?? undefined}
-        validationState={validation ? 'error' : 'none'}
-      >
-        {record.type === 'json' ? (
-          <Textarea
-            aria-label={slot.displayName}
-            value={value}
-            resize="vertical"
-            disabled={mutation.isPending}
-            onChange={(_event, data) => setDraft(data.value)}
-          />
-        ) : (
-          <Input
-            aria-label={slot.displayName}
-            type={record.type === 'number' ? 'number' : 'text'}
-            value={value}
-            disabled={mutation.isPending}
-            onChange={(_event, data) => setDraft(data.value)}
-          />
-        )}
-      </Field>
-      {dirty ? (
-        <>
-          <Button appearance="primary" disabled={!!validation || mutation.isPending} onClick={() => mutation.mutate(value)}>
-            Save
-          </Button>
-          <Button disabled={mutation.isPending} onClick={() => setDraft(null)}>Cancel</Button>
-        </>
-      ) : null}
-      {statusIcon}
-    </div>
+    <>
+      <div className={styles.rowActions}>
+        <Field
+          className={styles.editor}
+          validationMessage={validation ?? undefined}
+          validationState={validation ? 'error' : 'none'}
+        >
+          {record.type === 'json' ? (
+            <Textarea
+              aria-label={slot.displayName}
+              value={value}
+              resize="vertical"
+              disabled={mutation.isPending}
+              onChange={(_event, data) => setDraft(data.value)}
+            />
+          ) : (
+            <Input
+              aria-label={slot.displayName}
+              type={record.type === 'number' ? 'number' : 'text'}
+              value={value}
+              disabled={mutation.isPending}
+              onChange={(_event, data) => setDraft(data.value)}
+            />
+          )}
+        </Field>
+        {dirty ? (
+          <>
+            <Button appearance="primary" disabled={!!validation || mutation.isPending} onClick={() => mutation.mutate(value)}>
+              Save
+            </Button>
+            <Button disabled={mutation.isPending} onClick={() => setDraft(null)}>Cancel</Button>
+          </>
+        ) : null}
+        {statusIcon}
+      </div>
+      {saveError}
+    </>
   );
 }
 
@@ -714,53 +723,85 @@ export default function FeatureSetupScreen({ theme, ...props }: FeatureSetupScre
 function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>) {
   const styles = useStyles();
   const queryClient = useQueryClient();
-  const statusQuery = useQuery({
-    queryKey: statusKey(config.id),
-    queryFn: () => fetchFeatureSetupStatus(config),
+  const environmentQuery = useQuery({ queryKey: ['feature-setup', 'environment'], queryFn: getEnvironmentId, staleTime: STALE_TIME_MS });
+  const portalsQuery = useQuery({ queryKey: ['feature-setup', 'portals'], queryFn: fetchPortalHosts, staleTime: STALE_TIME_MS });
+  const flowsQuery = useQuery({
+    queryKey: ['feature-setup', config.id, 'flows'],
+    queryFn: () => fetchFlows(config),
+    staleTime: STALE_TIME_MS,
+  });
+  // Connection references and environment variables also list what the feature's flows use, so they wait for
+  // flow discovery; if it fails they fall back to the names the feature declares. The key includes the flows'
+  // dependencies so a change in them re-reads these sections.
+  const flowSlots = flowsQuery.data ?? null;
+  const flowsSettled = !flowsQuery.isPending;
+  const dependencySignature = (flowSlots ?? [])
+    .map((slot) => [...(slot.flow?.dependencies.connectionReferences ?? []), ...(slot.flow?.dependencies.environmentVariables ?? [])].join(','))
+    .join('|');
+  const connectionsQuery = useQuery({
+    queryKey: ['feature-setup', config.id, 'connection-references', dependencySignature],
+    queryFn: () => fetchConnectionReferences(config, flowSlots),
+    enabled: flowsSettled,
+    staleTime: STALE_TIME_MS,
+  });
+  const variablesQuery = useQuery({
+    queryKey: ['feature-setup', config.id, 'environment-variables', dependencySignature],
+    queryFn: () => fetchEnvironmentVariables(config, flowSlots),
+    enabled: flowsSettled,
     staleTime: STALE_TIME_MS,
   });
 
   // Re-reads every section and the connection lists, regardless of how recently they loaded.
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['feature-setup'] });
-  const onChanged = () => queryClient.invalidateQueries({ queryKey: statusKey(config.id) });
+  const onChanged = () => queryClient.invalidateQueries({ queryKey: ['feature-setup', config.id] });
   const refreshing = useIsFetching({ queryKey: ['feature-setup'] }) > 0;
+  const pendingFlowChanges = useIsMutating({ mutationKey: FLOW_STATE_MUTATION_KEY }) > 0;
 
-  const status = statusQuery.data;
-  const loading = statusQuery.isLoading;
-  const loadError = statusQuery.isError ? setupErrorMessage('read the setup', statusQuery.error) : null;
-  const environmentId = status?.environmentId ?? null;
-  const portals = status?.portals ?? { powerAutomate: '', makerPortal: '' };
+  const environmentId = environmentQuery.data ?? null;
+  const portals = portalsQuery.data ?? null;
   const info: Record<SectionId, string> = {
     connections: config.info?.connectionReferences ?? DEFAULT_INFO.connections,
     flows: config.info?.flows ?? DEFAULT_INFO.flows,
     variables: config.info?.environmentVariables ?? DEFAULT_INFO.variables,
   };
 
-  const connections = status?.connectionReferences;
-  const flows = status?.flows;
-  const variables = status?.environmentVariables;
+  const connections = {
+    loading: connectionsQuery.isPending,
+    data: connectionsQuery.data ?? null,
+    error: connectionsQuery.isError ? setupErrorMessage('read connection references', connectionsQuery.error) : null,
+  };
+  const flows = {
+    loading: flowsQuery.isPending,
+    data: flowSlots,
+    error: flowsQuery.isError ? setupErrorMessage('read cloud flows', flowsQuery.error) : null,
+  };
+  const variables = {
+    loading: variablesQuery.isPending,
+    data: variablesQuery.data ?? null,
+    error: variablesQuery.isError ? setupErrorMessage('read environment variables', variablesQuery.error) : null,
+  };
   const hasKnownVariables = (config.environmentVariables?.length ?? 0) > 0;
-  const showVariables = loading || loadError
-    ? hasKnownVariables
-    : !!variables?.error || (variables?.data?.length ?? 0) > 0;
-  const allFailed = !!status && !!flows?.error && !!connections?.error && (!showVariables || !!variables?.error);
-  const uiState = loading ? 'loading' : loadError || allFailed ? 'error' : 'ready';
+  const showVariables = variables.loading ? hasKnownVariables : !!variables.error || (variables.data?.length ?? 0) > 0;
+  const allFailed = !!flows.error && !!connections.error && (!showVariables || !!variables.error);
+  const uiState = flows.loading && connections.loading ? 'loading' : allFailed ? 'error' : 'ready';
 
-  const turnOnAll = useTurnOnAll(flows?.data ?? null, connections?.data ?? null, onChanged);
+  const turnOnAll = useTurnOnAll(flows.data, connections.data, onChanged);
   const summary = turnOnAll.result ? turnOnAllSummary(turnOnAll.result) : null;
-  const turnOnAllDisabledReason = !flows?.data
+  const turnOnAllDisabledReason = !flows.data
     ? null
-    : turnOnAll.offCount === 0
-      ? 'All flows are already on.'
-      : turnOnAll.readyCount === 0
-        ? 'Select the missing connections before turning on these flows.'
-        : null;
+    : pendingFlowChanges
+      ? 'Wait for the flow changes in progress to finish.'
+      : turnOnAll.offCount === 0
+        ? 'All flows are already on.'
+        : turnOnAll.readyCount === 0
+          ? 'Select the missing connections before turning on these flows.'
+          : null;
   // disabledFocusable keeps the button reachable by keyboard and hover, so the tooltip can say why it's unavailable.
   const turnOnAllButton = (
     <Button
       appearance="subtle"
       icon={<PlayCircle20Regular />}
-      disabledFocusable={!flows?.data || turnOnAll.running || refreshing || turnOnAllDisabledReason !== null}
+      disabledFocusable={!flows.data || turnOnAll.running || refreshing || turnOnAllDisabledReason !== null}
       onClick={() => void turnOnAll.run()}
     >
       {turnOnAll.running ? 'Turning on...' : 'Turn on all'}
@@ -776,12 +817,7 @@ function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>
       </Breadcrumb>
       <Title2 as="h1" className={styles.title}>Setup</Title2>
 
-      {loadError ? (
-        <MessageBar intent="error">
-          <MessageBarBody><MessageBarTitle>Couldn&apos;t read the setup.</MessageBarTitle>{loadError}</MessageBarBody>
-        </MessageBar>
-      ) : null}
-      {status && !environmentId ? (
+      {environmentQuery.isSuccess && !environmentId ? (
         <MessageBar intent="warning">
           <MessageBarBody>
             The environment couldn&apos;t be identified, so connections can&apos;t be listed and portal links are unavailable.
@@ -801,13 +837,13 @@ function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>
         )}
       >
         <SectionCard
-          loading={loading}
-          error={connections?.error ?? null}
-          isEmpty={!loadError && (connections?.data?.length ?? 0) === 0}
+          loading={connections.loading}
+          error={connections.error}
+          isEmpty={(connections.data?.length ?? 0) === 0}
           emptyText="This feature doesn't use any connection references."
           loadingLabel="Loading connection references..."
         >
-          {connections?.data?.map((slot) => (
+          {connections.data?.map((slot) => (
             <ConnectionRow key={slot.logicalName} slot={slot} environmentId={environmentId} portals={portals} onChanged={onChanged} />
           ))}
         </SectionCard>
@@ -835,17 +871,17 @@ function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>
           </MessageBar>
         ) : null}
         <SectionCard
-          loading={loading}
-          error={flows?.error ?? null}
-          isEmpty={!loadError && (flows?.data?.length ?? 0) === 0}
+          loading={flows.loading}
+          error={flows.error}
+          isEmpty={(flows.data?.length ?? 0) === 0}
           emptyText="No cloud flows for this feature were found in this environment."
           loadingLabel="Loading cloud flows..."
         >
-          {flows?.data?.map((slot) => (
+          {flows.data?.map((slot) => (
             <FlowRow
               key={slot.flow?.id ?? slot.name}
               slot={slot}
-              connectionReferences={connections?.data ?? null}
+              connectionReferences={connections.data}
               environmentId={environmentId}
               portals={portals}
               onChanged={onChanged}
@@ -860,13 +896,13 @@ function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>
       {showVariables ? (
         <SetupSection id="variables" title="Environment Variables" icon={<BracesVariable20Regular />} info={info.variables}>
           <SectionCard
-            loading={loading}
-            error={variables?.error ?? null}
-            isEmpty={!loadError && (variables?.data?.length ?? 0) === 0}
+            loading={variables.loading}
+            error={variables.error}
+            isEmpty={(variables.data?.length ?? 0) === 0}
             emptyText="This feature doesn't use any environment variables."
             loadingLabel="Loading environment variables..."
           >
-            {variables?.data?.map((slot) => (
+            {variables.data?.map((slot) => (
               <EnvironmentVariableRow key={slot.key} slot={slot} onChanged={onChanged} />
             ))}
           </SectionCard>
