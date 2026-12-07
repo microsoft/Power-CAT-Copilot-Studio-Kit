@@ -10,7 +10,7 @@ describe('Model Assessment link on the Power Apps play URL', () => {
     const route = appendModelAssessmentParams('/advanced-testing/model-assessment', {
       deeplink: '/advanced-testing/model-assessment',
       AgentId: ' 93496F66-97E8-F111-84E9-7CED8D1D0774 ',
-      environmentUrl: 'https://orgfa02d9d2.crm.dynamics.com/',
+      environmentId: 'c0695be5-ccbd-e363-b344-d7a3d4bd1501',
       tenantId: 'not copied',
     });
 
@@ -18,7 +18,7 @@ describe('Model Assessment link on the Power Apps play URL', () => {
     expect(pathname).toBe('/advanced-testing/model-assessment');
     expect(readAgentLink(new URLSearchParams(query))).toEqual({
       agentId: '93496F66-97E8-F111-84E9-7CED8D1D0774',
-      environmentUrl: 'https://orgfa02d9d2.crm.dynamics.com/',
+      environmentId: 'c0695be5-ccbd-e363-b344-d7a3d4bd1501',
     });
     expect(query).not.toContain('tenantId');
   });

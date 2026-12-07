@@ -32,7 +32,7 @@ import type { NavigationConfig } from '../types/navigation';
 const MDA_ORG_URL_KEY = 'mda_org_url';
 const MDA_APP_ID_KEY = 'mda_app_id';
 const MODEL_ASSESSMENT_DEEP_LINK = '/advanced-testing/model-assessment';
-const MODEL_ASSESSMENT_QUERY_PARAMS = ['agentId', 'environmentUrl'] as const;
+const MODEL_ASSESSMENT_QUERY_PARAMS = ['agentId', 'environmentId'] as const;
 
 function getQueryParam(
   params: Record<string, string | undefined>,
