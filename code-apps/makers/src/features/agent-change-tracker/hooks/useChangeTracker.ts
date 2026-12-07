@@ -22,7 +22,7 @@ import {
 } from '../services/first-run-bootstrap-service';
 import { shouldUseLocalStore } from '../services/connection-mode';
 import { readComponentYaml } from '../services/agent-state-service';
-import { getTrackingOrgUrl, initTrackingEnvironmentId } from '../services/tracking-org';
+import { getTrackingOrgUrl } from '../services/tracking-org';
 import {
   type AddTrackingConfigInput,
   type ChangeLogEntry,
@@ -32,7 +32,6 @@ import {
 const KEYS = {
   configs: ['change-tracker', 'configs'] as const,
   trackable: ['change-tracker', 'trackable-agents'] as const,
-  environment: ['change-tracker', 'environment'] as const,
   localMode: ['change-tracker', 'local-mode'] as const,
   // Agent id alone does not identify a tracked agent: the same bot id can be
   // tracked in more than one environment, so every per-agent cache entry is
@@ -57,15 +56,6 @@ export function useLocalPreviewMode() {
   return useQuery({
     queryKey: KEYS.localMode,
     queryFn: () => shouldUseLocalStore(),
-    staleTime: Infinity,
-  });
-}
-
-/** Environment id of the Power Apps host running this feature. */
-export function useTrackingEnvironmentId() {
-  return useQuery({
-    queryKey: KEYS.environment,
-    queryFn: initTrackingEnvironmentId,
     staleTime: Infinity,
   });
 }
