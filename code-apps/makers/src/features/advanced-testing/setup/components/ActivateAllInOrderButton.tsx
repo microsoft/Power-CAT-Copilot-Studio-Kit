@@ -79,6 +79,8 @@ export interface ActivateAllInOrderButtonProps {
    * surface inline MessageBars under the affected rows.
    */
   onRowErrors?: (errors: Map<string, string>) => void;
+  /** What the button turns on, for its accessible name. */
+  processLabel?: string;
 }
 
 export function ActivateAllInOrderButton({
@@ -88,6 +90,7 @@ export function ActivateAllInOrderButton({
   onRunningChange,
   onRunStart,
   onRowErrors,
+  processLabel = "Test Automation processes",
 }: ActivateAllInOrderButtonProps) {
   const styles = useStyles();
   const [isRunning, setIsRunning] = useState(false);
@@ -171,7 +174,7 @@ export function ActivateAllInOrderButton({
       icon={<PlayCircleRegular />}
       onClick={() => void handleRun()}
       disabled={disabled}
-      aria-label="Turn on all Test Automation processes"
+      aria-label={`Turn on all ${processLabel}`}
     >
       {isRunning ? "Turning on..." : "Turn on all"}
     </Button>

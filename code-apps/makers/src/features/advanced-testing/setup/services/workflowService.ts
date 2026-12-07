@@ -270,6 +270,64 @@ export async function fetchSingleProcess(workflowId: string): Promise<WorkflowRo
 
 // ─── Bucketing + diagnostics ─────────────────────────────────────────────────
 
+/**
+ * Cloud flows with exactly these names (a Setup scope's own flows, e.g. Response
+ * Analyzer's). Discovery for scopes that don't use the Test Automation buckets.
+ */
+export async function getProcessesByName(names: readonly string[]): Promise<WorkflowRow[]> {
+  if (names.length === 0) return [];
+  const nameClause = names.map((n) => `name eq '${n.replace(/'/g, "''")}'`).join(" or ");
+  const result = await MicrosoftDataverseService.ListRecordsWithOrganization(
+    "current",
+    "workflows",
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    SELECT_COLUMNS,
+    `type eq 1 and category eq 5 and (${nameClause})`,
+    "name asc",
+    undefined,
+    undefined,
+    names.length * 4,
+  );
+  if (!result.success) {
+    throw new Error(extractError("Failed to query flows", result));
+  }
+  const raw = (result.data as unknown as { value?: WorkflowRowRaw[] })?.value ?? [];
+  return raw.map(toWorkflowRow);
+}
+
+/**
+ * Inventory for a named flow list: every flow is "Required" and turned on by
+ * "Turn on all" in list order (one orchestrated bucket); absent names are reported
+ * as missing.
+ */
+export function inventoryFromNames(
+  rows: WorkflowRow[],
+  names: readonly string[],
+  aliases: Readonly<Record<string, string>> = {},
+): ProcessInventory {
+  // A flow deployed under its former name counts as the named flow (listed in the same position).
+  const canonical = (name: string) => names.find((n) => n === name || aliases[n] === name);
+  const live = rows.filter((r) => r.componentState !== 2 && canonical(r.name) !== undefined);
+  const present = new Set(live.map((r) => canonical(r.name)));
+  const missing = names.filter((n) => !present.has(n));
+  const order = (r: WorkflowRow) => names.indexOf(canonical(r.name) as string);
+  return {
+    rows,
+    bucket1: [],
+    bucket2: [...live].sort((a, b) => order(a) - order(b)),
+    bucket3: [],
+    bucket4: [],
+    bucket5: [],
+    independent: [],
+    unexpected: [],
+    duplicates: [],
+    missing: missing.length > 0 ? [{ bucket: "bucket-2", names: missing }] : [],
+  };
+}
+
 const BUCKET_LOOKUP: Map<string, BucketId> = (() => {
   const m = new Map<string, BucketId>();
   for (const n of BUCKET_1_ACTIONS) m.set(n, "bucket-1");

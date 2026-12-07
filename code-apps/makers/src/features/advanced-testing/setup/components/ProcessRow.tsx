@@ -57,7 +57,8 @@ const useStyles = makeStyles({
   },
   name: {
     flex: "1 1 250px",
-    minWidth: "200px",
+    // Never wider than the row on a phone.
+    minWidth: "min(200px, 100%)",
   },
   trailing: {
     display: "flex",
@@ -144,8 +145,9 @@ export function ProcessRow({
   }
 
   const button = (
+    // Secondary: "Turn on all" is the section's one primary button (Fluent: one primary per set of buttons).
     <Button
-      appearance="primary"
+      appearance="secondary"
       size="small"
       icon={isActivating ? <Spinner size="tiny" /> : <PlayRegular />}
       onClick={() => void handleActivate()}

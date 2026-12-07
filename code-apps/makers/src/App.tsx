@@ -7,6 +7,7 @@ import { ArtifactReviewRunnerProvider } from './features/agent-review-tool/skill
 import { CopilotReviewRunnerProvider } from './features/agent-review-tool/agents-experience/context/CopilotReviewRunner';
 import { StandardReviewRunnerProvider } from './features/agent-review-tool/context/StandardReviewRunner';
 import { DAReviewRunnerProvider } from './features/agent-review-tool/declarative-agent/context/DAReviewRunner';
+import { ResponseAnalyzerRunnerProvider } from './features/advanced-testing/response-time/context/ResponseAnalyzerRunner';
 import { ReviewWorkflowRouteNotice } from './features/agent-review-tool/components/ReviewWorkflowNotice';
 import { navigationConfig } from './shared/config/navigation';
 import { initMdaContextFromSdk, isMdaContext } from './shared/utils/mda-navigation';
@@ -141,6 +142,8 @@ export default function App() {
             <CopilotReviewRunnerProvider>
               <DAReviewRunnerProvider>
                 <StandardReviewRunnerProvider>
+                  {/* Response Analyzer test progress (dialog and background badge), kept across pages like the reviews. */}
+                  <ResponseAnalyzerRunnerProvider>
                   <Layout>
                   <Suspense fallback={<LoadingFallback />}>
                     <ReviewWorkflowRouteNotice />
@@ -188,6 +191,7 @@ export default function App() {
                     </Routes>
                   </Suspense>
                   </Layout>
+                  </ResponseAnalyzerRunnerProvider>
                 </StandardReviewRunnerProvider>
               </DAReviewRunnerProvider>
             </CopilotReviewRunnerProvider>

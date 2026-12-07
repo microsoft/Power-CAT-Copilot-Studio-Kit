@@ -13,6 +13,8 @@ vi.mock('../../../model-assessment/ModelAssessmentPage', () => ({
 }));
 vi.mock('../../../../shared/hooks/useFeatureTelemetry', () => ({ useFeatureTelemetry: vi.fn() }));
 vi.mock('../../../../shared/utils/mda-navigation', () => ({ navigateToMda: vi.fn() }));
+vi.mock('../../response-time/ResponseTimePage', () => ({ default: () => <h1>Response Analyzer page</h1> }));
+vi.mock('../../response-time/setup/ResponseAnalyzerSetupPage', () => ({ default: () => <h1>Response Analyzer setup</h1> }));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -21,6 +23,10 @@ describe('Advanced Testing Model Assessment navigation', () => {
     ['/advanced-testing', true, 'Model Assessment destination'],
     ['/advanced-testing/model-assessment', false, 'Model Assessment destination'],
     ['/advanced-testing/setup', false, 'Testing setup'],
+    // Saved links from before the Analyser -> Analyzer rename still open the page and its Settings.
+    ['/advanced-testing/response-analyser', false, 'Response Analyzer page'],
+    ['/advanced-testing/response-analyser/setup', false, 'Response Analyzer setup'],
+    ['/advanced-testing/response-analyzer/setup', false, 'Response Analyzer setup'],
   ])('preserves the destination from %s', async (path, clickAction, heading) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const container = document.createElement('div');

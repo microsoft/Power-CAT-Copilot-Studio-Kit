@@ -39,6 +39,7 @@ The menu of the app has these sections: Configure, Productivity, and Governance.
 | Webchat Playground | Productivity > **Webchat Playground** | `src/features/webchat-playground` | [Webchat Playground](../../WEBCHAT_PLAYGROUND.md) |
 | Advanced Testing | Productivity > **Advanced Testing** | `src/features/advanced-testing` | [Testing capabilities](../../TESTING_CAPABILITIES.md) |
 | Model Assessment | Productivity > **Advanced Testing**, then **Model assessment** | `src/features/model-assessment` | [Model Assessment (Preview)](../../MODEL_ASSESSMENT.md) |
+| Response Analyzer | Productivity > **Advanced Testing**, then **Response analyzer** | `src/features/advanced-testing/response-time` | — |
 | Agent Review Tool | Productivity > **Agent Review Tool** | `src/features/agent-review-tool` | [Agent Review Tool](../../AGENT_REVIEW_TOOL.md) |
 | Adaptive Cards | Productivity > **Adaptive Cards** | `src/features/adaptive-cards` | [Adaptive cards gallery](../../ADAPTIVE_CARDS_GALLERY.md) |
 | Prompt Advisor | Productivity > **Prompt Advisor** | `src/features/prompt-advisor` | [Prompt Advisor](../../PROMPT_ADVISOR.md) |
@@ -69,6 +70,7 @@ The `src/features/collaboration-hub` folder has a page that no menu item or rout
 - Git
 - A Power Platform environment with code apps turned on. See [Enable code apps on a Power Platform environment](https://learn.microsoft.com/power-apps/developer/code-apps/overview#enable-code-apps-on-a-power-platform-environment).
 - The Copilot Agent Kit solution in that environment. The app uses the tables and the cloud flows of the solution.
+  - Response Analyzer also needs Dataverse components that the solution does not have: the **Response Analyzer Run** and **Response Analyzer Result** tables, the 3 **Response Analyzer** flows, the **Response Analyzer Max Prompts** and **Response Analyzer Run Count** environment variables, and the **Response Analyzer** type of agent configurations. Without them, Response Analyzer cannot load or start analyses.
 - A Power Apps Premium license for each user of the app. See [License end users with Power Apps Premium](https://learn.microsoft.com/power-apps/developer/code-apps/overview#license-end-users-with-power-apps-premium).
 
 ## Set up the project
@@ -138,7 +140,7 @@ The build uses Vite 8.2.0 with Rolldown and `@vitejs/plugin-react` 6.0.5. The ty
 
 `npm test` runs the tests of the Agent Review Tool, Model Assessment, Advanced Testing, and Request Center features. For the test files, see `vitest.config.ts`.
 
-The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 4980 tests pass. Lint reports 0 errors and 63 warnings. See [Known gaps](#known-gaps).
+The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5213 tests pass. Lint reports 0 errors and 63 warnings. See [Known gaps](#known-gaps).
 
 ## Deploy a development copy
 
@@ -202,7 +204,7 @@ Each event has these values:
 | `featureLabel` | The name of the feature, for example `Agent Library` |
 | `userTimestamp` | The date and time of the event, in ISO 8601 format |
 
-The feature IDs are `adaptive-cards`, `advanced-testing`, `agent-change-tracker`, `agent-library`, `agent-review-tool-load`, `agents`, `model-assessment`, `power-shield`, `prompt-advisor`, and `webchat-playground`. The ID of the review event is `agent-review-tool-submission`.
+The feature IDs are `adaptive-cards`, `advanced-testing`, `agent-change-tracker`, `agent-library`, `agent-review-tool-load`, `agents`, `model-assessment`, `power-shield`, `prompt-advisor`, `response-analyzer`, and `webchat-playground`. The ID of the review event is `agent-review-tool-submission`.
 
 The app sends no events before its routes are ready. If the app cannot send an event, it writes a message to the browser console. The user does not see an error. For the source code, see `src/shared/services/featureTelemetry.ts`.
 
@@ -229,6 +231,17 @@ When the comparison of 2 runs is ready, the app sends data about the comparison 
 - Not more than 6 sample checks in each of 4 groups. For each sample: the test set, the question (not more than 240 characters), the metric, and for each run, the status and the reason of the grader (not more than 300 characters).
 
 The app shows the result. You can add the result to the comparison PDF. The app does not save the result in Dataverse.
+
+### Response Analyzer
+
+When you start an analysis, the app creates a **Response Analyzer Run** row in Dataverse in the environment of the app. The row has the name, the ID, and the schema name of the agent, the ID and the URL of the environment of the agent, and the prompts. Flows in the environment of the app send each prompt to the agent in each run (9 runs by default):
+
+- For a standard agent, the flow **Response Analyzer | Execute Runs Standard Harness** uses the Microsoft Copilot Studio connector.
+- For a Microsoft Copilot Harness agent, the flow **Response Analyzer | Execute Runs Copilot Harness** uses the Agents connector (`shared_agentnode`).
+
+The flows save the reply and the status of each call in a **Response Analyzer Result** row. For a Microsoft Copilot Harness agent, they also save the Copilot Credits of the call. To get the response time, the flows read the conversation transcript of the call, or they query Azure Application Insights with the app registration of the agent configuration. Dataverse deletes the rows after 30 days.
+
+To list recent prompts of the agent and to show the steps of a run, the app reads the conversation transcripts in the environment of the agent. For an agent that uses Application Insights, the app also queries Application Insights through the custom API `cat_ExecuteAppInsightsQueryWithConfig`.
 
 ### Agent Review Tool
 

@@ -30,17 +30,34 @@ import {
   SETUP_QUERY_STALE_MS,
 } from "./useConnectionReferences";
 import { useEnvironmentId } from "./useEnvironmentId";
+import type { SetupScope } from "../contracts/types";
+import { ADVANCED_TESTING_SETUP_SCOPE, scopeKey } from "../scope";
 
 export const ENVIRONMENT_VARIABLES_KEY = [
   ...SETUP_QUERY_PREFIX,
   "environment-variables",
 ] as const;
 
-export function useEnvironmentVariables(enabled: boolean) {
+/** The scope's own display names and descriptions instead of the definitions' labels. */
+function withLabels(
+  data: GetEnvironmentVariablesResult,
+  labels: Readonly<Record<string, { displayName: string; description: string }>>,
+): GetEnvironmentVariablesResult {
+  return {
+    ...data,
+    variables: data.variables.map((v) => {
+      const own = labels[v.definition.schemaName];
+      return own ? { ...v, definition: { ...v.definition, displayName: own.displayName, description: own.description } } : v;
+    }),
+  };
+}
+
+export function useEnvironmentVariables(enabled: boolean, scope: SetupScope = ADVANCED_TESTING_SETUP_SCOPE) {
   const { environmentId } = useEnvironmentId();
   return useQuery<GetEnvironmentVariablesResult, Error>({
-    queryKey: [...ENVIRONMENT_VARIABLES_KEY, environmentId],
-    queryFn: getAdvancedTestingEnvironmentVariables,
+    queryKey: [...ENVIRONMENT_VARIABLES_KEY, environmentId, ...scopeKey(scope)],
+    queryFn: () => getAdvancedTestingEnvironmentVariables(scope.environmentVariables),
+    select: scope.environmentVariableLabels ? (data) => withLabels(data, scope.environmentVariableLabels ?? {}) : undefined,
     enabled: enabled && !!environmentId,
     staleTime: SETUP_QUERY_STALE_MS,
     gcTime: SETUP_QUERY_GC_MS,

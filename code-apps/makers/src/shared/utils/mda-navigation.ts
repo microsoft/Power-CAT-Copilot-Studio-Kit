@@ -40,6 +40,13 @@ export function isMdaContext(): boolean {
   return !!(sessionStorage.getItem(MDA_ORG_URL_KEY) && sessionStorage.getItem(MDA_APP_ID_KEY));
 }
 
+/** Org URL and app id of the model-driven app this Code App was opened from, when it was. */
+export function getMdaContext(): { orgUrl: string; appId: string } | null {
+  const orgUrl = sessionStorage.getItem(MDA_ORG_URL_KEY);
+  const appId = sessionStorage.getItem(MDA_APP_ID_KEY);
+  return orgUrl && appId ? { orgUrl, appId } : null;
+}
+
 /**
  * Build a full MDA /main.aspx URL from the stored org URL, app ID, and
  * page-specific query params.

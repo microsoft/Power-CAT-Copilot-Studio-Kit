@@ -12,12 +12,13 @@
  *    available-connections fetch.
  *  - `slot.record !== null` (live record): full single-row layout matching
  *    Power Shield's `ConnectionReferenceRow`:
- *      [name + logical sub-text] [Dropdown] [status icon] [refresh] [+ Create New Connection]
+ *      [name + logical sub-text] [Dropdown] [status icon] [+ Create New Connection]
+ *    (the page's Refresh reloads the connections after one is created in another tab).
  *    Auto-saves on dropdown change. Status icon reflects the mapping state:
  *      - Saving: Spinner
  *      - Mapped + connection visible to current user: green check
- *      - Mapped but not visible to current user: calm blue info icon
- *        (Dropdown disabled; override via "+ Create New Connection")
+ *      - Mapped to another user's connection: no icon; the Dropdown shows "Set up by another user" and stays
+ *        enabled, so any user can replace it with one of their own connections (or a new one)
  *      - Save error: warning (retry by re-selecting)
  *
  * RD-10 reconciliation: after a successful save the CR query refetches. If
@@ -27,7 +28,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Button,
   Dropdown,
   Link,
   MessageBar,
@@ -42,10 +42,8 @@ import {
 } from "@fluentui/react-components";
 import {
   AddRegular,
-  ArrowClockwiseRegular,
   CheckmarkCircleRegular,
   ErrorCircleRegular,
-  InfoRegular,
   OpenRegular,
   WarningRegular,
 } from "@fluentui/react-icons";
@@ -70,7 +68,8 @@ const useRowStyles = makeStyles({
     flexDirection: "column",
     gap: "2px",
     flex: "1 1 250px",
-    minWidth: "200px",
+    // Never wider than the row on a phone.
+    minWidth: "min(200px, 100%)",
   },
   logicalName: {
     color: tokens.colorNeutralForeground3,
@@ -83,6 +82,7 @@ const useRowStyles = makeStyles({
   },
   dropdown: {
     width: "320px",
+    maxWidth: "100%",
   },
   inlineLink: {
     display: "inline-flex",
@@ -224,10 +224,12 @@ function MappedRow({ cr, environmentId, enabled }: MappedRowProps) {
   }, [availableQuery.data]);
   const connectionsLoadError = availableQuery.data?.error ?? null;
 
+  // Dataverse stores either the compact hex name or the prefixed `shared-…-<guid>` name; compare normalized.
+  const persistedId = useMemo(() => normalizeConnectionId(cr.connectionId), [cr.connectionId]);
   const matchedConnection = useMemo(() => {
-    if (!cr.connectionId) return undefined;
-    return connections.find((c) => c.normalizedId === cr.connectionId);
-  }, [cr.connectionId, connections]);
+    if (!persistedId) return undefined;
+    return connections.find((c) => c.normalizedId === persistedId);
+  }, [persistedId, connections]);
 
   const hasDataverseMapping = !!cr.connectionId;
   const isMappedAndVisible = !!matchedConnection;
@@ -243,10 +245,11 @@ function MappedRow({ cr, environmentId, enabled }: MappedRowProps) {
   } | null>(null);
   const concurrentEditDetected = useMemo(() => {
     if (!lastAttempted) return false;
-    if (mapMutation.isPending) return false;
-    if (!cr.connectionId) return true; // persisted reverted to unmapped
-    return cr.connectionId !== lastAttempted.expectedNormalized;
-  }, [cr.connectionId, lastAttempted, mapMutation.isPending]);
+    // A failed save is shown by the warning icon with its error, not as someone else's change.
+    if (mapMutation.isPending || !mapMutation.isSuccess) return false;
+    if (!persistedId) return true; // persisted reverted to unmapped
+    return persistedId !== lastAttempted.expectedNormalized;
+  }, [persistedId, lastAttempted, mapMutation.isPending, mapMutation.isSuccess]);
 
   const handleSelect = (rawName: string | null) => {
     if (!rawName) return;
@@ -260,7 +263,7 @@ function MappedRow({ cr, environmentId, enabled }: MappedRowProps) {
       );
       return;
     }
-    if (normalized === cr.connectionId) return;
+    if (normalized === persistedId) return;
     setLastAttempted({ expectedNormalized: normalized });
     mapMutation.mutate({ connectionReferenceId: cr.id, connectionName: picked.name });
   };
@@ -286,16 +289,15 @@ function MappedRow({ cr, environmentId, enabled }: MappedRowProps) {
             aria-label={`Connection for ${cr.displayName}`}
             placeholder={
               isMappedButInvisible
-                ? "Already set up"
+                ? "Set up by another user"
                 : isLoadingConnections
                   ? "Loading connections..."
                   : "Select a connection..."
             }
             value={matchedConnection?.displayName ?? ""}
             selectedOptions={matchedConnection ? [matchedConnection.name] : []}
-            disabled={
-              isLoadingConnections || mapMutation.isPending || isMappedButInvisible
-            }
+            // Mapped to another user's connection: still selectable, so this user can replace it with their own.
+            disabled={isLoadingConnections || mapMutation.isPending}
             onOptionSelect={(_event, data) => handleSelect(data.optionValue ?? null)}
           >
             {connections.length === 0 ? (
@@ -348,40 +350,7 @@ function MappedRow({ cr, environmentId, enabled }: MappedRowProps) {
               style={{ color: tokens.colorPaletteGreenForeground1, fontSize: "20px" }}
               aria-label="Connection mapped"
             />
-          ) : isMappedButInvisible ? (
-            <Tooltip
-              content="Already set up by another admin or user. You can continue, or use + Create New Connection on the right to replace it."
-              relationship="label"
-              withArrow
-            >
-              <InfoRegular
-                tabIndex={0}
-                role="img"
-                style={{
-                  color: tokens.colorBrandForeground1,
-                  fontSize: "20px",
-                  cursor: "help",
-                  outline: "none",
-                }}
-                aria-label="Connection already set up"
-              />
-            </Tooltip>
           ) : null}
-
-          <Tooltip
-            content="Refresh available connections"
-            relationship="label"
-            withArrow
-          >
-            <Button
-              appearance="subtle"
-              size="small"
-              icon={<ArrowClockwiseRegular />}
-              onClick={() => void availableQuery.refetch()}
-              disabled={availableQuery.isFetching}
-              aria-label={`Refresh connections for ${cr.displayName}`}
-            />
-          </Tooltip>
 
           {environmentId ? (
             <Link

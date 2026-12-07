@@ -32,7 +32,8 @@ import {
   mapConnectionToReference,
 } from "../services/connectionReferenceService";
 import type { AvailableConnectionsResult } from "../services/connectionReferenceService";
-import type { ConnectionReferenceSlot } from "../contracts/types";
+import type { ConnectionReferenceSlot, SetupScope } from "../contracts/types";
+import { ADVANCED_TESTING_SETUP_SCOPE, scopeKey } from "../scope";
 import { useEnvironmentId } from "./useEnvironmentId";
 
 export const SETUP_QUERY_PREFIX = ["advanced-testing", "setup"] as const;
@@ -48,11 +49,11 @@ export const SETUP_QUERY_STALE_MS = 15 * 60 * 1000;
 /** Keep cache in memory at least as long as the persister can restore it. */
 export const SETUP_QUERY_GC_MS = 15 * 60 * 1000;
 
-export function useConnectionReferences(enabled: boolean) {
+export function useConnectionReferences(enabled: boolean, scope: SetupScope = ADVANCED_TESTING_SETUP_SCOPE) {
   const { environmentId } = useEnvironmentId();
   return useQuery<ConnectionReferenceSlot[], Error>({
-    queryKey: [...CR_QUERY_KEY, environmentId],
-    queryFn: getRequiredConnectionReferences,
+    queryKey: [...CR_QUERY_KEY, environmentId, ...scopeKey(scope)],
+    queryFn: () => getRequiredConnectionReferences(scope.connectionReferences),
     enabled: enabled && !!environmentId,
     staleTime: SETUP_QUERY_STALE_MS,
     gcTime: SETUP_QUERY_GC_MS,
@@ -82,10 +83,9 @@ export function useMapConnectionMutation() {
   return useMutation<void, Error, MapConnectionVars>({
     mutationFn: ({ connectionReferenceId, connectionName }) =>
       mapConnectionToReference(connectionReferenceId, connectionName),
-    onSuccess: () => {
-      // Trigger CR refetch so RD-10 reconciliation can compare persisted vs selected.
-      // Prefix match invalidates every env-scoped variant of the CR key.
-      void queryClient.invalidateQueries({ queryKey: CR_QUERY_KEY });
-    },
+    // Refetch the CR so RD-10 reconciliation can compare persisted vs selected. Returning the promise keeps the
+    // mutation pending until the refetch is done, so the row never compares against the pre-save value.
+    // Prefix match invalidates every env-scoped variant of the CR key.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CR_QUERY_KEY }),
   });
 }

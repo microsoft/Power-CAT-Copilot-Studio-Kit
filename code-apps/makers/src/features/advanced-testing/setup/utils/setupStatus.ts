@@ -118,9 +118,10 @@ export function deriveEnvVarsBadge(
   variables: EnvironmentVariable[] | undefined,
   isLoading: boolean,
   isError: boolean,
+  /** Number of variables the page expects (default: the three Advanced Testing EVs). */
+  expected: number = ADVANCED_TESTING_EV_SCHEMA_NAMES.length,
 ): BadgeState {
   if (isLoading || isError || !variables) return { kind: "none" };
-  const expected = ADVANCED_TESTING_EV_SCHEMA_NAMES.length;
   if (variables.length < expected) {
     return { kind: "warn", label: "Definitions missing" };
   }

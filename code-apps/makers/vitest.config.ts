@@ -27,7 +27,7 @@ export default defineConfig({
       // production past a guard written to reject exactly that.
       'src/features/agent-review-tool/**/*.test.ts',
       'src/features/model-assessment/**/__tests__/**/*.test.{ts,tsx}',
-      'src/features/advanced-testing/**/__tests__/**/*.test.tsx',
+      'src/features/advanced-testing/**/__tests__/**/*.test.{ts,tsx}',
     ],
     environment: 'node',
   },

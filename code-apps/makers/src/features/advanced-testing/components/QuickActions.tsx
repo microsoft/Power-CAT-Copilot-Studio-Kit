@@ -10,10 +10,12 @@ import {
   TasksApp20Regular,
   Beaker20Regular,
   Gauge20Regular,
+  Timer20Regular,
 } from "@fluentui/react-icons";
 import { useNavigate } from "react-router-dom";
 import { navigateToMda } from "../../../shared/utils/mda-navigation";
 import { mdaPages } from "../services/mda-pages";
+import { FEATURE_PATH } from "../response-time/models/types";
 
 const useStyles = makeStyles({
   row: {
@@ -54,6 +56,9 @@ export function QuickActions() {
       </Button>
       <Button icon={<Gauge20Regular />} onClick={() => navigate("/advanced-testing/model-assessment")}>
         Model assessment
+      </Button>
+      <Button icon={<Timer20Regular />} onClick={() => navigate(`/advanced-testing/${FEATURE_PATH}`)}>
+        Response analyzer
       </Button>
     </div>
   );

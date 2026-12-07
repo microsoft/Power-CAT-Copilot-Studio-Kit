@@ -214,12 +214,14 @@ export interface GetEnvironmentVariablesResult {
 }
 
 /**
- * Loads the three Advanced Testing EV definitions and their current values
+ * Loads the EV definitions in `schemaNames` (default: the three Advanced Testing EVs) and their current values
  * from Dataverse. Implements RD-5 (fallback on empty `$expand`) and RD-6
  * (deterministic dedupe when multiple value rows exist).
  */
-export async function getAdvancedTestingEnvironmentVariables(): Promise<GetEnvironmentVariablesResult> {
-  const schemaFilter = quoteAndJoinFilter("schemaname", ADVANCED_TESTING_EV_SCHEMA_NAMES);
+export async function getAdvancedTestingEnvironmentVariables(
+  schemaNames: readonly string[] = ADVANCED_TESTING_EV_SCHEMA_NAMES,
+): Promise<GetEnvironmentVariablesResult> {
+  const schemaFilter = quoteAndJoinFilter("schemaname", schemaNames);
   const definitionFilter = `(${schemaFilter})`;
   const definitionSelect =
     "environmentvariabledefinitionid,schemaname,displayname,description,type,defaultvalue";
@@ -242,7 +244,7 @@ export async function getAdvancedTestingEnvironmentVariables(): Promise<GetEnvir
     undefined,
     expand,
     undefined,
-    ADVANCED_TESTING_EV_SCHEMA_NAMES.length,
+    schemaNames.length,
   );
 
   if (!defResult.success) {
@@ -313,7 +315,7 @@ export async function getAdvancedTestingEnvironmentVariables(): Promise<GetEnvir
   const variables: EnvironmentVariable[] = [];
 
   // Preserve declared display order rather than the order the server returned.
-  for (const schemaName of ADVANCED_TESTING_EV_SCHEMA_NAMES) {
+  for (const schemaName of schemaNames) {
     const entry = Array.from(definitions.values()).find(
       (e) => e.def.schemaName === schemaName,
     );
@@ -338,7 +340,7 @@ export async function getAdvancedTestingEnvironmentVariables(): Promise<GetEnvir
   }
 
   const returnedSchemaNames = new Set(variables.map((v) => v.definition.schemaName));
-  const missingSchemaNames = ADVANCED_TESTING_EV_SCHEMA_NAMES.filter(
+  const missingSchemaNames = schemaNames.filter(
     (s) => !returnedSchemaNames.has(s),
   );
   if (missingSchemaNames.length > 0) {

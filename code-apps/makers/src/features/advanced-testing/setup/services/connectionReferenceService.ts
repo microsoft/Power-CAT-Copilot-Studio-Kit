@@ -119,7 +119,7 @@ function toConnectionReference(r: CrRaw): ConnectionReference {
 // ─── CR Query ────────────────────────────────────────────────────────────────
 
 /**
- * Fetches the live Dataverse records for every CR in {@link REQUIRED_CRS} and
+ * Fetches the live Dataverse records for every CR in `definitions` (default {@link REQUIRED_CRS}) and
  * returns one slot per definition, preserving registry order. When a CR row is
  * absent from the environment (solution layer not installed, CR deleted, or
  * `statecode != 0`), the slot's `record` is `null` and the UI renders a
@@ -128,10 +128,10 @@ function toConnectionReference(r: CrRaw): ConnectionReference {
  * One round trip to Dataverse regardless of registry size; slots are matched
  * by logical name (stable identity).
  */
-export async function getRequiredConnectionReferences(): Promise<
-  ConnectionReferenceSlot[]
-> {
-  const logicalNames = REQUIRED_CRS.map((d) => d.logicalName);
+export async function getRequiredConnectionReferences(
+  definitions: readonly RequiredCrDefinition[] = REQUIRED_CRS,
+): Promise<ConnectionReferenceSlot[]> {
+  const logicalNames = definitions.map((d) => d.logicalName);
   const filter = buildCrFilter(logicalNames);
   console.log(`${LOG_PREFIX} getRequiredConnectionReferences, filter: ${filter}`);
 
@@ -148,7 +148,7 @@ export async function getRequiredConnectionReferences(): Promise<
     undefined,
     undefined,
     // 2 rows per definition is enough to detect duplicates while staying small.
-    Math.max(2 * REQUIRED_CRS.length, 4),
+    Math.max(2 * definitions.length, 4),
   );
 
   if (!result.success) {
@@ -157,7 +157,7 @@ export async function getRequiredConnectionReferences(): Promise<
 
   const rows = (result.data as unknown as { value?: CrRaw[] })?.value ?? [];
   console.log(
-    `${LOG_PREFIX} getRequiredConnectionReferences, ${rows.length} rows returned for ${REQUIRED_CRS.length} definitions`,
+    `${LOG_PREFIX} getRequiredConnectionReferences, ${rows.length} rows returned for ${definitions.length} definitions`,
   );
 
   const byLogicalName = new Map<string, CrRaw[]>();
@@ -169,7 +169,7 @@ export async function getRequiredConnectionReferences(): Promise<
     byLogicalName.set(key, bucket);
   }
 
-  const slots: ConnectionReferenceSlot[] = REQUIRED_CRS.map((definition) => {
+  const slots: ConnectionReferenceSlot[] = definitions.map((definition) => {
     const matches = byLogicalName.get(definition.logicalName) ?? [];
     if (matches.length === 0) {
       console.warn(
@@ -365,32 +365,33 @@ export async function getAvailableConnections(
  * Maps an API Hub connection to a Dataverse Connection Reference by updating
  * the `connectionid` field. Identical PATCH semantics to Power Shield.
  *
- * The `connectionName` may be any of the supported identifier forms (bare GUID,
- * prefixed string, full ARM path). It is normalized to the 32-char compact hex
- * form Dataverse persists before being written, so subsequent reads round-trip
- * cleanly.
+ * Dataverse stores the connection's API Hub name as-is: the compact hex name of
+ * newer connections (`0123456789ab…`) or the prefixed name of older ones
+ * (`shared-microsoftcopi-00000000-…`). Writing only the hex part of an older name
+ * points at a connection that doesn't exist, so the name is written unchanged
+ * (the last segment when a full ARM path is passed).
  *
  * Per RD-10 in the plan, the caller MUST refetch the CR after this call returns
- * and compare the persisted `connectionId` against what was selected. A diff
- * signals a concurrent update by another admin and the UI must surface a
- * warning MessageBar.
+ * and compare the persisted `connectionId` (normalized) against what was
+ * selected. A diff signals a concurrent update by another admin and the UI must
+ * surface a warning MessageBar.
  *
  * @param connectionReferenceId The `connectionreferenceid` GUID
- * @param connectionName        The API Hub connection identifier (any supported form)
+ * @param connectionName        The API Hub connection name, or its full ARM path
  */
 export async function mapConnectionToReference(
   connectionReferenceId: string,
   connectionName: string,
 ): Promise<void> {
-  const normalized = normalizeConnectionId(connectionName);
-  if (!normalized) {
+  const name = connectionName.trim().split("/").filter(Boolean).pop() ?? "";
+  if (!normalizeConnectionId(name)) {
     throw new Error(
       `Selected connection identifier "${connectionName}" does not contain a valid 32-character connection id.`,
     );
   }
 
   console.log(
-    `${LOG_PREFIX} mapConnectionToReference, ref=${connectionReferenceId}, connection="${connectionName}", normalized=${normalized}`,
+    `${LOG_PREFIX} mapConnectionToReference, ref=${connectionReferenceId}, connection="${connectionName}", stored=${name}`,
   );
 
   const result = await MicrosoftDataverseService.UpdateRecordWithOrganization(
@@ -399,7 +400,7 @@ export async function mapConnectionToReference(
     "current",
     "connectionreferences",
     connectionReferenceId,
-    { connectionid: normalized },
+    { connectionid: name },
   );
 
   if (!result.success) {

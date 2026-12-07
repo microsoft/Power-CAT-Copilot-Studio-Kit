@@ -54,6 +54,8 @@ import {
 } from "../services/workflowService";
 import { ActivateAllInOrderButton } from "./ActivateAllInOrderButton";
 import { ProcessRow } from "./ProcessRow";
+import type { SetupScope } from "../contracts/types";
+import { ADVANCED_TESTING_SETUP_SCOPE } from "../scope";
 
 const useStyles = makeStyles({
   root: {
@@ -89,6 +91,10 @@ const useStyles = makeStyles({
 interface FlowsTabProps {
   /** True when the Flows tab is the active tab. Drives RD-M3 gating. */
   enabled: boolean;
+  /** Flows to show; Advanced Testing's Test Automation processes by default. */
+  scope?: SetupScope;
+  /** False when the page shows Refresh on the section header. */
+  showRefresh?: boolean;
 }
 
 /** Flattens orchestrator buckets into a single ordered list while preserving bucket id for each row. */
@@ -104,10 +110,10 @@ function flattenOrchestrated(
   return out;
 }
 
-export function FlowsTab({ enabled }: FlowsTabProps) {
+export function FlowsTab({ enabled, scope = ADVANCED_TESTING_SETUP_SCOPE, showRefresh = true }: FlowsTabProps) {
   const styles = useStyles();
   const queryClient = useQueryClient();
-  const processesQuery = useTestAutomationProcesses(enabled);
+  const processesQuery = useTestAutomationProcesses(enabled, scope);
 
   const [isRunInFlight, setIsRunInFlight] = useState(false);
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
@@ -186,8 +192,9 @@ export function FlowsTab({ enabled }: FlowsTabProps) {
               onRunningChange={setIsRunInFlight}
               onRunStart={() => setRowErrors(new Map())}
               onRowErrors={setRowErrors}
+              processLabel={scope.flows ? `${scope.solutionName} flows` : undefined}
             />
-            {refreshButton}
+            {showRefresh && refreshButton}
           </div>
 
           {inv.duplicates.length > 0 ? (
@@ -214,7 +221,7 @@ export function FlowsTab({ enabled }: FlowsTabProps) {
                 {inv.missing
                   .flatMap((m) => m.names)
                   .join(", ")}
-                {". Reinstall or update the Copilot Studio Kit solution."}
+                {`. Reinstall or update the ${scope.solutionName} solution.`}
               </MessageBarBody>
             </MessageBar>
           ) : null}
@@ -231,7 +238,8 @@ export function FlowsTab({ enabled }: FlowsTabProps) {
 
           {orchestratedFlat.length > 0 ? (
             <div className={styles.subsection}>
-              <Body1Strong>Required</Body1Strong>
+              {/* "Required" only means something next to an Optional group. */}
+              {inv.independent.length > 0 ? <Body1Strong>Required</Body1Strong> : null}
               <Card className={styles.card}>
                 {orchestratedFlat.map(({ row, bucketId }, idx) => (
                   <div key={row.id}>
@@ -250,8 +258,9 @@ export function FlowsTab({ enabled }: FlowsTabProps) {
             </div>
           ) : (
             <Body1>
-              No Test Automation processes found in this environment. Install or update
-              the Copilot Studio Kit solution, then click Refresh.
+              {scope.flows
+                ? `None of the ${scope.solutionName} flows were found in this environment. Install or update the ${scope.solutionName} solution, then click Refresh.`
+                : "No Test Automation processes found in this environment. Install or update the Copilot Studio Kit solution, then click Refresh."}
             </Body1>
           )}
 

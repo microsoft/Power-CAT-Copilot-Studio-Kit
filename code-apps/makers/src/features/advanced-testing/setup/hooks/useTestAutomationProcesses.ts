@@ -19,9 +19,12 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   bucketProcesses,
+  getProcessesByName,
   getTestAutomationProcesses,
+  inventoryFromNames,
 } from "../services/workflowService";
-import type { ProcessInventory } from "../contracts/types";
+import type { ProcessInventory, SetupScope } from "../contracts/types";
+import { ADVANCED_TESTING_SETUP_SCOPE, scopeKey } from "../scope";
 import {
   SETUP_QUERY_GC_MS,
   SETUP_QUERY_PREFIX,
@@ -34,16 +37,22 @@ export const TEST_AUTOMATION_PROCESSES_KEY = [
   "test-automation-processes",
 ] as const;
 
-async function loadInventory(): Promise<ProcessInventory> {
+async function loadInventory(scope: SetupScope): Promise<ProcessInventory> {
+  if (scope.flows) {
+    const aliases = scope.flowAliases ?? {};
+    const rows = await getProcessesByName([...scope.flows, ...scope.flows.map((n) => aliases[n]).filter((n): n is string => Boolean(n))]);
+    return inventoryFromNames(rows, scope.flows, aliases);
+  }
   const rows = await getTestAutomationProcesses();
   return bucketProcesses(rows);
 }
 
-export function useTestAutomationProcesses(enabled: boolean) {
+/** Test Automation processes (Advanced Testing), or the scope's own named flows. */
+export function useTestAutomationProcesses(enabled: boolean, scope: SetupScope = ADVANCED_TESTING_SETUP_SCOPE) {
   const { environmentId } = useEnvironmentId();
   return useQuery<ProcessInventory, Error>({
-    queryKey: [...TEST_AUTOMATION_PROCESSES_KEY, environmentId],
-    queryFn: loadInventory,
+    queryKey: [...TEST_AUTOMATION_PROCESSES_KEY, environmentId, ...scopeKey(scope)],
+    queryFn: () => loadInventory(scope),
     enabled: enabled && !!environmentId,
     staleTime: SETUP_QUERY_STALE_MS,
     gcTime: SETUP_QUERY_GC_MS,

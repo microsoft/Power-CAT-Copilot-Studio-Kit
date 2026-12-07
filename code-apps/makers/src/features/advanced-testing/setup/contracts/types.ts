@@ -296,3 +296,41 @@ export interface EnvironmentVariable {
   definition: EnvironmentVariableDefinition;
   currentValue: EnvironmentVariableValue | null;
 }
+
+// ─── Setup scope ────────────────────────────────────────────────────────────
+
+/** Whole-number limits for a Number environment variable, checked before saving. */
+export interface EnvVarNumberLimits {
+  min: number;
+  max: number;
+}
+
+/**
+ * What one Setup page manages. Advanced Testing uses `ADVANCED_TESTING_SETUP_SCOPE`
+ * (its Test Automation processes are discovered and activated in buckets); a feature
+ * such as Response Analyzer lists its own connection references, environment
+ * variables and flows by name, and reuses the same sections.
+ */
+export interface SetupScope {
+  /** Stable id; any scope other than Advanced Testing is added to the query keys. */
+  id: string;
+  /** Solution named in "Reinstall or update the … solution." hints. */
+  solutionName: string;
+  connectionReferences: readonly RequiredCrDefinition[];
+  /** Environment variable schema names, in display order. */
+  environmentVariables: readonly string[];
+  /** Number variables that must be whole numbers within limits, by schema name. */
+  numberLimits?: Readonly<Record<string, EnvVarNumberLimits>>;
+  /**
+   * Cloud flow names, in activation order. `null` = Advanced Testing's Test
+   * Automation discovery and bucketed activation.
+   */
+  flows: readonly string[] | null;
+  /** Former names of flows in `flows` (new name -> old name): a flow still deployed under its old name is found and shown. */
+  flowAliases?: Readonly<Record<string, string>>;
+  /**
+   * Display name and description of environment variables by schema name, used instead of the definition's own labels
+   * (so the page shows the feature's current wording even where the definitions weren't updated yet).
+   */
+  environmentVariableLabels?: Readonly<Record<string, { displayName: string; description: string }>>;
+}

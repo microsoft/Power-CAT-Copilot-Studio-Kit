@@ -37,6 +37,7 @@ import {
   useConnectionReferences,
 } from "../hooks/useConnectionReferences";
 import { ConnectionReferenceRow } from "./ConnectionReferenceRow";
+import type { SetupScope } from "../contracts/types";
 
 const useStyles = makeStyles({
   root: {
@@ -65,13 +66,17 @@ const useStyles = makeStyles({
 interface ConnectionsTabProps {
   /** True when the Connections tab is the active tab. Drives RD-M3 gating. */
   enabled: boolean;
+  /** Connection references to show; Advanced Testing's by default. */
+  scope?: SetupScope;
+  /** False when the page shows Refresh on the section header. */
+  showRefresh?: boolean;
 }
 
-export function ConnectionsTab({ enabled }: ConnectionsTabProps) {
+export function ConnectionsTab({ enabled, scope, showRefresh = true }: ConnectionsTabProps) {
   const styles = useStyles();
   const queryClient = useQueryClient();
   const { environmentId, error: envIdError } = useEnvironmentId();
-  const crQuery = useConnectionReferences(enabled);
+  const crQuery = useConnectionReferences(enabled, scope);
 
   console.log("[AdvancedTesting:Setup:ConnectionsTab] render", {
     enabled,
@@ -101,7 +106,7 @@ export function ConnectionsTab({ enabled }: ConnectionsTabProps) {
         </MessageBar>
       ) : null}
 
-      <div className={styles.toolbar}>
+      {showRefresh && <div className={styles.toolbar}>
         <Tooltip content="Refresh" relationship="label" withArrow>
           <Button
             appearance="subtle"
@@ -111,7 +116,7 @@ export function ConnectionsTab({ enabled }: ConnectionsTabProps) {
             aria-label="Refresh connections"
           />
         </Tooltip>
-      </div>
+      </div>}
 
       <Card className={styles.card}>
         {crQuery.isLoading ? (

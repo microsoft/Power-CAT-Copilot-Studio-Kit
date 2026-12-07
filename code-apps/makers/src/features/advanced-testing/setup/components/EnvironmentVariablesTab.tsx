@@ -46,7 +46,8 @@ import {
   ArrowClockwiseRegular,
 } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import type { EnvironmentVariable } from "../contracts/types";
+import type { EnvironmentVariable, EnvVarNumberLimits, SetupScope } from "../contracts/types";
+import { ADVANCED_TESTING_SETUP_SCOPE } from "../scope";
 import {
   ENVIRONMENT_VARIABLES_KEY,
   useEnvironmentVariables,
@@ -96,6 +97,12 @@ const POWER_AUTOMATE_ENDPOINT_SCHEMA = "cat_PowerAutomateEndpoint";
 interface EnvironmentVariablesTabProps {
   /** True when the EV tab is the active tab. Drives RD-M3 gating. */
   enabled: boolean;
+  /** Variables to show; Advanced Testing's by default. */
+  scope?: SetupScope;
+  /** Called after at least one value was saved (e.g. to refresh a feature's cached settings). */
+  onSaved?: () => void;
+  /** False when the page shows Refresh on the section header. */
+  showRefresh?: boolean;
 }
 
 /** Effective server-side string for a variable, falling back to its default. */
@@ -130,6 +137,7 @@ function validateRow(
   v: EnvironmentVariable,
   edit: string,
   forcedPick: boolean,
+  limits?: EnvVarNumberLimits,
 ): RowValidation {
   if (v.definition.kind === "decimal") {
     const trimmed = edit.trim();
@@ -138,6 +146,12 @@ function validateRow(
     }
     if (Number.isNaN(Number(trimmed))) {
       return { state: "error", message: "Enter a valid number." };
+    }
+    if (limits) {
+      const n = Number(trimmed);
+      if (!Number.isInteger(n) || n < limits.min || n > limits.max) {
+        return { state: "error", message: `Enter a whole number from ${limits.min} to ${limits.max}.` };
+      }
     }
     return { state: "none" };
   }
@@ -156,10 +170,10 @@ function validateRow(
   return { state: "none" };
 }
 
-export function EnvironmentVariablesTab({ enabled }: EnvironmentVariablesTabProps) {
+export function EnvironmentVariablesTab({ enabled, scope = ADVANCED_TESTING_SETUP_SCOPE, onSaved, showRefresh = true }: EnvironmentVariablesTabProps) {
   const styles = useStyles();
   const queryClient = useQueryClient();
-  const evQuery = useEnvironmentVariables(enabled);
+  const evQuery = useEnvironmentVariables(enabled, scope);
   const saveMutation = useSaveEnvironmentVariableMutation();
 
   // Per-row edited string, keyed by definition id. Re-baselined whenever the
@@ -215,10 +229,10 @@ export function EnvironmentVariablesTab({ enabled }: EnvironmentVariablesTabProp
     for (const v of variables) {
       const edit = edits[v.definition.id] ?? "";
       const isPaeRow = v.definition.schemaName === POWER_AUTOMATE_ENDPOINT_SCHEMA;
-      m.set(v.definition.id, validateRow(v, edit, isPaeRow && forcedPickActive));
+      m.set(v.definition.id, validateRow(v, edit, isPaeRow && forcedPickActive, scope.numberLimits?.[v.definition.schemaName]));
     }
     return m;
-  }, [variables, edits, forcedPickActive]);
+  }, [variables, edits, forcedPickActive, scope.numberLimits]);
 
   const dirtyVars = useMemo(
     () =>
@@ -290,6 +304,7 @@ export function EnvironmentVariablesTab({ enabled }: EnvironmentVariablesTabProp
     }
 
     setRowErrors(failures);
+    if (saved > 0) onSaved?.();
     if (Object.keys(failures).length === 0) {
       setTopMessage({
         intent: "success",
@@ -318,7 +333,7 @@ export function EnvironmentVariablesTab({ enabled }: EnvironmentVariablesTabProp
     return undefined;
   };
 
-  const toolbar = (
+  const toolbar = showRefresh && (
     <div className={styles.toolbar}>
       <Tooltip content="Refresh" relationship="label" withArrow>
         <Button
@@ -365,7 +380,7 @@ export function EnvironmentVariablesTab({ enabled }: EnvironmentVariablesTabProp
           <MessageBar intent="warning">
             <MessageBarBody>
               <MessageBarTitle>No environment variables found</MessageBarTitle>
-              Install or update the Copilot Studio Kit solution, then click Refresh.
+              Install or update the {scope.solutionName} solution, then click Refresh.
             </MessageBarBody>
           </MessageBar>
         </>
@@ -378,7 +393,7 @@ export function EnvironmentVariablesTab({ enabled }: EnvironmentVariablesTabProp
               <MessageBarBody>
                 <MessageBarTitle>Some expected variables are missing</MessageBarTitle>
                 {evQuery.data.missingSchemaNames.join(", ")}
-                {". Reinstall or update the Copilot Studio Kit solution."}
+                {`. Reinstall or update the ${scope.solutionName} solution.`}
               </MessageBarBody>
             </MessageBar>
           ) : null}

@@ -60,6 +60,8 @@ const useStyles = makeStyles({
     // squeezing the control. Control column: capped at a comfortable width
     // (matches Azure portal input width). Gap aligns inputs across rows.
     gridTemplateColumns: "minmax(220px, 0.6fr) minmax(0, 360px)",
+    // Phones: the label above its control.
+    "@media (max-width: 640px)": { gridTemplateColumns: "minmax(0, 1fr)" },
     columnGap: tokens.spacingHorizontalXL,
     rowGap: tokens.spacingVerticalXS,
     alignItems: "center",
