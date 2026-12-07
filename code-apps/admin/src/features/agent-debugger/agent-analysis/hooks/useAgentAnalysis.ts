@@ -250,6 +250,8 @@ const runs = (() => {
   /** Reads the row; opens the published run's digests when they changed, and follows a run in progress, showing its conversations as they arrive. */
   /** Reads in progress per agent. */
   const reading = new Map<string, number>();
+  /** Starts per agent whose request hasn't returned yet: a read now would find the row before the new run is on it. */
+  const starting = new Map<string, number>();
   async function refresh(env: string, agent: string) {
     const id = key(env, agent);
     reading.set(id, (reading.get(id) ?? 0) + 1);
@@ -323,34 +325,36 @@ const runs = (() => {
       reading.set(id, (reading.get(id) ?? 1) - 1);
     }
   }
+  /** Starts a server run, then follows it once the request returns. */
+  function begin(env: string, agent: string, patch: Partial<Entry>, request: () => Promise<unknown>) {
+    const id = key(env, agent);
+    cancel(id);
+    const seq = next(id);
+    starting.set(id, (starting.get(id) ?? 0) + 1);
+    const done = () => starting.set(id, (starting.get(id) ?? 1) - 1);
+    set(id, { status: "running", progress: null, error: null, startedAt: Date.now(), live: null, liveRun: null, liveSince: null, ...patch });
+    request().then(
+      () => { done(); if (seqs.get(id) === seq) void refresh(env, agent); },
+      (e: unknown) => { done(); if (seqs.get(id) === seq) set(id, { status: "error", error: err(e) }); },
+    );
+  }
   return {
     get: (env: string, agent: string) => get(key(env, agent)),
     version: () => ver,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    /** Opening an agent reads its analysis again, so a run published since shows; not while it's polled or already being read. */
-    open: (env: string, agent: string) => { const id = key(env, agent); if (!timers.has(id) && !reading.get(id)) void refresh(env, agent); },
-    start: (env: string, agent: string, p: Period) => {
-      const id = key(env, agent);
-      cancel(id);
-      const seq = next(id);
-      set(id, { status: "running", period: p, progress: null, error: null, startedAt: Date.now(), live: null, liveRun: null, liveSince: null });
-      service.startAnalysis(env, agent, p.since, p.until)
-        .then(() => { if (seqs.get(id) === seq) void refresh(env, agent); }, (e: unknown) => { if (seqs.get(id) === seq) set(id, { status: "error", error: err(e) }); });
-    },
+    /**
+     * Opening an agent reads its analysis again, so a run published since shows; not while it's polled, already being
+     * read, or being started: that read would supersede the start and show the agent as not analyzed.
+     */
+    open: (env: string, agent: string) => { const id = key(env, agent); if (!timers.has(id) && !reading.get(id) && !starting.get(id)) void refresh(env, agent); },
+    start: (env: string, agent: string, p: Period) => begin(env, agent, { period: p }, () => service.startAnalysis(env, agent, p.since, p.until)),
     /** Notes the grid counts saved on an analysis, if it's still the one shown. */
     counted: (env: string, agent: string, a: SavedAnalysis, failed: number, issues: number | undefined) => {
       const id = key(env, agent);
       if (get(id).analysis === a) set(id, { analysis: { ...a, failed, issues } });
     },
     /** Analyzes the next older conversations of the published run's period. */
-    more: (env: string, agent: string) => {
-      const id = key(env, agent);
-      cancel(id);
-      const seq = next(id);
-      set(id, { status: "running", progress: null, error: null, startedAt: Date.now(), live: null, liveRun: null, liveSince: null });
-      service.continueAnalysis(env, agent)
-        .then(() => { if (seqs.get(id) === seq) void refresh(env, agent); }, (e: unknown) => { if (seqs.get(id) === seq) set(id, { status: "error", error: err(e) }); });
-    },
+    more: (env: string, agent: string) => begin(env, agent, {}, () => service.continueAnalysis(env, agent)),
     stop: async (env: string, agent: string) => {
       cancel(key(env, agent));
       await service.stopAnalysis(env, agent);

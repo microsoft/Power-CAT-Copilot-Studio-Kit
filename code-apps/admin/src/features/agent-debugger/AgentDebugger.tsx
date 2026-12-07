@@ -65,7 +65,7 @@ import {
 } from "./contracts/filters";
 import type { AnalysisMeta, AnalysisTabKey } from "./contracts/workspace";
 import { dedupeOutcome } from "./utils/outcome";
-import { normalizeEnvironmentUrl, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
 
 const EMPTY_META: AnalysisMeta = {
   isReady: false,
@@ -268,10 +268,10 @@ function formatDateForPicker(date?: Date | null): string {
 
 const AgentAnalysisPage = lazy(() => import("./agent-analysis/AgentAnalysisPage"));
 
-/** Agent Debugger: one conversation step by step, or (?view=analyzer) every analyzed agent across its conversations. */
+/** Agent Debugger: every analyzed agent across its conversations by default, or (?view=conversation, or a deep link) one conversation step by step. */
 export default function AgentDebugger() {
   const [searchParams] = useSearchParams();
-  if (searchParams.get("view")?.toLowerCase() === "analyzer")
+  if (opensAnalyzer(searchParams))
     return (
       <Suspense fallback={<Spinner label="Loading agents" />}>
         <AgentAnalysisPage />
@@ -1008,7 +1008,7 @@ function ConversationDebugger() {
               appearance="transparent"
               className="w-btn outline"
               onClick={() => {
-                window.location.hash = "/agent-debugger?view=analyzer";
+                window.location.hash = "/agent-debugger";
               }}
             >
               <Bot20Regular className="w-ic" />

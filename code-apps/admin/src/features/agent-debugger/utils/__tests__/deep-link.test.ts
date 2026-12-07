@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentDetailsOption } from "../../services/dataverse-agent-service";
-import { resolveDebuggerDeepLink } from "../deep-link";
+import { opensAnalyzer, resolveDebuggerDeepLink } from "../deep-link";
 
 const agent: AgentDetailsOption = {
   id: "agent-option",
@@ -15,6 +15,20 @@ const notLoading = () => false;
 function link(values: Record<string, string>) {
   return new URLSearchParams(values);
 }
+
+describe("opensAnalyzer", () => {
+  it("opens the analyzer by default and on ?view=analyzer", () => {
+    expect(opensAnalyzer(link({}))).toBe(true);
+    expect(opensAnalyzer(link({ view: "Analyzer" }))).toBe(true);
+  });
+
+  it("opens the conversation debugger on ?view=conversation and on links to an agent or conversation", () => {
+    expect(opensAnalyzer(link({ view: "conversation" }))).toBe(false);
+    expect(opensAnalyzer(link({ conversationId: "conv-1", environmentUrl: agent.environmentUrl!, agentId: agent.botId! }))).toBe(false);
+    expect(opensAnalyzer(link({ environmentId: agent.environmentId!, agentId: agent.botId! }))).toBe(false);
+    expect(opensAnalyzer(link({ debuggerDeepLink: "1" }))).toBe(false);
+  });
+});
 
 describe("resolveDebuggerDeepLink", () => {
   it("preselects the agent without a warning when the conversation is omitted", () => {
