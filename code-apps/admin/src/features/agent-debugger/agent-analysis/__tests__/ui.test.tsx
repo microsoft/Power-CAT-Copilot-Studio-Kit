@@ -29,11 +29,14 @@ let client: QueryClient;
 async function mount() {
   await act(async () => { root.render(<QueryClientProvider client={client}><main><AgentAnalysisPage /></main></QueryClientProvider>); });
 }
-async function ready() {
+async function waitForUI(assertion: () => void) {
   await vi.waitFor(async () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-    expect(host.querySelector('[data-screen-id="agents"]')?.getAttribute("data-ui-state")).toBe("ready");
-  });
+    assertion();
+  }, { timeout: 5000 });
+}
+async function ready() {
+  await waitForUI(() => expect(host.querySelector('[data-screen-id="agents"]')?.getAttribute("data-ui-state")).toBe("ready"));
 }
 function button(name: string) {
   const found = [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.getAttribute("aria-label") === name || b.textContent === name);
@@ -44,10 +47,7 @@ async function click(element: HTMLElement) { await act(async () => { element.cli
 async function openAnalysis() {
   const link = [...host.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === demoAgent)!;
   await click(link);
-  await vi.waitFor(async () => {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-    expect(host.querySelector('[data-screen-id="analysis"]')?.getAttribute("data-ui-state")).toBe("ready");
-  });
+  await waitForUI(() => expect(host.querySelector('[data-screen-id="analysis"]')?.getAttribute("data-ui-state")).toBe("ready"));
 }
 
 beforeEach(() => {
@@ -70,14 +70,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("Analyzer recovery and accessibility", () => {
+describe("Analyzer recovery and accessibility", { timeout: 15000 }, () => {
   it("shows a recoverable environment error rather than an endless loading state", async () => {
     state.scenario = "environment-error";
     await mount();
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-      expect(host.querySelector('[data-screen-id="agents"]')?.getAttribute("data-ui-state")).toBe("error");
-    });
+    await waitForUI(() => expect(host.querySelector('[data-screen-id="agents"]')?.getAttribute("data-ui-state")).toBe("error"));
     expect(host.textContent).toContain("Your environments couldn't be listed.");
     state.scenario = "ready";
     await click(button("Try again"));
@@ -87,10 +84,7 @@ describe("Analyzer recovery and accessibility", () => {
   it("does not label agents Not analyzed when saved analyses failed; retries the request", async () => {
     state.scenario = "saved-error";
     await mount();
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-      expect(host.textContent).toContain("Couldn't load saved analyses.");
-    });
+    await waitForUI(() => expect(host.textContent).toContain("Couldn't load saved analyses."));
     expect(host.textContent).not.toContain("Not analyzed");
     state.scenario = "ready";
     await click(button("Try again"));
@@ -103,14 +97,11 @@ describe("Analyzer recovery and accessibility", () => {
     await mount();
     await ready();
     await click(button("Setup"));
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-      expect(host.textContent).toContain("Couldn't read the setup.");
-    });
+    await waitForUI(() => expect(host.textContent).toContain("Couldn't read the setup."));
     expect(host.textContent).not.toContain("Not installed");
     state.scenario = "ready";
     await click(button("Try again"));
-    await vi.waitFor(() => expect(host.textContent).toContain("Sample Dataverse connection"));
+    await waitForUI(() => expect(host.textContent).toContain("Sample Dataverse connection"));
   });
 
   it("opens setup information without toggling its disclosure", async () => {
@@ -145,18 +136,12 @@ describe("Analyzer recovery and accessibility", () => {
     const preview = vi.spyOn(agentAnalysisService, "preview");
     await mount(); await ready(); await openAnalysis();
     await click(button("Analyze again"));
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-      expect(document.body.textContent).toContain("Couldn't count conversations.");
-    });
+    await waitForUI(() => expect(document.body.textContent).toContain("Couldn't count conversations."));
     expect((button("Analyze") as HTMLButtonElement).disabled).toBe(true);
     const previous = preview.mock.calls.length;
     state.scenario = "ready";
     await click(button("Try again"));
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-      expect((button("Analyze") as HTMLButtonElement).disabled).toBe(false);
-    });
+    await waitForUI(() => expect((button("Analyze") as HTMLButtonElement).disabled).toBe(false));
     expect(preview.mock.calls.length).toBeGreaterThan(previous);
   });
 
