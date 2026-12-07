@@ -1,12 +1,16 @@
-import { useState } from 'react';
-import { makeStyles, tokens, Title2, Body1, Badge } from '@fluentui/react-components';
-import { FlashRegular } from '@fluentui/react-icons';
+import { lazy, Suspense, useState } from 'react';
+import { makeStyles, tokens, Title2, Body1, Badge, Button, Spinner, Tooltip } from '@fluentui/react-components';
+import { FlashRegular, Settings24Regular } from '@fluentui/react-icons';
 import { TrackedAgentsPanel } from './components/TrackedAgentsPanel';
 import { ChangeTimeline } from './components/ChangeTimeline';
 import { AllAgentsAuditView } from './components/AllAgentsAuditView';
 import { useLocalPreviewMode, useTrackingConfigs } from './hooks/useChangeTracker';
 import { type TrackingConfig } from './contracts/change-tracker';
+import { AGENT_CHANGE_TRACKER_SETUP } from './contracts/setup-config';
+import { copilotStudioReviewLightTheme } from '../agent-review-tool/agents-experience/components/copilotStudioReviewTheme';
 import { useFeatureTelemetry } from '../../shared/hooks/useFeatureTelemetry';
+
+const FeatureSetupScreen = lazy(() => import('../../shared/components/FeatureSetupScreen'));
 
 const useStyles = makeStyles({
   page: {
@@ -80,6 +84,7 @@ export default function AgentChangeTrackerPage() {
   const styles = useStyles();
   const [selected, setSelected] = useState<TrackingConfig | undefined>(undefined);
   const [allAgentsScope, setAllAgentsScope] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
   const { data: isLocalPreview } = useLocalPreviewMode();
   const { data: configs } = useTrackingConfigs();
 
@@ -89,6 +94,14 @@ export default function AgentChangeTrackerPage() {
     setAllAgentsScope(false);
     setSelected(match);
   };
+
+  if (showSetup) {
+    return (
+      <Suspense fallback={<Spinner label="Loading setup..." />}>
+        <FeatureSetupScreen config={AGENT_CHANGE_TRACKER_SETUP} theme={copilotStudioReviewLightTheme} onBack={() => setShowSetup(false)} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -108,6 +121,9 @@ export default function AgentChangeTrackerPage() {
             Track what changed in your Copilot Studio agents, who changed it, and when — on every save.
           </Body1>
         </div>
+        <Tooltip content="Setup" relationship="label">
+          <Button appearance="subtle" icon={<Settings24Regular />} aria-label="Setup" onClick={() => setShowSetup(true)} />
+        </Tooltip>
       </div>
 
       <div className={styles.body}>
