@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Badge, Body1, Body1Strong, Button, Caption1, Card, CardHeader, CounterBadge, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Overflow, OverflowItem,
-  Tab, TabList, Link, Tooltip, makeStyles, mergeClasses, tokens, useIsOverflowItemVisible, useOverflowMenu,
+  Tab, TabList, Link, Tooltip, makeStyles, mergeClasses, tokens, useId, useIsOverflowItemVisible, useOverflowMenu,
 } from "@fluentui/react-components";
 import { BookSearch20Regular, CheckmarkCircle20Regular, ChevronDown16Regular, ChevronRight16Regular, MoreHorizontal20Regular, QuestionCircle20Regular, ThumbLike20Regular, Timer20Regular } from "@fluentui/react-icons";
 import type { ConversationDigest } from "../models/AgentAnalysis";
@@ -39,7 +39,8 @@ const SHOWN = 3;
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
   period: { display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: tokens.spacingHorizontalS },
-  idText: { maxWidth: "320px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  idText: { maxWidth: "320px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+    "@media (max-width: 760px)": { maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere" } },
   // Card layout 4 (KPI): one card, metrics side by side with dividers.
   kpi: { padding: tokens.spacingHorizontalXL, gap: tokens.spacingVerticalL, borderRadius: tokens.borderRadiusXLarge },
   metrics: { display: "flex", flexWrap: "wrap", rowGap: tokens.spacingVerticalL, padding: `0 ${tokens.spacingHorizontalS}` },
@@ -84,9 +85,12 @@ const useStyles = makeStyles({
     "@media (max-width: 760px)": { flexWrap: "wrap" },
   },
   chev: { display: "flex", flexShrink: 0, color: tokens.colorNeutralForeground3 },
-  titleLine: { display: "flex", alignItems: "center", gap: "6px", flex: 1, flexWrap: "wrap", minWidth: 0 },
-  title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" },
-  right: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexShrink: 0, color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
+  titleLine: { display: "flex", alignItems: "center", gap: "6px", flex: 1, flexWrap: "wrap", minWidth: 0,
+    "@media (max-width: 760px)": { flexBasis: "calc(100% - 24px)" } },
+  title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%",
+    "@media (max-width: 760px)": { whiteSpace: "normal", overflowWrap: "anywhere", "& > span": { whiteSpace: "normal" } } },
+  right: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexShrink: 0, color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200,
+    "@media (max-width: 760px)": { flexWrap: "wrap", marginLeft: "24px" } },
   pct: {
     background: tokens.colorNeutralBackground3, color: tokens.colorNeutralForeground2, borderRadius: tokens.borderRadiusMedium,
     padding: "0 6px", fontWeight: tokens.fontWeightSemibold, fontSize: "11px", fontVariantNumeric: "tabular-nums",
@@ -100,15 +104,16 @@ const useStyles = makeStyles({
   },
   examples: {
     display: "grid", gridTemplateColumns: "112px minmax(0, 1fr) auto", alignItems: "center", gap: `6px ${tokens.spacingHorizontalM}`,
-    "@media (max-width: 760px)": { gridTemplateColumns: "minmax(0, 1fr) auto" },
+    "@media (max-width: 760px)": { gridTemplateColumns: "minmax(0, 1fr)" },
   },
   when: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, "@media (max-width: 760px)": { gridColumn: "1 / -1" } },
   more: { alignSelf: "flex-start", minWidth: 0, padding: 0 },
   ellipsis: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   asked: { display: "flex", flexDirection: "column", minWidth: 0 },
   link: {
-    display: "inline-flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap", color: tokens.colorBrandForegroundLink, textDecoration: "none",
+    display: "inline-flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap", minWidth: 0, maxWidth: "100%", color: tokens.colorBrandForegroundLink, textDecoration: "none",
     background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: tokens.fontSizeBase300,
+    "@media (pointer: coarse)": { minHeight: "44px" },
     ":hover": { textDecoration: "underline", color: tokens.colorBrandForegroundLinkHover },
   },
 });
@@ -116,6 +121,7 @@ const useStyles = makeStyles({
 /** The agent page (mockup layout): one tab bar for every view, then the open view. Without `children` it shows the Issues tab (the problems card). */
 export function ReviewScreen({ lens: initial, children }: { lens?: ReviewLens; children?: ReactNode }) {
   const s = useStyles();
+  const tabId = useId("analysis-view");
   const v = useAnalysis();
   const review = useMemo(() => buildReview(v.all, v.visible, v.tools), [v.all, v.visible, v.tools]);
   const shown = LENSES.filter((l) => review.lenses[l].length > 0);
@@ -136,8 +142,9 @@ export function ReviewScreen({ lens: initial, children }: { lens?: ReviewLens; c
 
   return (
     <div className={s.page} data-screen-id={`agent-review-${current}`}>
-      <ViewTabs tabs={tabs} current={current} onPick={(k) => v.setTab(k === "review" ? lens : k)} />
+      <ViewTabs tabs={tabs} current={current} idPrefix={tabId} onPick={(k) => v.setTab(k === "review" ? lens : k)} />
 
+      <div role="tabpanel" id={`${tabId}-panel-${current}`} aria-labelledby={`${tabId}-tab-${current}`} tabIndex={0}>
       {children ? children : (
         <Card className={s.problems}>
           <CardHeader header={<Body1Strong><Titled text="What to fix first" weight="semibold" /></Body1Strong>} />
@@ -149,16 +156,18 @@ export function ReviewScreen({ lens: initial, children }: { lens?: ReviewLens; c
             <>
               {shown.length > 1 && (
                 <TabList size="small" selectedValue={lens} onTabSelect={(_, d) => v.setTab(d.value as ReviewLens)} aria-label="Problem type" className={s.lenses}>
-                  {shown.map((l) => <Tab key={l} value={l}>{LENS_LABEL[l]} ({review.lenses[l].length})</Tab>)}
+                  {shown.map((l) => <Tab key={l} value={l} id={`${tabId}-lens-${l}`} aria-controls={`${tabId}-issues-${l}`}>{LENS_LABEL[l]} ({review.lenses[l].length})</Tab>)}
                 </TabList>
               )}
-              <div className={s.list} key={lens} role="tabpanel">
+              <div className={s.list} key={lens} role={shown.length > 1 ? "tabpanel" : undefined}
+                id={`${tabId}-issues-${lens}`} aria-labelledby={shown.length > 1 ? `${tabId}-lens-${lens}` : undefined}>
                 {rows.map((r, i) => <Row key={r.key} row={r} open={i === 0} byId={byId} />)}
               </div>
             </>
           )}
         </Card>
       )}
+      </div>
     </div>
   );
 }
@@ -225,7 +234,7 @@ export function GeneralView() {
 const MAX_TABS = 12;
 
 /** Underlined view tabs with counts; tabs that don't fit go in a "More views" menu (Tablist.md, Overflow.md). */
-function ViewTabs({ tabs, current, onPick }: { tabs: { key: TabKey | "review"; label: string; count?: number }[]; current: TabKey | "review"; onPick: (k: TabKey | "review") => void }) {
+function ViewTabs({ tabs, current, onPick, idPrefix }: { tabs: { key: TabKey | "review"; label: string; count?: number }[]; current: TabKey | "review"; onPick: (k: TabKey | "review") => void; idPrefix: string }) {
   const s = useStyles();
   const inline = tabs.slice(0, MAX_TABS), forced = tabs.slice(MAX_TABS);
   const label = (t: (typeof tabs)[number]) => <>{t.label}{t.count ? <CounterBadge className={s.counter} count={t.count} appearance="filled" color="informative" size="small" overflowCount={999} /> : null}</>;
@@ -234,7 +243,7 @@ function ViewTabs({ tabs, current, onPick }: { tabs: { key: TabKey | "review"; l
       <TabList selectedValue={current} onTabSelect={(_, d) => onPick(d.value as TabKey | "review")} aria-label="Views" className={s.tabs}>
         {inline.map((t) => (
           <OverflowItem key={t.key} id={t.key} priority={t.key === current ? 2 : 1}>
-            <Tab value={t.key}>{label(t)}</Tab>
+            <Tab value={t.key} id={`${idPrefix}-tab-${t.key}`} aria-controls={`${idPrefix}-panel-${t.key}`}>{label(t)}</Tab>
           </OverflowItem>
         ))}
         <MoreViews tabs={tabs} forced={forced.map((t) => t.key)} onPick={onPick} />
@@ -253,7 +262,7 @@ function MoreViews({ tabs, forced, onPick }: { tabs: { key: TabKey | "review"; l
   return (
     <Menu>
       <MenuTrigger disableButtonEnhancement>
-        <Button ref={ref} appearance="transparent" role="tab" icon={<MoreHorizontal20Regular />} aria-label="More views" />
+        <Button ref={ref} appearance="transparent" icon={<MoreHorizontal20Regular />} aria-label="More views" />
       </MenuTrigger>
       <MenuPopover style={{ maxWidth: 300 }}>
         <MenuList>

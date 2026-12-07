@@ -34,8 +34,8 @@ const isDone = (r: Row) => r.kind !== "todo" && r.kind !== "running" && r.kind !
 
 const useStyles = makeStyles({
   main: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXXL, minWidth: 0 },
-  header: { display: "flex", alignItems: "flex-start", columnGap: tokens.spacingHorizontalL },
-  grow: { flex: "1 1 0", minWidth: 0 },
+  header: { display: "flex", alignItems: "flex-start", columnGap: tokens.spacingHorizontalL, rowGap: tokens.spacingVerticalS, flexWrap: "wrap" },
+  grow: { flex: "1 1 280px", minWidth: 0 },
   title: { margin: 0 },
   description: { color: tokens.colorNeutralForeground2, marginTop: tokens.spacingVerticalXS },
   section: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalM, minWidth: 0 },
@@ -79,6 +79,11 @@ export function AgentsScreen() {
   const [query, setQuery] = useState("");
   const [envQuery, setEnvQuery] = useState("");
   const [drawer, setDrawer] = useState<Row | null>(null);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const showDialog = useCallback((row: Row) => {
+    setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setDrawer(row);
+  }, []);
 
   const envList = envs.data ?? (progress.found.length ? progress.found : undefined);
   const envOptions = useMemo(() => {
@@ -114,8 +119,8 @@ export function AgentsScreen() {
   const open = useCallback((r: Row) => {
     const p = r.live?.period ?? (r.saved?.pending ? { since: r.saved.pending.from, until: r.saved.pending.to } : r.saved?.run ? { since: r.saved.from, until: r.saved.to } : null);
     if (p) v.openAnalysis(r.agent, rangeOf(p));
-    else setDrawer(r);
-  }, [v]);
+    else showDialog(r);
+  }, [v, showDialog]);
   const go = (r: Row) => (e: React.MouseEvent) => { e.preventDefault(); open(r); };
 
   const columns: Column<Row>[] = useMemo(() => [
@@ -142,17 +147,18 @@ export function AgentsScreen() {
                 ? <Tooltip content={busyText(r.busy)} relationship="description" withArrow>
                     <Link as="button" disabled disabledFocusable aria-label={`Analyze ${r.agent}`}>{r.kind === "failed" ? "Try again" : "Analyze"}</Link>
                   </Tooltip>
-                : <Link as="button" aria-label={`${r.kind === "failed" || r.kind === "expired" ? "Analyze again" : "Analyze"} ${r.agent}`} onClick={() => setDrawer(r)}>{r.kind === "failed" ? "Try again" : r.kind === "expired" ? "Analyze again" : "Analyze"}</Link>}
+                : <Link as="button" aria-label={`${r.kind === "failed" || r.kind === "expired" ? "Analyze again" : "Analyze"} ${r.agent}`} onClick={() => showDialog(r)}>{r.kind === "failed" ? "Try again" : r.kind === "expired" ? "Analyze again" : "Analyze"}</Link>}
         </span>
         <DebugLink environment={v.environment} agent={r.agent} />
       </span>) },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [s, open, v.environment]);
 
-  const uiState = !v.environment || agents.isPending ? "loading" : agents.isError ? "error" : !shown.length ? "empty" : "ready";
+  const uiState = envs.isError && !v.environment ? "error" : !v.environment ? envs.isSuccess ? "empty" : "loading"
+    : agents.isError || saved.isError ? "error" : agents.isPending || saved.isPending ? "loading" : !shown.length ? "empty" : "ready";
 
   return (
-    <main data-screen-id="agents" data-ui-state={uiState} className={s.main}>
+    <section data-screen-id="agents" data-ui-state={uiState} className={s.main} aria-label="Agent Debugger agents">
       <header className={s.header}>
         <div className={s.grow}>
           <Title2 as="h1" className={s.title} block>Agent Debugger</Title2>
@@ -189,8 +195,9 @@ export function AgentsScreen() {
         </Toolbar>
 
         {envs.isError && (
-          <MessageBar intent="error">
-            <MessageBarBody><MessageBarTitle>Your environments couldn't be listed.</MessageBarTitle>Reload the page to try again.</MessageBarBody>
+          <MessageBar intent="error" layout="multiline">
+            <MessageBarBody><MessageBarTitle>Your environments couldn't be listed.</MessageBarTitle>Check your connection and try again.</MessageBarBody>
+            <MessageBarActions><Button onClick={() => void envs.refetch()}>Try again</Button></MessageBarActions>
           </MessageBar>
         )}
         {uiState === "loading" && (
@@ -204,13 +211,13 @@ export function AgentsScreen() {
             </Skeleton>
           </div>
         )}
-        {uiState === "error" && (
-          <MessageBar intent="error" aria-live="assertive">
+        {uiState === "error" && v.environment && (
+          <MessageBar intent="error" layout="multiline" aria-live="assertive">
             <MessageBarBody>
-              <MessageBarTitle>You can't read conversations in {envName || "this environment"}.</MessageBarTitle>
-              Ask an admin for the Bot Transcript Viewer role in that environment.
+              <MessageBarTitle>{saved.isError ? "Couldn't load saved analyses." : `Couldn't load conversations in ${envName || "this environment"}.`}</MessageBarTitle>
+              Check your connection and try again. If access is denied, ask an admin to check your permissions.
             </MessageBarBody>
-            <MessageBarActions><Button onClick={() => agents.refetch()}>Try again</Button></MessageBarActions>
+            <MessageBarActions><Button onClick={() => { void agents.refetch(); void saved.refetch(); }}>Try again</Button></MessageBarActions>
           </MessageBar>
         )}
         {uiState === "empty" && (
@@ -229,9 +236,10 @@ export function AgentsScreen() {
       </section>
 
       <AnalyzeDialog open={!!drawer} environment={v.environment} agent={drawer?.agent ?? null} again={!!drawer && drawer.kind !== "todo"}
+        restoreFocusTo={opener}
         defaultRange={drawer?.live?.period ? rangeOf(drawer.live.period) : defaultRange()} onClose={() => setDrawer(null)}
         onAnalyze={(range) => { const a = drawer!.agent; setDrawer(null); v.analyze(a, range); }} />
-    </main>
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
-import { Badge, Body1, BreadcrumbButton, Caption1, Card, Subtitle2, Tooltip, makeStyles, mergeClasses, tokens, type BreadcrumbButtonProps } from "@fluentui/react-components";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Badge, Body1, BreadcrumbButton, Caption1, Card, Popover, PopoverSurface, PopoverTrigger, Subtitle2, Tooltip, makeStyles, mergeClasses, tokens, type BreadcrumbButtonProps } from "@fluentui/react-components";
 import { type ConversationDigest } from "../models/AgentAnalysis";
 import { OUTCOME, outcomeOf, type Outcome } from "../lib/analysis";
 import { channelName, plural } from "../lib/format";
@@ -76,17 +76,46 @@ export function SignalBadges({ c, compact }: { c: ConversationDigest; compact?: 
 /** One toaster for the app; exports and copies report through it. */
 export const TOASTER_ID = "agent-analysis-toaster";
 
-const useClipStyles = makeStyles({ clip: { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } });
+const useClipStyles = makeStyles({
+  clip: { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
+  inspect: { cursor: "pointer", ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "-2px" } },
+  full: { maxWidth: "min(480px, 80vw)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "text" },
+});
 
-/** One line of text cut off with an ellipsis when it doesn't fit; hovering it then shows all of it. */
+/** Clipped cells can be opened to select the full text; text inside an existing action keeps that action. */
 export function Clipped({ text, children }: { text: string; children?: ReactNode }) {
   const s = useClipStyles();
   const ref = useRef<HTMLSpanElement>(null);
   const [show, setShow] = useState(false);
+  const [inspect, setInspect] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => setInspect(node.scrollWidth > node.clientWidth && !node.parentElement?.closest("a, button, [role=button]"));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [text, inspect]);
+  const clipped = <span ref={ref} className={mergeClasses(s.clip, inspect && s.inspect)}
+    role={inspect ? "button" : undefined} tabIndex={inspect ? 0 : undefined}
+    aria-label={inspect ? `Show full text: ${text}` : undefined}
+    onKeyDown={inspect ? (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setOpen(!open); }
+    } : undefined}>{children ?? text}</span>;
+  if (inspect) return (
+    <Popover open={open} onOpenChange={(_, d) => setOpen(d.open)} withArrow>
+      <PopoverTrigger disableButtonEnhancement>{clipped}</PopoverTrigger>
+      <PopoverSurface onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <div className={s.full}>{text}</div>
+      </PopoverSurface>
+    </Popover>
+  );
   return (
     <Tooltip content={text} relationship="description" withArrow visible={show}
       onVisibleChange={(_, d) => setShow(d.visible && !!ref.current && ref.current.scrollWidth > ref.current.clientWidth)}>
-      <span ref={ref} className={s.clip}>{children ?? text}</span>
+      {clipped}
     </Tooltip>
   );
 }

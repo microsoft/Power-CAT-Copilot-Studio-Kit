@@ -37,16 +37,23 @@ const VIEWS: Partial<Record<TabKey, ComponentType>> = {
 
 const useStyles = makeStyles({
   header: { display: "flex", alignItems: "center", columnGap: tokens.spacingHorizontalL, flexWrap: "wrap", rowGap: tokens.spacingVerticalS, paddingBottom: tokens.spacingVerticalM },
+  identity: { display: "flex", alignItems: "center", columnGap: tokens.spacingHorizontalL, flex: "1 1 360px", minWidth: 0 },
   grow: { flex: "1 1 0", minWidth: 0 },
-  pageTitle: { margin: 0 },
+  pageTitle: { margin: 0, overflowWrap: "anywhere" },
   secondary: { color: tokens.colorNeutralForeground2 },
-  crumbs: { marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})` },
-  bar: { paddingLeft: 0, paddingRight: 0, columnGap: tokens.spacingHorizontalM },
+  crumbs: { marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})`, minWidth: 0,
+    "& .fui-BreadcrumbItem:last-child": { minWidth: 0, overflow: "hidden" },
+    "& .fui-BreadcrumbItem:last-child button": { display: "block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+  bar: { paddingLeft: 0, paddingRight: 0, columnGap: tokens.spacingHorizontalM, rowGap: tokens.spacingVerticalS, flexWrap: "wrap", maxWidth: "100%" },
   // Page padding and spacing as on the other admin pages (Agent Inventory): 24px top, 16–80px sides, 12px between blocks.
   content: {
     maxWidth: "1280px", margin: "0 auto", boxSizing: "content-box",
     padding: `${tokens.spacingVerticalXXL} clamp(16px, 5.56vw, 80px)`,
     display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL,
+    "@media (pointer: coarse)": {
+      "& button, & a, & input, & [role=tab]": { minHeight: "44px" },
+      "& button": { minWidth: "44px" },
+    },
   },
   analysis: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
   title: { margin: 0 },
@@ -84,6 +91,11 @@ function Shell() {
   const v = useAnalysis();
   const { scope } = v;
   const [drawer, setDrawer] = useState(false);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const openDialog = () => {
+    setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setDrawer(true);
+  };
   // Each screen opens at the top, not at the scroll position of the one before.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { scrollParent(top.current)?.scrollTo(0, 0); }, [v.screen, v.agent]);
@@ -94,13 +106,14 @@ function Shell() {
         {v.screen === "settings" ? <Guard><SettingsScreen onBack={() => v.setScreen("agents")} /></Guard>
           : v.screen === "agents" || !v.agent ? <Guard><AgentsGrid /></Guard> : (
           <div className={s.analysis}>
-            <AnalysisHeader onAnalyze={() => setDrawer(true)} />
+            <AnalysisHeader onAnalyze={openDialog} />
             <BackBar />
-            <Guard>{scope === "agent" ? <AgentView onAnalyze={() => setDrawer(true)} /> : <Workspace />}</Guard>
+            <Guard>{scope === "agent" ? <AgentView onAnalyze={openDialog} /> : <Workspace />}</Guard>
           </div>
         )}
       </div>
       <AnalyzeDialog open={drawer} environment={v.environment} agent={v.agent} again={v.scan.status !== "idle"} defaultRange={v.range}
+        restoreFocusTo={opener}
         onClose={() => setDrawer(false)} onAnalyze={(r) => { setDrawer(false); if (v.agent) v.analyze(v.agent, r); }} />
     </>
   );
@@ -140,10 +153,12 @@ function AnalysisHeader({ onAnalyze }: { onAnalyze: () => void }) {
         <BreadcrumbItem><CrumbButton current>{v.agent}</CrumbButton></BreadcrumbItem>
       </Breadcrumb>
       <header className={s.header}>
-        <AgentIcon icon={icon} size={56} />
-        <div className={s.grow}>
-          <Title2 as="h1" className={s.pageTitle} block>{v.agent}</Title2>
-          <Body1 className={s.secondary} block>{agents?.environment}</Body1>
+        <div className={s.identity}>
+          <AgentIcon icon={icon} size={56} />
+          <div className={s.grow}>
+            <Title2 as="h1" className={s.pageTitle} block>{v.agent}</Title2>
+            <Body1 className={s.secondary} block>{agents?.environment}</Body1>
+          </div>
         </div>
         {v.scan.status !== "idle" && v.scan.status !== "loading" && (
           <Toolbar aria-label="Analysis actions" className={s.bar}>
@@ -170,33 +185,33 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
 
   if (!v.agent)
     return (
-      <main data-screen-id="analysis" data-ui-state="empty" className={s.main}>
+      <section data-screen-id="analysis" data-ui-state="empty" className={s.main} aria-label="Agent analysis">
         <SectionCard title="Analysis">
           <EmptyState icon={<BotSparkle20Regular />} title="No agent picked yet"
             action={<Link href={AGENTS_HREF} onClick={(e) => { e.preventDefault(); v.setScreen("agents"); }}>Go to Agents</Link>}>
             Pick an agent on the Agents tab and analyze it.
           </EmptyState>
         </SectionCard>
-      </main>
+      </section>
     );
 
   const p = preview.data;
   if (p && p.recordsInRange.total === 0 && status === "idle")
     return (
-      <main data-screen-id="analysis" data-ui-state="empty" className={s.main}>
+      <section data-screen-id="analysis" data-ui-state="empty" className={s.main} aria-label="Agent analysis">
         <SectionCard title="No conversations to analyze">
           <EmptyState icon={<CalendarLtr20Regular />} title={`No conversations ${between}`}
             action={<Button appearance="primary" onClick={onAnalyze}>Pick other dates</Button>}>
             {p.lastActivity ? `The most recent one started ${dateTime(p.lastActivity)}.` : "This agent has no transcripts yet."}
           </EmptyState>
         </SectionCard>
-      </main>
+      </section>
     );
 
   if (status === "idle") {
     const total = p ? `${n0(p.recordsInRange.total)}${p.recordsInRange.isCapped ? "+" : ""}` : null;
     return (
-      <main data-screen-id="analysis" data-ui-state="empty" className={s.main}>
+      <section data-screen-id="analysis" data-ui-state="empty" className={s.main} aria-label="Agent analysis">
         <SectionCard title="Not analyzed yet">
           <EmptyState icon={<DataUsage20Regular />} title={total ? `${total} conversations ${between}` : "This agent hasn't been analyzed yet"}
             action={busy
@@ -205,7 +220,7 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
             {`Analyzing reads conversations with ${MIN_TURNS} or more turns, ${n0(ANALYSIS.maxConversations)} at a time, and finds errors, slow replies and unanswered questions.`}
           </EmptyState>
         </SectionCard>
-      </main>
+      </section>
     );
   }
 
@@ -213,19 +228,19 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
     // Its conversations have been deleted: say so, rather than that the agent had none.
     if ((status === "done" || status === "limit") && !v.scan.conversations.length && expired(v.scan.analysis))
       return (
-        <main data-screen-id="analysis" data-ui-state="empty" className={s.main}>
+        <section data-screen-id="analysis" data-ui-state="empty" className={s.main} aria-label="Agent analysis">
           <SectionCard title="These results have expired">
             <EmptyState icon={<CalendarLtr20Regular />} title={`Analyzed ${dateTime(v.scan.analysis!.savedOn)}`}
               action={<Button appearance="primary" icon={<ArrowClockwise20Regular />} onClick={onAnalyze}>Analyze again</Button>}>
               {`Analysis results are kept for ${ANALYSIS.keepDays} days. Analyze the agent again to see its conversations.`}
             </EmptyState>
           </SectionCard>
-        </main>
+        </section>
       );
     // Placeholders only until the first conversations arrive; then say why none are shown, even while a run goes on.
     const state = status === "error" ? "error" : (status === "running" || status === "loading") && !v.scan.conversations.length ? "loading" : "empty";
     return (
-      <main data-screen-id="analysis" data-ui-state={state} className={s.main}>
+      <section data-screen-id="analysis" data-ui-state={state} className={s.main} aria-label="Agent analysis">
         <ScanStatus />
         {state === "loading" && v.scan.opening && v.scan.opening.total > 0 && (
           <div className={s.opening} role="status">
@@ -247,7 +262,7 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
             </EmptyState>
           </SectionCard>
         )}
-      </main>
+      </section>
     );
   }
 
@@ -255,13 +270,13 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
     const greetAll = v.all.length === 1 ? "The only conversation ended after the greeting." : `All ${plural(v.all.length, "conversation")} ended after the greeting.`;
     if (v.issues.length > 0)
       return (
-        <main data-screen-id="analysis" data-ui-state="ready" className={s.main}>
+        <section data-screen-id="analysis" data-ui-state="ready" className={s.main} aria-label="Agent analysis">
           <ScanStatus />
           <DiagnoseScreen />
-        </main>
+        </section>
       );
     return (
-      <main data-screen-id="analysis" data-ui-state="empty" className={s.main}>
+      <section data-screen-id="analysis" data-ui-state="empty" className={s.main} aria-label="Agent analysis">
         <ScanStatus />
         <SectionCard title={v.agent}>
           <EmptyState
@@ -272,7 +287,7 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
             {greetAll} No one typed a message.
           </EmptyState>
         </SectionCard>
-      </main>
+      </section>
     );
   }
 
@@ -284,13 +299,13 @@ function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
   return (
     <>
       <ScanStatus />
-      <main data-screen-id="analysis" data-view={v.tab} data-ui-state="ready" className={s.main}>
+      <section data-screen-id="analysis" data-view={v.tab} data-ui-state="ready" className={s.main} aria-label="Agent analysis">
         {review || !Screen ? <ReviewScreen lens={lens} /> : (
           <ReviewScreen>
             <PageTransition key={v.tab}><Suspense fallback={null}><Screen /></Suspense></PageTransition>
           </ReviewScreen>
         )}
-      </main>
+      </section>
     </>
   );
 }
@@ -309,7 +324,7 @@ function Workspace() {
   const shown = only === "all" ? items : items.filter((x) => outcomeOf(x) === only);
   const text = (x: (typeof items)[number]) => `${dateTime(x.start)}, ${OUTCOME[outcomeOf(x)].label}, ${plural(x.userMsgs, "user message")}`;
   return (
-    <main data-screen-id="conversation-workspace" data-ui-state={state} className={s.main}>
+    <section data-screen-id="conversation-workspace" data-ui-state={state} className={s.main} aria-label="Conversation workspace">
       <SectionCard
         title={c ? `Conversation ${c.id.slice(0, 8)}` : "Conversation"}
         action={
@@ -362,6 +377,6 @@ function Workspace() {
           )}
         </div>
       </SectionCard>
-    </main>
+    </section>
   );
 }

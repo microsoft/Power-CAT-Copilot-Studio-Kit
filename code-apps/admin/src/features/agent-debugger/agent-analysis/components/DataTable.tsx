@@ -113,7 +113,7 @@ export function DataTable<T>({ items, columns, getRowId, ariaLabel, searchText, 
                 {...(onRowClick ? {
                   tabIndex: 0, "aria-label": rowLabel?.(item),
                   // Links and buttons inside the row keep their own action.
-                  onClick: (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a, button")) onRowClick(item); },
+                  onClick: (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a, button, [role=button], [role=dialog]")) onRowClick(item); },
                   onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(item); },
                 } : {})}>
                 {({ columnId, renderCell }) => (

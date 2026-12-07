@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Button, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, ProgressBar, Spinner, Tooltip, makeStyles, mergeClasses, tokens,
 } from "@fluentui/react-components";
@@ -32,9 +32,7 @@ const useStyles = makeStyles({
 /** Reasons listed when a run couldn't analyze some conversations; the rest are counted. */
 const MAX_REASONS = 5;
 
-/** How long the "couldn't be analyzed" banner stays before it hides itself. */
-const WARNING_MS = 10_000;
-/** Published runs whose banner has hidden itself this session, so it doesn't come back on every screen. */
+/** Published runs explicitly dismissed this session. New runs get their own warning. */
 const warned = new Set<string>();
 
 /** "312 of 812 conversations analyzed" */
@@ -70,22 +68,14 @@ export function ScanStatus() {
   const busy = useOthersRunning(v.scan.canAnalyzeOlder ? v.environment : "").data?.get(v.agent ?? "");
   const published = v.scan.analysis?.status === "Succeeded" ? v.scan.analysis : null;
   const reasons = useRunFailures(published).data ?? [];
-  // The banner about conversations that couldn't be analyzed shows for WARNING_MS, once per published run. The time
-  // counts from when it's on screen: not while the results are still loading.
   const warnKey = published && (published.notAnalyzed > 0 || published.message) ? `${published.id}|${published.run}|${published.savedOn}` : null;
-  const onScreen = !!warnKey && (v.scan.status === "done" || v.scan.status === "limit");
   const [, hide] = useState(0);
-  useEffect(() => {
-    if (!onScreen || !warnKey || warned.has(warnKey)) return;
-    const t = setTimeout(() => { warned.add(warnKey); hide((n) => n + 1); }, WARNING_MS);
-    return () => clearTimeout(t);
-  }, [warnKey, onScreen]);
   const { status, progress } = v.scan;
   if (status === "idle" || status === "loading") return null;
 
   if (status === "error")
     return (
-      <MessageBar intent="error">
+      <MessageBar intent="error" layout="multiline">
         <MessageBarBody>
           <MessageBarTitle>The analysis couldn't finish</MessageBarTitle>
           {v.scan.error?.message ?? "It stopped unexpectedly."}{v.all.length > 0 && " These are the results of the last analysis."}
@@ -144,6 +134,9 @@ export function ScanStatus() {
         )}
         {published.message ? ` ${published.message}` : ""}
       </MessageBarBody>
+      <MessageBarActions>
+        <Button aria-label="Dismiss incomplete analysis warning" onClick={() => { warned.add(warnKey); hide((n) => n + 1); }}>Dismiss</Button>
+      </MessageBarActions>
     </MessageBar>
   ) : null;
   const main = finished();
@@ -169,7 +162,7 @@ export function ScanStatus() {
         </Button>
       );
       return (
-        <MessageBar intent="info" politeness="polite" layout="singleline">
+        <MessageBar intent="info" politeness="polite">
           <MessageBarBody>
             <MessageBarTitle>{shortDate(a.olderBefore!)} to {shortDate(a.to)} analyzed</MessageBarTitle>
             {shortDate(a.from)} to {shortDate(a.olderBefore!)} isn't analyzed yet.

@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
 import { offlineViewerPlugin } from './build/offline-viewer-plugin.ts';
 
 export default defineConfig({
-  plugins: [offlineViewerPlugin()],
+  plugins: [react(), offlineViewerPlugin()],
   test: {
     include: [
       'src/features/agent-debugger/utils/__tests__/deep-link.test.ts',
@@ -11,6 +12,7 @@ export default defineConfig({
       'src/features/agent-debugger/utils/analysis-html.test.ts',
       'src/features/agent-debugger/utils/transcript/extract-activity-text.test.ts',
       'src/features/agent-debugger/agent-analysis/lib/__tests__/focus.test.ts',
+      'src/features/agent-debugger/agent-analysis/__tests__/ui.test.tsx',
       // Credit isolation seam tests (T010). Scoped by file rather than the whole
       // power-shield tree because the broader suites load the real
       // @microsoft/power-apps data module, which cannot resolve in the node env.

@@ -25,7 +25,7 @@ import { EmptyState } from "./common";
 import { Titled } from "./Info";
 
 /** Fluent chart palette data slots, as the mockup uses them. */
-const CHART = ["#4F6BED", "#BF0077", "#038387", "#5C2E91", "#13A10E"];
+const CHART = ["#637CEF", "#E3008C", "#2AA0A4", "#9373C0", "#13A10E"];
 
 const useStyles = makeStyles({
   card: { padding: tokens.spacingHorizontalXL, gap: tokens.spacingVerticalM, borderRadius: tokens.borderRadiusXLarge, minWidth: 0 },
@@ -54,7 +54,8 @@ const useStyles = makeStyles({
   ellipsis: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
   idSmall: { fontSize: tokens.fontSizeBase200, lineHeight: tokens.lineHeightBase200, flex: "0 1 auto" },
   days: { display: "flex", alignItems: "flex-end", gap: "3px", height: "120px" },
-  day: { flex: "1 1 0", background: CHART[0], borderRadius: "2px 2px 0 0", minHeight: "2px" },
+  day: { flex: "1 1 0", background: CHART[0], borderRadius: "2px 2px 0 0", minHeight: "2px",
+    ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" } },
   dayZero: { background: tokens.colorNeutralStroke2 },
   axis: { display: "flex", justifyContent: "space-between", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   mini: { listStyle: "none", margin: 0, padding: 0 },
@@ -354,10 +355,12 @@ export function ActivityView() {
     <div className={s.stack}>
       <div className={s.cols}>
         <ViewCard title="Conversations over time">
-          <div className={s.days} role="img" aria-label={`${plural(total, "conversation")} between ${shortDate(days.first)} and ${shortDate(days.last)}`}>
+          <div className={s.days} role="group" aria-label={`${plural(total, "conversation")} between ${shortDate(days.first)} and ${shortDate(days.last)}`}>
             {days.counts.map((n, i) => (
               <Tooltip key={i} content={`${shortDate(dayPlus(days.first, i))}: ${plural(n, "conversation")}`} relationship="description" withArrow positioning="above">
-                <i className={mergeClasses(s.day, !n && s.dayZero)} style={{ height: n ? `${Math.max(4, (100 * n) / max)}%` : "2px" }} />
+                <i className={mergeClasses(s.day, !n && s.dayZero)} role="img" tabIndex={0}
+                  aria-label={`${shortDate(dayPlus(days.first, i))}: ${plural(n, "conversation")}`}
+                  style={{ height: n ? `${Math.max(4, (100 * n) / max)}%` : "2px" }} />
               </Tooltip>
             ))}
           </div>
@@ -584,10 +587,12 @@ export function UsersView() {
       </ViewCard>
       <div className={s.cols}>
         <ViewCard title="Daily active users">
-          <div className={s.days} role="img" aria-label={`Daily active users, at most ${maxDay}`}>
+          <div className={s.days} role="group" aria-label={`Daily active users, at most ${maxDay}`}>
             {u.daily.map((d) => (
               <Tooltip key={d.day} content={`${shortDate(d.day)}: ${plural(d.n, "user")}`} relationship="description" withArrow positioning="above">
-                <i className={mergeClasses(s.day, !d.n && s.dayZero)} style={{ height: d.n ? `${Math.max(4, (100 * d.n) / maxDay)}%` : "2px" }} />
+                <i className={mergeClasses(s.day, !d.n && s.dayZero)} role="img" tabIndex={0}
+                  aria-label={`${shortDate(d.day)}: ${plural(d.n, "user")}`}
+                  style={{ height: d.n ? `${Math.max(4, (100 * d.n) / maxDay)}%` : "2px" }} />
               </Tooltip>
             ))}
           </div>

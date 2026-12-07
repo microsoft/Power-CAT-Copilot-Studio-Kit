@@ -32,7 +32,8 @@ const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
   num: { fontVariantNumeric: "tabular-nums" },
   bars: { display: "flex", alignItems: "flex-end", gap: "3px", height: "64px" },
-  bar: { flex: "1 1 0", minWidth: "3px", maxWidth: "18px", background: tokens.colorBrandBackground, borderRadius: "2px 2px 0 0" },
+  bar: { flex: "1 1 0", minWidth: "3px", maxWidth: "18px", background: tokens.colorBrandBackground, borderRadius: "2px 2px 0 0",
+    ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" } },
   axis: { display: "flex", justifyContent: "space-between" },
   failure: { display: "grid", gridTemplateColumns: "16px minmax(0, 1fr)", gap: tokens.spacingHorizontalS, alignItems: "start" },
   errRow: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: tokens.spacingHorizontalS, alignItems: "center" },
@@ -133,10 +134,11 @@ export function ConversationDetail({ c }: { c: ConversationDigest }) {
       )}
       {c.replyMs.length > 0 && (
         <Section title={`Reply time per turn · longest ${ms(maxReply)}`}>
-          <div className={s.bars} role="img" aria-label={`Reply times: ${c.replyMs.map((r) => ms(r)).join(", ")}`}>
+          <div className={s.bars} role="group" aria-label="Reply times per turn">
             {c.replyMs.map((r, i) => (
               <Tooltip key={i} content={`Turn ${i + 1}: ${ms(r)}`} relationship="description" withArrow positioning="above">
-                <span className={s.bar} style={{ height: `${Math.max(4, (100 * r) / maxReply)}%`, background: r >= SLOW_MS ? SLOW_COLOR : undefined }} />
+                <span className={s.bar} role="img" tabIndex={0} aria-label={`Turn ${i + 1}: ${ms(r)}`}
+                  style={{ height: `${Math.max(4, (100 * r) / maxReply)}%`, background: r >= SLOW_MS ? SLOW_COLOR : undefined }} />
               </Tooltip>
             ))}
           </div>

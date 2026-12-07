@@ -2,11 +2,11 @@
 // Laid out like the Kit's Power Shield setup: collapsible sections, one card each, a row per item.
 import { useMemo, useState, type ReactNode } from "react";
 import {
-  Breadcrumb, BreadcrumbDivider, BreadcrumbItem, Button, Card, Dropdown, Link, MessageBar, MessageBarBody,
-  MessageBarTitle, Option, Spinner, Switch, Text, Title2, Tooltip, makeStyles, mergeClasses, tokens,
+  Breadcrumb, BreadcrumbDivider, BreadcrumbItem, Button, Card, Dropdown, InfoLabel, Link, MessageBar, MessageBarActions, MessageBarBody,
+  MessageBarTitle, Option, Spinner, Switch, Text, Title2, Tooltip, makeStyles, mergeClasses, tokens, useId,
 } from "@fluentui/react-components";
 import {
-  Add20Regular, ArrowClockwise20Regular, ChevronDown20Regular, ChevronRight20Regular, CloudFlow20Regular, Info16Regular, Open16Regular,
+  Add20Regular, ArrowClockwise20Regular, ChevronDown20Regular, ChevronRight20Regular, CloudFlow20Regular, Open16Regular,
   PlugConnected20Regular, Warning20Regular,
 } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,19 +23,21 @@ const useStyles = makeStyles({
   sectionHeader: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: tokens.spacingHorizontalM, minHeight: "32px" },
   sectionToggle: {
     display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, cursor: "pointer", userSelect: "none",
-    borderRadius: tokens.borderRadiusMedium,
+    borderRadius: tokens.borderRadiusMedium, border: "none", backgroundColor: "transparent", color: "inherit", fontFamily: "inherit", padding: 0,
+    "@media (pointer: coarse)": { minHeight: "44px" },
     ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" },
   },
   chevron: { fontSize: "16px", color: tokens.colorNeutralForeground2 },
   sectionIcon: { fontSize: "20px", color: tokens.colorBrandForeground1 },
+  sectionLabel: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, margin: 0, minWidth: 0 },
   infoIcon: { display: "inline-flex", alignItems: "center", color: tokens.colorNeutralForeground3 },
   card: { padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalL}` },
   row: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM, padding: `${tokens.spacingVerticalS} 0`, flexWrap: "wrap" },
   rowInfo: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS, flex: "1 1 250px", minWidth: "200px" },
   rowName: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
   muted: { color: tokens.colorNeutralForeground3 },
-  rowActions: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexWrap: "wrap" },
-  dropdown: { width: "360px", maxWidth: "100%" },
+  rowActions: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexWrap: "wrap", maxWidth: "100%", minWidth: 0 },
+  dropdown: { width: "360px", maxWidth: "100%", minWidth: 0 },
   // "New connection" leads the list, set apart like the Power Apps connection picker. Fluent's check mark slot is hidden
   // since it is an action, never the selection.
   newOption: {
@@ -69,7 +71,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const uiState = status.isLoading ? "loading" : status.isError ? "error" : "ready";
 
   return (
-    <main className={s.main} data-screen-id="settings" data-ui-state={uiState}>
+    <section className={s.main} data-screen-id="settings" data-ui-state={uiState} aria-label="Agent Debugger setup">
       <Breadcrumb aria-label="Breadcrumb" className={s.crumbs}>
         <BreadcrumbItem><CrumbButton href={AGENTS_HREF} onClick={back}>Agent Debugger</CrumbButton></BreadcrumbItem>
         <BreadcrumbDivider />
@@ -78,11 +80,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       <Title2 as="h1" className={s.title}>Setup</Title2>
 
       {status.isError && (
-        <MessageBar intent="error">
+        <MessageBar intent="error" layout="multiline">
           <MessageBarBody><MessageBarTitle>Couldn't read the setup.</MessageBarTitle>{status.error.message}</MessageBarBody>
+          <MessageBarActions><Button disabled={status.isFetching} onClick={() => void refresh()}>Try again</Button></MessageBarActions>
         </MessageBar>
       )}
 
+      {!status.isError && <>
       <Section icon={<PlugConnected20Regular className={s.sectionIcon} />} title="Connection References"
         info="Analyses run as this connection's account. It needs to read transcripts and save results."
         action={<Button appearance="subtle" icon={<ArrowClockwise20Regular />} onClick={() => void refresh()} disabled={status.isFetching}>Refresh</Button>}>
@@ -101,39 +105,37 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             : !d?.flow ? <NotInstalled what="Analyze agent flow" />
             : <FlowRow d={d} />}
         </Card>
-      </Section>
-    </main>
+      </Section></>}
+    </section>
   );
 }
 
 function Section(props: { icon: ReactNode; title: string; info?: string; action?: ReactNode; children: ReactNode }) {
   const s = useStyles();
   const [open, setOpen] = useState(true);
+  const panelId = useId("setup-section");
   const toggle = () => setOpen((v) => !v);
   return (
     <section className={s.section} aria-label={props.title}>
       <div className={s.sectionHeader}>
-        <div className={s.sectionToggle} role="button" tabIndex={0} aria-expanded={open} onClick={toggle}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
-          {open ? <ChevronDown20Regular className={s.chevron} /> : <ChevronRight20Regular className={s.chevron} />}
-          {props.icon}
-          <Text as="h2" size={400} weight="semibold">{props.title}</Text>
-          {props.info && (
-            <Tooltip content={props.info} relationship="description" withArrow>
-              <span className={s.infoIcon} tabIndex={0} onClick={(e) => e.stopPropagation()}><Info16Regular /></span>
-            </Tooltip>
-          )}
-        </div>
+        <h2 className={s.sectionLabel}>
+          <button type="button" className={s.sectionToggle} aria-expanded={open} aria-controls={panelId} onClick={toggle}>
+            {open ? <ChevronDown20Regular className={s.chevron} /> : <ChevronRight20Regular className={s.chevron} />}
+            {props.icon}
+            <Text size={400} weight="semibold">{props.title}</Text>
+          </button>
+          {props.info && <InfoLabel info={props.info} infoButton={{ "aria-label": `About ${props.title}` }} />}
+        </h2>
         {open && props.action}
       </div>
-      {open && props.children}
+      <div id={panelId} hidden={!open}>{open && props.children}</div>
     </section>
   );
 }
 
 function NotInstalled({ what }: { what: string }) {
   return (
-    <MessageBar intent="warning">
+    <MessageBar intent="warning" layout="multiline">
       <MessageBarBody><MessageBarTitle>Not installed</MessageBarTitle>The {what} isn't in this environment. Install or update the Copilot Studio Kit.</MessageBarBody>
     </MessageBar>
   );
@@ -213,7 +215,7 @@ function ConnectionReferenceRow({ d }: { d: SetupStatus }) {
         </div>
       </div>
       {available.isError && (
-        <MessageBar intent="error"><MessageBarBody><MessageBarTitle>Couldn't load your connections.</MessageBarTitle>{available.error.message}</MessageBarBody></MessageBar>
+        <MessageBar intent="error" layout="multiline"><MessageBarBody><MessageBarTitle>Couldn't load your connections.</MessageBarTitle>{available.error.message}</MessageBarBody></MessageBar>
       )}
     </>
   );
@@ -256,10 +258,10 @@ function FlowRow({ d }: { d: SetupStatus }) {
           onChange={(_, e) => { void toggle(e.checked); }} />
       </div>
       {!flow.on && !connected && (
-        <MessageBar intent="warning"><MessageBarBody>Select a connection above before turning on the flow.</MessageBarBody></MessageBar>
+        <MessageBar intent="warning" layout="multiline"><MessageBarBody>Select a connection above before turning on the flow.</MessageBarBody></MessageBar>
       )}
       {error && (
-        <MessageBar intent="error"><MessageBarBody><MessageBarTitle>Couldn't change the flow.</MessageBarTitle>{error}</MessageBarBody></MessageBar>
+        <MessageBar intent="error" layout="multiline"><MessageBarBody><MessageBarTitle>Couldn't change the flow.</MessageBarTitle>{error}</MessageBarBody></MessageBar>
       )}
     </>
   );
