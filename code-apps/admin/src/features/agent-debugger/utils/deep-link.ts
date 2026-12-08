@@ -70,6 +70,34 @@ export function analysisOriginOf(params: URLSearchParams): AnalyzerAgent | null 
   return environmentId && agent ? { environmentId, agent } : null;
 }
 
+export interface DebuggerCrumb {
+  label: string;
+  /** Set only on an item that links somewhere; the last item is the current page. */
+  href?: string;
+}
+
+/**
+ * The breadcrumb items after "Agent Debugger": the agent, then the open conversation. The agent links to its
+ * analysis while a conversation is open. A conversation opened from an agent's analysis returns to that analysis.
+ */
+export function debuggerCrumbs(
+  agent: { name: string; environmentId?: string } | null,
+  origin: AnalyzerAgent | null,
+  conversationId: string,
+): DebuggerCrumb[] {
+  const fromOrigin = origin && (!agent || agent.name === origin.agent) ? origin : null;
+  const name = fromOrigin?.agent ?? agent?.name ?? "";
+  const environmentId = fromOrigin?.environmentId ?? agent?.environmentId ?? "";
+  const crumbs: DebuggerCrumb[] = [];
+  if (name) {
+    const href = conversationId && environmentId ? analyzerAgentHref({ environmentId, agent: name }) : undefined;
+    crumbs.push({ label: name, href });
+  }
+  // A transcript name adds "_" and a second ID after the conversation ID; the breadcrumb shows the conversation ID.
+  if (conversationId) crumbs.push({ label: conversationId.split("_")[0] });
+  return crumbs;
+}
+
 /** Resolve Agent Debugger deep-link query parameters against the discovered agents. */
 export function resolveDebuggerDeepLink(
   params: URLSearchParams,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentDetailsOption } from "../../services/dataverse-agent-service";
-import { analysisOriginOf, analyzerAgentHref, analyzerAgentOf, opensAnalyzer, resolveDebuggerDeepLink, withAnalysisOrigin } from "../deep-link";
+import { analysisOriginOf, analyzerAgentHref, analyzerAgentOf, debuggerCrumbs, opensAnalyzer, resolveDebuggerDeepLink, withAnalysisOrigin } from "../deep-link";
 
 const agent: AgentDetailsOption = {
   id: "agent-option",
@@ -47,6 +47,37 @@ describe("analyzer agent links", () => {
     expect(analysisOriginOf(params)).toEqual(origin);
     expect(resolveDebuggerDeepLink(params, [agent], notLoading)).toMatchObject({ agent, conversationId: "conv-1", error: null });
     expect(analysisOriginOf(link({ conversationId: "conv-1" }))).toBeNull();
+  });
+});
+
+describe("debuggerCrumbs", () => {
+  const origin = { environmentId: "origin-env", agent: agent.name };
+
+  it("names the agent, then the open conversation, linking the agent to its analysis", () => {
+    expect(debuggerCrumbs(null, null, "")).toEqual([]);
+    expect(debuggerCrumbs(agent, null, "")).toEqual([{ label: agent.name, href: undefined }]);
+    expect(debuggerCrumbs(agent, null, "conv-1")).toEqual([
+      { label: agent.name, href: analyzerAgentHref({ environmentId: agent.environmentId!, agent: agent.name }) },
+      { label: "conv-1" },
+    ]);
+  });
+
+  it("returns to the analysis a conversation was opened from, unless another agent is picked", () => {
+    expect(debuggerCrumbs(null, origin, "conv-1")[0]).toEqual({ label: agent.name, href: analyzerAgentHref(origin) });
+    expect(debuggerCrumbs(agent, origin, "conv-1")[0].href).toBe(analyzerAgentHref(origin));
+    const other = { ...agent, name: "Other agent" };
+    expect(debuggerCrumbs(other, origin, "conv-1")[0]).toEqual({
+      label: "Other agent",
+      href: analyzerAgentHref({ environmentId: agent.environmentId!, agent: "Other agent" }),
+    });
+  });
+
+  it("doesn't link an agent without an environment", () => {
+    expect(debuggerCrumbs({ name: "Snapshot bot" }, null, "conv-1")).toEqual([{ label: "Snapshot bot", href: undefined }, { label: "conv-1" }]);
+  });
+
+  it("shows only the conversation ID of a transcript name", () => {
+    expect(debuggerCrumbs(agent, null, "conv-1_bot-1")[1]).toEqual({ label: "conv-1" });
   });
 });
 

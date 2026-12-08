@@ -66,7 +66,7 @@ import {
 } from "./contracts/filters";
 import type { AnalysisMeta, AnalysisTabKey } from "./contracts/workspace";
 import { dedupeOutcome } from "./utils/outcome";
-import { analysisOriginOf, analyzerAgentHref, normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { analysisOriginOf, debuggerCrumbs, normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
 import { AGENTS_HREF, CrumbButton } from "./agent-analysis/components/common";
 
 const EMPTY_META: AnalysisMeta = {
@@ -971,6 +971,10 @@ function ConversationDebugger() {
       : "Loading conversations..."
     : "Search or select conversation";
 
+  const crumbs = mode === "snapshot"
+    ? debuggerCrumbs(snapshotData?.botName ? { name: snapshotData.botName } : null, null, snapshotData?.conversationId ?? "")
+    : debuggerCrumbs(selectedAgent, analysisOrigin, selectedTranscriptName);
+
   const isDeepLinkLoading =
     hasDeepLinkRequest &&
     !deepLinkResolution.error &&
@@ -1009,20 +1013,17 @@ function ConversationDebugger() {
                 <BreadcrumbItem>
                   <CrumbButton href={AGENTS_HREF}>Agent Debugger</CrumbButton>
                 </BreadcrumbItem>
-                <BreadcrumbDivider />
-                {analysisOrigin && (
-                  <>
-                    <BreadcrumbItem>
-                      <CrumbButton href={analyzerAgentHref(analysisOrigin)}>{analysisOrigin.agent}</CrumbButton>
-                    </BreadcrumbItem>
+                {crumbs.map((crumb, index) => (
+                  <React.Fragment key={index}>
                     <BreadcrumbDivider />
-                  </>
-                )}
-                <BreadcrumbItem>
-                  <CrumbButton current>Debug a conversation</CrumbButton>
-                </BreadcrumbItem>
+                    <BreadcrumbItem>
+                      <CrumbButton href={crumb.href} current={index === crumbs.length - 1}>
+                        {crumb.label}
+                      </CrumbButton>
+                    </BreadcrumbItem>
+                  </React.Fragment>
+                ))}
               </Breadcrumb>
-              <h1>Debug a conversation</h1>
             </div>
             <Button
               type="button"
