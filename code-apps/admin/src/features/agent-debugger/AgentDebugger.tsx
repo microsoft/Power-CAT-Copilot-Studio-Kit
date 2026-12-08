@@ -12,15 +12,16 @@ import {
   Tab,
   TabList,
   Text,
-  Tooltip,
   Spinner,
+  Breadcrumb,
+  BreadcrumbDivider,
+  BreadcrumbItem,
   MessageBar,
   MessageBarBody,
   Dialog,
   DialogSurface,
 } from "@fluentui/react-components";
 import {
-  QuestionCircle20Regular,
   Dismiss20Regular,
   ChatMultiple20Regular,
   DocumentArrowUp20Regular,
@@ -66,6 +67,7 @@ import {
 import type { AnalysisMeta, AnalysisTabKey } from "./contracts/workspace";
 import { dedupeOutcome } from "./utils/outcome";
 import { normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { AGENTS_HREF, CrumbButton } from "./agent-analysis/components/common";
 
 const EMPTY_META: AnalysisMeta = {
   isReady: false,
@@ -173,6 +175,10 @@ const useStyles = makeStyles({
   },
   timeInput: {
     width: "116px",
+  },
+  crumbs: {
+    marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})`,
+    marginBottom: tokens.spacingVerticalXXS,
   },
   snapshotZone: {
     flex: "1 1 100%",
@@ -997,23 +1003,17 @@ function ConversationDebugger() {
           {/* `.w-hdr-top` — no app icon precedes the title (design review). */}
           <div className="w-hdr-top">
             <div className="w-hdr-txt">
-              <h1>Agent Debugger</h1>
-              <p>
-                Analyze and visualize agent conversation transcripts, thought
-                processes and connected agents.
-              </p>
+              <Breadcrumb aria-label="Breadcrumb" className={styles.crumbs}>
+                <BreadcrumbItem>
+                  <CrumbButton href={AGENTS_HREF}>Agent Debugger</CrumbButton>
+                </BreadcrumbItem>
+                <BreadcrumbDivider />
+                <BreadcrumbItem>
+                  <CrumbButton current>Debug a conversation</CrumbButton>
+                </BreadcrumbItem>
+              </Breadcrumb>
+              <h1>Debug a conversation</h1>
             </div>
-            <Button
-              type="button"
-              appearance="transparent"
-              className="w-btn outline"
-              onClick={() => {
-                window.location.hash = "/agent-debugger";
-              }}
-            >
-              <Bot20Regular className="w-ic" />
-              Analyzer
-            </Button>
             <Button
               type="button"
               appearance="transparent"
@@ -1027,22 +1027,6 @@ function ConversationDebugger() {
               <DocumentArrowUp20Regular className="w-ic" />
               {mode === "snapshot" ? "Use transcript" : "Upload snapshot"}
             </Button>
-            <Tooltip content="Help" relationship="label">
-              <Button
-                type="button"
-                appearance="transparent"
-                className="w-iconbtn w-header-help"
-                aria-label="Help"
-                icon={<QuestionCircle20Regular className="w-ic" />}
-                onClick={() =>
-                  window.open(
-                    "https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_DEBUGGER.md",
-                    "_blank",
-                    "noopener,noreferrer",
-                  )
-                }
-              />
-            </Tooltip>
           </div>
 
           {/*
