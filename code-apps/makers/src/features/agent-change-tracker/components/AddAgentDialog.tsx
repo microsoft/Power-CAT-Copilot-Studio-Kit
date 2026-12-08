@@ -10,13 +10,19 @@ import {
   Combobox,
   Option,
   Field,
+  Link,
   Spinner,
   MessageBar,
   MessageBarBody,
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { useTrackableAgents, useAddTrackingConfig, useTrackingEnvironmentId } from '../hooks/useChangeTracker';
+import {
+  useTrackableAgents,
+  useAddTrackingConfig,
+  useCentralEnvironmentCheck,
+} from '../hooks/useChangeTracker';
+import type { CentralEnvironmentCheck } from '../services/change-tracker-service';
 import type { AvailableAgent, TrackingConfig } from '../contracts/change-tracker';
 
 const useStyles = makeStyles({
@@ -40,15 +46,27 @@ function agentDisplayName(agent: AvailableAgent): string {
   return agent.environmentName ? `${agent.name} (${agent.environmentName})` : agent.name;
 }
 
-function normalizeId(value: string | undefined): string {
-  return (value ?? '').trim().replace(/[{}]/g, '').toLowerCase();
+const SOURCE_ENVIRONMENT_SETUP_URL =
+  'https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_CHANGE_TRACKER.md#34-set-up-agent-change-tracker-in-a-source-environment';
+
+/** Warning text when the agent's environment sends its changes somewhere else. */
+function centralEnvironmentWarning(
+  check: CentralEnvironmentCheck | undefined,
+  environmentName: string,
+): string | undefined {
+  if (check?.status === 'mismatch') {
+    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker Base Environment URL environment variable is ${check.configuredUrl}, not ${check.centralUrl}. Update the variable to track this agent here.`;
+  }
+  if (check?.status === 'missing') {
+    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker Base Environment URL environment variable has no value. Set it to ${check.centralUrl} to track this agent here.`;
+  }
+  return undefined;
 }
 
 /** Dialog to opt a catalog agent into change tracking via a single agent lookup. */
 export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgentDialogProps) {
   const styles = useStyles();
   const { data: trackable, isLoading } = useTrackableAgents();
-  const { data: currentEnvironmentId, isLoading: isEnvironmentLoading } = useTrackingEnvironmentId();
   const addConfig = useAddTrackingConfig();
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState('');
@@ -58,19 +76,18 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
     [configuredAgents],
   );
 
-  // The catalog spans all inventoried environments, but this app tracks only
-  // agents in its host environment.
+  // The catalog spans every inventoried environment; agents outside the host
+  // environment are tracked through the spoke solution in their environment.
   const selectableAgents = useMemo<AvailableAgent[]>(
     () =>
       (trackable ?? [])
         .filter(
           (a) =>
             a.agentId &&
-            normalizeId(a.environmentId) === normalizeId(currentEnvironmentId) &&
             !configuredIds.has(`${a.agentId}|${a.environmentId ?? ''}`.toLowerCase()),
         )
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [trackable, configuredIds, currentEnvironmentId],
+    [trackable, configuredIds],
   );
 
   // Filter the lookup by the typed query against both the agent name and its
@@ -86,6 +103,10 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
   }, [selectableAgents, query]);
 
   const selected = selectableAgents.find((a) => a.id === selectedId);
+  const { data: centralCheck } = useCentralEnvironmentCheck(selected?.environmentUrl);
+  const centralWarning = selected
+    ? centralEnvironmentWarning(centralCheck, selected.environmentName ?? 'the agent environment')
+    : undefined;
 
   const handleAdd = () => {
     if (!selected?.agentId) return;
@@ -98,7 +119,9 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
     setSelectedId(undefined);
     setQuery('');
     onOpenChange(false);
-    addConfig.mutate(input);
+    // Activation runs after the dialog closes; reopen it so a failure (for
+    // example, a target environment without the spoke solution) is visible.
+    addConfig.mutate(input, { onError: () => onOpenChange(true) });
   };
 
   return (
@@ -107,7 +130,7 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
         <DialogBody>
           <DialogTitle>Select agent for tracking</DialogTitle>
           <DialogContent className={styles.content}>
-            {isLoading || isEnvironmentLoading ? (
+            {isLoading ? (
               <Spinner size="small" label="Loading agents..." />
             ) : selectableAgents.length === 0 ? (
               <MessageBar intent="info">
@@ -137,6 +160,16 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
                   ))}
                 </Combobox>
               </Field>
+            )}
+            {centralWarning && (
+              <MessageBar intent="warning">
+                <MessageBarBody>
+                  {centralWarning}{' '}
+                  <Link href={SOURCE_ENVIRONMENT_SETUP_URL} target="_blank" rel="noopener noreferrer">
+                    See the setup instructions
+                  </Link>
+                </MessageBarBody>
+              </MessageBar>
             )}
             {addConfig.isError && (
               <MessageBar intent="error">
