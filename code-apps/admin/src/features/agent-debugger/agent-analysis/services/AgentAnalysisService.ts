@@ -23,6 +23,7 @@ import { conversationKey, parseConversation, type TranscriptRow } from "../lib/p
 import { skipTokenFrom } from "../lib/pagination";
 import { foldConnected } from "../lib/connected";
 import { continueRun, countDigests, getAnalysis, listAnalyses, listOthersRunning, loadDigests, loadFailures, saveCounts, startRun, stopRun, type DigestRow } from "./AnalysisStore";
+import { withAnalysisOrigin } from "../../utils/deep-link";
 
 const DAY = 864e5;
 const sinceIso = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -466,8 +467,10 @@ export class AgentAnalysisService implements IAgentAnalysisService {
     const env = await envById(envId);
     const a = await agentFor(env, envId, agent);
     const q = new URLSearchParams({ environmentUrl: env.url, agentId: a.id });
-    if (transcriptName) q.set("conversationId", transcriptName);
-    return `#/agent-debugger?${q.toString()}`;
+    if (!transcriptName) return `#/agent-debugger?${q.toString()}`;
+    q.set("conversationId", transcriptName);
+    // A conversation opens from its agent's analysis, so the debugger's breadcrumb returns to it.
+    return `#/agent-debugger?${withAnalysisOrigin(q, { environmentId: envId, agent }).toString()}`;
   }
 
   async savedAnalyses(envId: string): Promise<Map<string, SavedAnalysis>> {

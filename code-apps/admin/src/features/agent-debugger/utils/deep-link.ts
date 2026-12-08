@@ -34,7 +34,68 @@ export function opensAnalyzer(params: URLSearchParams): boolean {
   const view = params.get("view")?.trim().toLowerCase();
   if (view === "analyzer") return true;
   if (view === "conversation") return false;
-  return !["conversationId", "environmentUrl", "environmentId", "agentId", "debuggerDeepLink"].some((k) => params.get(k)?.trim());
+  return !["conversationId", "environmentUrl", "environmentId", "agentId"].some((k) => params.get(k)?.trim());
+}
+
+/** An agent's analysis in the analyzer: the environment ID and the agent's name. */
+export interface AnalyzerAgent {
+  environmentId: string;
+  agent: string;
+}
+
+/** Route of the analyzer opened on one agent's analysis. */
+export function analyzerAgentHref({ environmentId, agent }: AnalyzerAgent): string {
+  return `#/agent-debugger?${new URLSearchParams({ view: "analyzer", environment: environmentId, agent })}`;
+}
+
+/** The agent an analyzer route opens (`?environment=&agent=`), if any. */
+export function analyzerAgentOf(params: URLSearchParams): AnalyzerAgent | null {
+  const environmentId = params.get("environment")?.trim() ?? "";
+  const agent = params.get("agent")?.trim() ?? "";
+  return environmentId && agent ? { environmentId, agent } : null;
+}
+
+/** Marks a conversation link with the agent's analysis it was opened from, so the debugger can return to it. */
+export function withAnalysisOrigin(params: URLSearchParams, { environmentId, agent }: AnalyzerAgent): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.set("fromEnvironment", environmentId);
+  next.set("fromAgent", agent);
+  return next;
+}
+
+/** The agent's analysis a conversation link was opened from, if any. */
+export function analysisOriginOf(params: URLSearchParams): AnalyzerAgent | null {
+  const environmentId = params.get("fromEnvironment")?.trim() ?? "";
+  const agent = params.get("fromAgent")?.trim() ?? "";
+  return environmentId && agent ? { environmentId, agent } : null;
+}
+
+export interface DebuggerCrumb {
+  label: string;
+  /** Set only on an item that links somewhere; the last item is the current page. */
+  href?: string;
+}
+
+/**
+ * The breadcrumb items after "Agent Debugger": the agent, then the open conversation. The agent links to its
+ * analysis while a conversation is open. A conversation opened from an agent's analysis returns to that analysis.
+ */
+export function debuggerCrumbs(
+  agent: { name: string; environmentId?: string } | null,
+  origin: AnalyzerAgent | null,
+  conversationId: string,
+): DebuggerCrumb[] {
+  const fromOrigin = origin && (!agent || agent.name === origin.agent) ? origin : null;
+  const name = fromOrigin?.agent ?? agent?.name ?? "";
+  const environmentId = fromOrigin?.environmentId ?? agent?.environmentId ?? "";
+  const crumbs: DebuggerCrumb[] = [];
+  if (name) {
+    const href = conversationId && environmentId ? analyzerAgentHref({ environmentId, agent: name }) : undefined;
+    crumbs.push({ label: name, href });
+  }
+  // A transcript name adds "_" and a second ID after the conversation ID; the breadcrumb shows the conversation ID.
+  if (conversationId) crumbs.push({ label: conversationId.split("_")[0] });
+  return crumbs;
 }
 
 /** Resolve Agent Debugger deep-link query parameters against the discovered agents. */

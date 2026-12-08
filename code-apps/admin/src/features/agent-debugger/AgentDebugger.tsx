@@ -12,15 +12,16 @@ import {
   Tab,
   TabList,
   Text,
-  Tooltip,
   Spinner,
+  Breadcrumb,
+  BreadcrumbDivider,
+  BreadcrumbItem,
   MessageBar,
   MessageBarBody,
   Dialog,
   DialogSurface,
 } from "@fluentui/react-components";
 import {
-  QuestionCircle20Regular,
   Dismiss20Regular,
   ChatMultiple20Regular,
   DocumentArrowUp20Regular,
@@ -65,7 +66,8 @@ import {
 } from "./contracts/filters";
 import type { AnalysisMeta, AnalysisTabKey } from "./contracts/workspace";
 import { dedupeOutcome } from "./utils/outcome";
-import { normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { analysisOriginOf, debuggerCrumbs, normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { AGENTS_HREF, CrumbButton } from "./agent-analysis/components/common";
 
 const EMPTY_META: AnalysisMeta = {
   isReady: false,
@@ -173,6 +175,10 @@ const useStyles = makeStyles({
   },
   timeInput: {
     width: "116px",
+  },
+  crumbs: {
+    marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})`,
+    marginBottom: tokens.spacingVerticalXXS,
   },
   snapshotZone: {
     flex: "1 1 100%",
@@ -429,6 +435,8 @@ function ConversationDebugger() {
     [agents, isEnvironmentLoading, searchParams],
   );
   const hasDeepLinkRequest = deepLinkResolution.requestKey !== "";
+  /** The agent's analysis this conversation was opened from; the breadcrumb returns to it. */
+  const analysisOrigin = useMemo(() => analysisOriginOf(searchParams), [searchParams]);
 
   useEffect(() => {
     const { agent: matchedAgent, requestKey, conversationId } = deepLinkResolution;
@@ -963,6 +971,10 @@ function ConversationDebugger() {
       : "Loading conversations..."
     : "Search or select conversation";
 
+  const crumbs = mode === "snapshot"
+    ? debuggerCrumbs(snapshotData?.botName ? { name: snapshotData.botName } : null, null, snapshotData?.conversationId ?? "")
+    : debuggerCrumbs(selectedAgent, analysisOrigin, selectedTranscriptName);
+
   const isDeepLinkLoading =
     hasDeepLinkRequest &&
     !deepLinkResolution.error &&
@@ -997,23 +1009,22 @@ function ConversationDebugger() {
           {/* `.w-hdr-top` — no app icon precedes the title (design review). */}
           <div className="w-hdr-top">
             <div className="w-hdr-txt">
-              <h1>Agent Debugger</h1>
-              <p>
-                Analyze and visualize agent conversation transcripts, thought
-                processes and connected agents.
-              </p>
+              <Breadcrumb aria-label="Breadcrumb" className={styles.crumbs}>
+                <BreadcrumbItem>
+                  <CrumbButton href={AGENTS_HREF}>Agent Debugger</CrumbButton>
+                </BreadcrumbItem>
+                {crumbs.map((crumb, index) => (
+                  <React.Fragment key={index}>
+                    <BreadcrumbDivider />
+                    <BreadcrumbItem>
+                      <CrumbButton href={crumb.href} current={index === crumbs.length - 1}>
+                        {crumb.label}
+                      </CrumbButton>
+                    </BreadcrumbItem>
+                  </React.Fragment>
+                ))}
+              </Breadcrumb>
             </div>
-            <Button
-              type="button"
-              appearance="transparent"
-              className="w-btn outline"
-              onClick={() => {
-                window.location.hash = "/agent-debugger";
-              }}
-            >
-              <Bot20Regular className="w-ic" />
-              Analyzer
-            </Button>
             <Button
               type="button"
               appearance="transparent"
@@ -1027,22 +1038,6 @@ function ConversationDebugger() {
               <DocumentArrowUp20Regular className="w-ic" />
               {mode === "snapshot" ? "Use transcript" : "Upload snapshot"}
             </Button>
-            <Tooltip content="Help" relationship="label">
-              <Button
-                type="button"
-                appearance="transparent"
-                className="w-iconbtn w-header-help"
-                aria-label="Help"
-                icon={<QuestionCircle20Regular className="w-ic" />}
-                onClick={() =>
-                  window.open(
-                    "https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_DEBUGGER.md",
-                    "_blank",
-                    "noopener,noreferrer",
-                  )
-                }
-              />
-            </Tooltip>
           </div>
 
           {/*
