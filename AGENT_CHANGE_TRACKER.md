@@ -52,7 +52,7 @@ Before using Agent Change Tracker, ensure the following requirements are met:
 
 2. **User security role** - The feature is available to users with the **CSK - Maker** or **CSK - Administrator** security role in the central environment.
 
-3. **Source-environment access** - The signed-in maker must be able to read the agent and its Copilot Studio components in the source Dataverse environment. Source tracking-table operations are handled by the plug-in running in administrator context; makers do not need direct access to the source **Agent Tracking Configuration** or **Agent Change Outbox** tables.
+3. **Source-environment access** - The signed-in maker must be able to read the agent and its Copilot Studio components in the source Dataverse environment.
 
 4. **App sharing** - The Copilot Agent Kit app must be shared with the maker who will use the feature.
 
@@ -141,8 +141,6 @@ Assign the **CSK - Maker** security role in the **central environment** to maker
 
 - **Agent Tracking Configuration**
 - **Agent Change History**
-
-In the **source environment**, tracking-table operations are handled by the plug-in running in administrator context. Makers do not need direct access to **Agent Tracking Configuration** or **Agent Change Outbox** in that environment.
 
 Makers still need read access to the agent and its Copilot Studio components. The flow connection account must separately be able to read and write the tracker tables in the **central environment**.
 
@@ -286,7 +284,7 @@ Removing tracking does not delete the Copilot Studio agent. It only deletes the 
 
 ### Tracking cannot be activated
 
-Confirm that the **source environment** contains the **Agent Tracking Configuration** and **Agent Change Outbox** tables and that the administrator-context plug-in is configured. Makers do not need direct access to these source tables, but must be able to read the agent and its components. Separately, confirm that makers have the **CSK - Maker** security role in the central environment and that the flow connection account can read and write its tracker tables. See [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
+Confirm that the **source environment** contains the **Agent Tracking Configuration** and **Agent Change Outbox** tables and that makers can read the agent and its components. Separately, confirm that makers have the **CSK - Maker** security role in the central environment and that the flow connection account can read and write its tracker tables. See [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
 
 ### History is written to the source environment instead of the central environment
 
