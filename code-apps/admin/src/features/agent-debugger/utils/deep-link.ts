@@ -34,7 +34,7 @@ export function opensAnalyzer(params: URLSearchParams): boolean {
   const view = params.get("view")?.trim().toLowerCase();
   if (view === "analyzer") return true;
   if (view === "conversation") return false;
-  return !["conversationId", "environmentUrl", "environmentId", "agentId", "debuggerDeepLink"].some((k) => params.get(k)?.trim());
+  return !["conversationId", "environmentUrl", "environmentId", "agentId"].some((k) => params.get(k)?.trim());
 }
 
 /** Resolve Agent Debugger deep-link query parameters against the discovered agents. */
