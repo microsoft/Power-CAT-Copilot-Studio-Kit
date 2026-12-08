@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentDetailsOption } from "../../services/dataverse-agent-service";
-import { opensAnalyzer, resolveDebuggerDeepLink } from "../deep-link";
+import { analysisOriginOf, analyzerAgentHref, analyzerAgentOf, opensAnalyzer, resolveDebuggerDeepLink, withAnalysisOrigin } from "../deep-link";
 
 const agent: AgentDetailsOption = {
   id: "agent-option",
@@ -28,6 +28,25 @@ describe("opensAnalyzer", () => {
     expect(opensAnalyzer(link({ view: "conversation" }))).toBe(false);
     expect(opensAnalyzer(link({ debuggerDeepLink: "1", conversationId: "conv-1", environmentUrl: agent.environmentUrl!, agentId: agent.botId! }))).toBe(false);
     expect(opensAnalyzer(link({ environmentId: agent.environmentId!, agentId: agent.botId! }))).toBe(false);
+  });
+});
+
+describe("analyzer agent links", () => {
+  const origin = { environmentId: agent.environmentId!, agent: "Contoso docs & more" };
+
+  it("opens the analyzer on the agent in its link", () => {
+    const params = new URLSearchParams(analyzerAgentHref(origin).split("?")[1]);
+    expect(opensAnalyzer(params)).toBe(true);
+    expect(analyzerAgentOf(params)).toEqual(origin);
+    expect(analyzerAgentOf(link({ view: "analyzer" }))).toBeNull();
+  });
+
+  it("keeps the agent a conversation was opened from, and still opens the conversation", () => {
+    const params = withAnalysisOrigin(link({ conversationId: "conv-1", environmentUrl: agent.environmentUrl!, agentId: agent.botId! }), origin);
+    expect(opensAnalyzer(params)).toBe(false);
+    expect(analysisOriginOf(params)).toEqual(origin);
+    expect(resolveDebuggerDeepLink(params, [agent], notLoading)).toMatchObject({ agent, conversationId: "conv-1", error: null });
+    expect(analysisOriginOf(link({ conversationId: "conv-1" }))).toBeNull();
   });
 });
 

@@ -8,15 +8,31 @@ import { agentKeys, countedAgentScan, reopenAgentScan, startAgentScan, useAgentS
 import { agentAnalysisService } from "../services/AgentAnalysisService";
 import { lastEnvironment, preferredEnvironment, rememberEnvironment } from "../services/AgentAnalysisService";
 import { AnalysisCtx, type AnalysisView } from "./useAnalysis";
+import { analyzerAgentOf, opensAnalyzer } from "../../utils/deep-link";
+
+const hashParams = () => new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+
+/** Keeps the analyzer's URL naming the agent that's open, so Back from one of its conversations or a reload returns to it. */
+function syncAgentInUrl(environment: string, agent: string | null) {
+  const [path, query = ""] = window.location.hash.split("?");
+  const q = new URLSearchParams(query);
+  if (!path.startsWith("#/agent-debugger") || !opensAnalyzer(q)) return;
+  if (environment && agent) { q.set("view", "analyzer"); q.set("environment", environment); q.set("agent", agent); }
+  else { q.delete("environment"); q.delete("agent"); }
+  const next = q.toString() ? `${path}?${q}` : path;
+  if (next !== window.location.hash) window.history.replaceState(window.history.state, "", next);
+}
 
 export function AnalysisProvider({ children }: { children: ReactNode }) {
   const envs = useEnvironments().data;
   const current = useAllEnvironments().data?.find((e) => e.isCurrent)?.id ?? null;
-  const [picked, setEnv] = useState<string | null>(null);
+  // A link to an agent's analysis (or Back from a conversation opened in it) opens that agent.
+  const [linked] = useState(() => analyzerAgentOf(hashParams()));
+  const [picked, setEnv] = useState<string | null>(linked?.environmentId ?? null);
   // Start on the last-used or the app's own environment right away; the access check can finish later.
   const environment = picked ?? (envs ? preferredEnvironment(envs) : lastEnvironment() ?? current) ?? "";
-  const [agent, setAgentState] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>("agents");
+  const [agent, setAgentState] = useState<string | null>(linked?.agent ?? null);
+  const [screen, setScreen] = useState<Screen>(linked ? "analysis" : "agents");
   const [range, setRange] = useState<DateRange>(defaultRange);
   const period = useMemo(() => periodOf(range), [range]);
   const [hideGreeting, setHide] = useState(true);
@@ -147,7 +163,8 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
         else if (screenRef.current === "agents") { screenPushed.current = true; setScreen(st.agentAnalysisScreen); }
         return;
       }
-      if (!depth && screenPushed.current && screenRef.current !== "agents") {
+      if (!depth && screenRef.current !== "agents") {
+        // Leaving the agent for the list (it was opened from the list, or from a link to it).
         // The agent's forward places stay, so Forward can return to them; opening another agent clears them.
         screenPushed.current = false; setPlace(HOME); setScreen("agents"); return;
       }
@@ -156,6 +173,10 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [restore, advance]);
+
+  // Reads the linked agent's analysis, as opening it from the list does.
+  useEffect(() => { if (linked) reopenAgentScan(linked.environmentId, linked.agent); }, [linked]);
+  useEffect(() => { syncAgentInUrl(environment, screen === "analysis" ? agent : null); }, [environment, agent, screen]);
 
   const reset = useCallback(() => {
     const n = trailRef.current.length;

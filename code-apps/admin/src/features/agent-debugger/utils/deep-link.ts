@@ -37,6 +37,39 @@ export function opensAnalyzer(params: URLSearchParams): boolean {
   return !["conversationId", "environmentUrl", "environmentId", "agentId"].some((k) => params.get(k)?.trim());
 }
 
+/** An agent's analysis in the analyzer: the environment ID and the agent's name. */
+export interface AnalyzerAgent {
+  environmentId: string;
+  agent: string;
+}
+
+/** Route of the analyzer opened on one agent's analysis. */
+export function analyzerAgentHref({ environmentId, agent }: AnalyzerAgent): string {
+  return `#/agent-debugger?${new URLSearchParams({ view: "analyzer", environment: environmentId, agent })}`;
+}
+
+/** The agent an analyzer route opens (`?environment=&agent=`), if any. */
+export function analyzerAgentOf(params: URLSearchParams): AnalyzerAgent | null {
+  const environmentId = params.get("environment")?.trim() ?? "";
+  const agent = params.get("agent")?.trim() ?? "";
+  return environmentId && agent ? { environmentId, agent } : null;
+}
+
+/** Marks a conversation link with the agent's analysis it was opened from, so the debugger can return to it. */
+export function withAnalysisOrigin(params: URLSearchParams, { environmentId, agent }: AnalyzerAgent): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.set("fromEnvironment", environmentId);
+  next.set("fromAgent", agent);
+  return next;
+}
+
+/** The agent's analysis a conversation link was opened from, if any. */
+export function analysisOriginOf(params: URLSearchParams): AnalyzerAgent | null {
+  const environmentId = params.get("fromEnvironment")?.trim() ?? "";
+  const agent = params.get("fromAgent")?.trim() ?? "";
+  return environmentId && agent ? { environmentId, agent } : null;
+}
+
 /** Resolve Agent Debugger deep-link query parameters against the discovered agents. */
 export function resolveDebuggerDeepLink(
   params: URLSearchParams,

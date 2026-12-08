@@ -66,7 +66,7 @@ import {
 } from "./contracts/filters";
 import type { AnalysisMeta, AnalysisTabKey } from "./contracts/workspace";
 import { dedupeOutcome } from "./utils/outcome";
-import { normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { analysisOriginOf, analyzerAgentHref, normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
 import { AGENTS_HREF, CrumbButton } from "./agent-analysis/components/common";
 
 const EMPTY_META: AnalysisMeta = {
@@ -435,6 +435,8 @@ function ConversationDebugger() {
     [agents, isEnvironmentLoading, searchParams],
   );
   const hasDeepLinkRequest = deepLinkResolution.requestKey !== "";
+  /** The agent's analysis this conversation was opened from; the breadcrumb returns to it. */
+  const analysisOrigin = useMemo(() => analysisOriginOf(searchParams), [searchParams]);
 
   useEffect(() => {
     const { agent: matchedAgent, requestKey, conversationId } = deepLinkResolution;
@@ -1008,6 +1010,14 @@ function ConversationDebugger() {
                   <CrumbButton href={AGENTS_HREF}>Agent Debugger</CrumbButton>
                 </BreadcrumbItem>
                 <BreadcrumbDivider />
+                {analysisOrigin && (
+                  <>
+                    <BreadcrumbItem>
+                      <CrumbButton href={analyzerAgentHref(analysisOrigin)}>{analysisOrigin.agent}</CrumbButton>
+                    </BreadcrumbItem>
+                    <BreadcrumbDivider />
+                  </>
+                )}
                 <BreadcrumbItem>
                   <CrumbButton current>Debug a conversation</CrumbButton>
                 </BreadcrumbItem>
