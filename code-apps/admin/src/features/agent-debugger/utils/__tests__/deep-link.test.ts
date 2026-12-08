@@ -20,13 +20,14 @@ describe("opensAnalyzer", () => {
   it("opens the analyzer by default and on ?view=analyzer", () => {
     expect(opensAnalyzer(link({}))).toBe(true);
     expect(opensAnalyzer(link({ view: "Analyzer" }))).toBe(true);
+    // The model-driven app's Agent Debugger link marks every route with debuggerDeepLink.
+    expect(opensAnalyzer(link({ debuggerDeepLink: "1" }))).toBe(true);
   });
 
   it("opens the conversation debugger on ?view=conversation and on links to an agent or conversation", () => {
     expect(opensAnalyzer(link({ view: "conversation" }))).toBe(false);
-    expect(opensAnalyzer(link({ conversationId: "conv-1", environmentUrl: agent.environmentUrl!, agentId: agent.botId! }))).toBe(false);
+    expect(opensAnalyzer(link({ debuggerDeepLink: "1", conversationId: "conv-1", environmentUrl: agent.environmentUrl!, agentId: agent.botId! }))).toBe(false);
     expect(opensAnalyzer(link({ environmentId: agent.environmentId!, agentId: agent.botId! }))).toBe(false);
-    expect(opensAnalyzer(link({ debuggerDeepLink: "1" }))).toBe(false);
   });
 });
 
