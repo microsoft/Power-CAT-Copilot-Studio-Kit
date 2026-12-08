@@ -189,4 +189,29 @@ describe("Links to an agent's analysis", { timeout: 15000 }, () => {
     await openAnalysis();
     expect(linkedAgent()).toEqual({ environmentId: demoEnvironment.id, agent: demoAgent });
   });
+
+  it("opens the agent a Back or Forward entry names when another agent or none is open", async () => {
+    window.history.replaceState(null, "", "#/agent-debugger");
+    await mount(); await ready();
+    const entry = { agentAnalysisScreen: "analysis" };
+    await act(async () => {
+      window.history.pushState(entry, "", analyzerAgentHref({ environmentId: demoEnvironment.id, agent: demoAgent }));
+      window.dispatchEvent(new PopStateEvent("popstate", { state: entry }));
+    });
+    await waitForUI(() => expect(host.querySelector('[data-screen-id="analysis"]')?.getAttribute("data-ui-state")).toBe("ready"));
+    expect(host.querySelector("h1")?.textContent).toBe(demoAgent);
+    expect(linkedAgent()).toEqual({ environmentId: demoEnvironment.id, agent: demoAgent });
+  });
+
+  it("continues the history depth of the entry Back from a conversation returns to", async () => {
+    window.history.replaceState({ agentAnalysis: 1 }, "", analyzerAgentHref({ environmentId: demoEnvironment.id, agent: demoAgent }));
+    await mount();
+    await waitForUI(() => expect(host.querySelector('[data-screen-id="analysis"]')?.getAttribute("data-ui-state")).toBe("ready"));
+    const tab = (label: string) => [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent?.startsWith(label))!;
+    await click(tab("Conversations"));
+    expect(tab("Conversations").getAttribute("aria-selected")).toBe("true");
+    expect((window.history.state as { agentAnalysis?: number }).agentAnalysis).toBe(2);
+    await act(async () => { window.history.back(); });
+    await waitForUI(() => expect(tab("General").getAttribute("aria-selected")).toBe("true"));
+  });
 });

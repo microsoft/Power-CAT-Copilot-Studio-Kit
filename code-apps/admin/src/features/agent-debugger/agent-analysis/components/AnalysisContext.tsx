@@ -11,6 +11,8 @@ import { AnalysisCtx, type AnalysisView } from "./useAnalysis";
 import { analyzerAgentOf, opensAnalyzer } from "../../utils/deep-link";
 
 const hashParams = () => new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+type HistoryEntry = { agentAnalysis?: unknown; agentAnalysisScreen?: unknown };
+const entryDepth = (st: HistoryEntry | null) => (typeof st?.agentAnalysis === "number" ? st.agentAnalysis : 0);
 
 /** Keeps the analyzer's URL naming the agent that's open, so Back from one of its conversations or a reload returns to it. */
 function syncAgentInUrl(environment: string, agent: string | null) {
@@ -89,9 +91,15 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   const trailRef = useRef(trail);
   const skipPop = useRef(0);
   const screenRef = useRef(screen);
-  useLayoutEffect(() => { placeRef.current = place; trailRef.current = trail; screenRef.current = screen; }, [place, trail, screen]);
+  const agentRef = useRef(agent);
+  const environmentRef = useRef(environment);
+  useLayoutEffect(() => {
+    placeRef.current = place; trailRef.current = trail; screenRef.current = screen; agentRef.current = agent; environmentRef.current = environment;
+  }, [place, trail, screen, agent, environment]);
   /** Whether leaving the agents list added a browser history entry, so Back returns to the list. */
-  const screenPushed = useRef(false);
+  const screenPushed = useRef(!!linked && (window.history.state as HistoryEntry | null)?.agentAnalysisScreen === "analysis");
+  /** History depth of the entry the agent was opened on; nonzero when Back from a conversation returns to a place deeper in the agent. */
+  const base = useRef(linked ? entryDepth(window.history.state as HistoryEntry | null) : 0);
   /** Places stepped back from, nearest first, so the browser's Forward can return to them. */
   const ahead = useRef<{ to: Place; jump: boolean }[]>([]);
 
@@ -116,7 +124,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     setTrail((t) => [...t, { place: from, label: labelOf(from), jump }]);
     setPlace(to);
     ahead.current = [];
-    window.history.pushState({ agentAnalysis: trailRef.current.length + 1 }, "");
+    window.history.pushState({ agentAnalysis: base.current + trailRef.current.length + 1 }, "");
   }, [labelOf]);
 
   const restore = useCallback((steps: number) => {
@@ -151,21 +159,38 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     // Each entry records how deep it is, so Back and Forward, by one step or several, land where they were.
     const onPop = (ev: PopStateEvent) => {
       if (skipPop.current) { skipPop.current -= 1; return; }
-      const st = (ev.state ?? {}) as { agentAnalysis?: unknown; agentAnalysisScreen?: unknown };
-      const depth = trailRef.current.length;
+      const st = (ev.state ?? {}) as HistoryEntry;
+      // An entry for an agent other than the open one (or one returned to from the list) opens that agent afresh.
+      const linkedHere = analyzerAgentOf(hashParams());
+      const isEntry = typeof st.agentAnalysis === "number" || st.agentAnalysisScreen === "analysis";
+      if (linkedHere && isEntry && (linkedHere.agent !== agentRef.current || linkedHere.environmentId !== environmentRef.current
+        || (screenRef.current === "agents" && typeof st.agentAnalysis === "number"))) {
+        base.current = entryDepth(st);
+        screenPushed.current = st.agentAnalysisScreen === "analysis";
+        ahead.current = [];
+        setEnv(linkedHere.environmentId);
+        reopenAgentScan(linkedHere.environmentId, linkedHere.agent);
+        setAgentState(linkedHere.agent);
+        setTrail([]); setPlace(HOME); setScreen("analysis");
+        return;
+      }
+      const depth = base.current + trailRef.current.length;
       if (typeof st.agentAnalysis === "number") {
         if (st.agentAnalysis < depth) restore(depth - st.agentAnalysis);
         else if (st.agentAnalysis > depth) advance(st.agentAnalysis - depth);
+        base.current = Math.min(base.current, st.agentAnalysis);
         return;
       }
       if (st.agentAnalysisScreen === "analysis" || st.agentAnalysisScreen === "settings") {
-        if (depth) restore(depth);
+        base.current = 0;
+        if (trailRef.current.length) restore(trailRef.current.length);
         else if (screenRef.current === "agents") { screenPushed.current = true; setScreen(st.agentAnalysisScreen); }
         return;
       }
-      if (!depth && screenRef.current !== "agents") {
+      if (!trailRef.current.length && screenRef.current !== "agents") {
         // Leaving the agent for the list (it was opened from the list, or from a link to it).
         // The agent's forward places stay, so Forward can return to them; opening another agent clears them.
+        base.current = 0;
         screenPushed.current = false; setPlace(HOME); setScreen("agents"); return;
       }
       restore(1);
@@ -181,6 +206,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(() => {
     const n = trailRef.current.length;
     ahead.current = [];
+    base.current = 0;
     setPlace(HOME); setTrail([]);
     if (n) { skipPop.current += 1; window.history.go(-n); }
   }, []);
@@ -191,6 +217,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       const n = trailRef.current.length + (screenPushed.current ? 1 : 0);
       screenPushed.current = false;
       ahead.current = [];
+      base.current = 0;
       setTrail([]); setPlace(HOME); setScreen("agents");
       if (n) { skipPop.current += 1; window.history.go(-n); }
       return;
