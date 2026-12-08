@@ -55,10 +55,10 @@ function centralEnvironmentWarning(
   environmentName: string,
 ): string | undefined {
   if (check?.status === 'mismatch') {
-    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker - Central Environment URL environment variable is ${check.configuredUrl}, not ${check.centralUrl}. Update the variable to track this agent here.`;
+    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker Base Environment URL environment variable is ${check.configuredUrl}, not ${check.centralUrl}. Update the variable to track this agent here.`;
   }
   if (check?.status === 'missing') {
-    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker - Central Environment URL environment variable has no value. Set it to ${check.centralUrl} to track this agent here.`;
+    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker Base Environment URL environment variable has no value. Set it to ${check.centralUrl} to track this agent here.`;
   }
   return undefined;
 }

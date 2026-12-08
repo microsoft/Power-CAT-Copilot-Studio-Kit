@@ -36,7 +36,7 @@ import {
 import { getTrackingOrgUrl, initTrackingEnvironmentId, isSameOrg, resolveTrackingOrgWebUrl } from './tracking-org';
 
 /** Spoke environment variable that names the central environment receiving its changes. */
-export const CENTRAL_ENVIRONMENT_URL_VARIABLE = 'cat_CentralEnvironmentUrl';
+export const CENTRAL_ENVIRONMENT_URL_VARIABLE = 'cat_AgentChangeTrackerBaseEnvironmentURL';
 
 const ACCEPT = 'application/json';
 const PREFER_REPRESENTATION = 'return=representation';
@@ -516,7 +516,8 @@ async function readEnvironmentVariable(org: string, schemaName: string): Promise
       undefined,
       1,
     );
-    if (values.success) value = str(rowsOf(values.data)[0] ?? {}, 'value');
+    if (!values.success) throw new Error(`Failed to read the ${schemaName} environment variable value.`);
+    value = str(rowsOf(values.data)[0] ?? {}, 'value');
   }
   return value ?? str(definition, 'defaultvalue');
 }
@@ -821,8 +822,10 @@ export async function addTrackingConfig(input: AddTrackingConfigInput): Promise<
   const fields = configFields(input, TrackingStatus.Initializing);
   const initializing = { [PRIMARY_KEY.config]: configId, ...fields };
 
+  // Outside the rollback: when this create fails, the central configuration
+  // (with its baseline and history) may belong to an earlier activation.
+  await createRow(centralOrg, ENTITY_SET.config, initializing);
   try {
-    await createRow(centralOrg, ENTITY_SET.config, initializing);
     if (existingSource) {
       await updateRow(sourceOrg, ENTITY_SET.config, configId, fields);
     } else if (!sourceIsCentral) {

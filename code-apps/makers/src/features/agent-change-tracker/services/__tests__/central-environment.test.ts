@@ -53,15 +53,17 @@ describe('environment URL helpers', () => {
 
 describe('checkSourceCentralEnvironment', () => {
   let centralVariable: { defaultvalue?: string; values: string[] } | undefined;
+  let valueLookupFails = false;
 
   beforeEach(() => {
     listRecords.mockReset();
     centralVariable = undefined;
-    listRecords.mockImplementation(async (org: string, entity: string) => {
+    valueLookupFails = false;
+    listRecords.mockImplementation(async (org: string, entity: string, ...rest: unknown[]) => {
       if (org === 'current' && entity.startsWith('RetrieveCurrentOrganization')) return currentOrganization();
       if (entity === 'environmentvariabledefinitions') {
         return ok(
-          centralVariable
+          centralVariable && rest[5] === "schemaname eq 'cat_AgentChangeTrackerBaseEnvironmentURL'"
             ? [
                 {
                   environmentvariabledefinitionid: 'definition-1',
@@ -74,8 +76,15 @@ describe('checkSourceCentralEnvironment', () => {
             : [],
         );
       }
+      if (entity === 'environmentvariablevalues' && valueLookupFails) return { success: false };
       return ok([]);
     });
+  });
+
+  it('reports unknown when the current value cannot be read', async () => {
+    centralVariable = { defaultvalue: `${CENTRAL_URL}/`, values: [] };
+    valueLookupFails = true;
+    await expect(checkSourceCentralEnvironment(SOURCE_URL)).resolves.toEqual({ status: 'unknown' });
   });
 
   it('reports a mismatch when the source sends its changes to another environment', async () => {
@@ -151,5 +160,22 @@ describe('addTrackingConfig', () => {
     expect(sourceUpdates[0][5]).toMatchObject({ cat_name: 'Agent', cat_statuscode: 335350000 });
     expect(sourceUpdates[0][5]).not.toHaveProperty('cat_agenttrackingconfigurationid');
     expect(sourceUpdates[1][5]).toEqual({ cat_statuscode: 335350001 });
+  });
+
+  it('leaves existing records untouched when the central configuration cannot be created', async () => {
+    deleteRecord.mockReset();
+    createRecord.mockResolvedValue({ success: false, error: { message: 'Duplicate record' } });
+
+    await expect(
+      addTrackingConfig({
+        agentId: 'agent-1',
+        agentName: 'Agent',
+        environmentId: 'source-env',
+        environmentUrl: SOURCE_URL,
+      }),
+    ).rejects.toThrow();
+
+    expect(deleteRecord).not.toHaveBeenCalled();
+    expect(updateRecord).not.toHaveBeenCalled();
   });
 });
