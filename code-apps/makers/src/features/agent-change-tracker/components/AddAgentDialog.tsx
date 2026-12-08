@@ -16,7 +16,7 @@ import {
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { useTrackableAgents, useAddTrackingConfig, useTrackingEnvironmentId } from '../hooks/useChangeTracker';
+import { useTrackableAgents, useAddTrackingConfig } from '../hooks/useChangeTracker';
 import type { AvailableAgent, TrackingConfig } from '../contracts/change-tracker';
 
 const useStyles = makeStyles({
@@ -40,15 +40,10 @@ function agentDisplayName(agent: AvailableAgent): string {
   return agent.environmentName ? `${agent.name} (${agent.environmentName})` : agent.name;
 }
 
-function normalizeId(value: string | undefined): string {
-  return (value ?? '').trim().replace(/[{}]/g, '').toLowerCase();
-}
-
 /** Dialog to opt a catalog agent into change tracking via a single agent lookup. */
 export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgentDialogProps) {
   const styles = useStyles();
   const { data: trackable, isLoading } = useTrackableAgents();
-  const { data: currentEnvironmentId, isLoading: isEnvironmentLoading } = useTrackingEnvironmentId();
   const addConfig = useAddTrackingConfig();
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState('');
@@ -58,19 +53,18 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
     [configuredAgents],
   );
 
-  // The catalog spans all inventoried environments, but this app tracks only
-  // agents in its host environment.
+  // The catalog spans every inventoried environment; agents outside the host
+  // environment are tracked through the spoke solution in their environment.
   const selectableAgents = useMemo<AvailableAgent[]>(
     () =>
       (trackable ?? [])
         .filter(
           (a) =>
             a.agentId &&
-            normalizeId(a.environmentId) === normalizeId(currentEnvironmentId) &&
             !configuredIds.has(`${a.agentId}|${a.environmentId ?? ''}`.toLowerCase()),
         )
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [trackable, configuredIds, currentEnvironmentId],
+    [trackable, configuredIds],
   );
 
   // Filter the lookup by the typed query against both the agent name and its
@@ -98,7 +92,9 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
     setSelectedId(undefined);
     setQuery('');
     onOpenChange(false);
-    addConfig.mutate(input);
+    // Activation runs after the dialog closes; reopen it so a failure (for
+    // example, a target environment without the spoke solution) is visible.
+    addConfig.mutate(input, { onError: () => onOpenChange(true) });
   };
 
   return (
@@ -107,7 +103,7 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
         <DialogBody>
           <DialogTitle>Select agent for tracking</DialogTitle>
           <DialogContent className={styles.content}>
-            {isLoading || isEnvironmentLoading ? (
+            {isLoading ? (
               <Spinner size="small" label="Loading agents..." />
             ) : selectableAgents.length === 0 ? (
               <MessageBar intent="info">
