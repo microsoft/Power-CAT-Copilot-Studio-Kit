@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState, createContext, useContext } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Spinner, makeStyles, tokens } from '@fluentui/react-components';
 import { Layout } from './shared/components/Layout';
@@ -9,6 +9,7 @@ import { StandardReviewRunnerProvider } from './features/agent-review-tool/conte
 import { DAReviewRunnerProvider } from './features/agent-review-tool/declarative-agent/context/DAReviewRunner';
 import { ReviewWorkflowRouteNotice } from './features/agent-review-tool/components/ReviewWorkflowNotice';
 import { navigationConfig } from './shared/config/navigation';
+import { MdaContext } from './shared/contexts/MdaContext';
 import { initMdaContextFromSdk, isMdaContext } from './shared/utils/mda-navigation';
 import { markTelemetryReady } from './shared/services/featureTelemetry';
 import './App.css';
@@ -28,9 +29,6 @@ const StandardReviewRoute = lazy(
 const SkillsReviewRoute = lazy(
   () => import('./features/agent-review-tool/skills-automations/SkillsReviewRoute')
 );
-
-export const MdaContext = createContext<boolean | null>(null);
-export const useMdaContext = () => useContext(MdaContext);
 
 /**
  * Forwards the pre-GA review URL to its current path.
@@ -88,8 +86,11 @@ function RoutePersistence({ onResolved }: { onResolved: (isMda: boolean, initial
       const mda = isMdaContext();
 
       if (!mda) {
-        onResolved(false, STANDALONE_ROUTE);
-        navigate(STANDALONE_ROUTE, { replace: true });
+        // The Play URL can carry a deeplink too, e.g. to open one agent's Model Assessment.
+        // It must also be the initial route, or the catch-all route redirects to the default.
+        const route = deeplink?.startsWith('/') ? deeplink : STANDALONE_ROUTE;
+        onResolved(false, route);
+        navigate(route, { replace: true });
         markTelemetryReady();
         return;
       }

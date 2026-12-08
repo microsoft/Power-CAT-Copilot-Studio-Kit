@@ -96,11 +96,11 @@ export function modelOptionsFor(
 }
 
 /**
- * Whether the environment allows preview and experimental AI models: the Power Platform admin center
+ * Whether the agent's environment allows preview and experimental AI models: the Power Platform admin center
  * setting "Preview and experimental AI models", stored as `organization.paipreviewscenarioenabled`.
  */
-export async function getPreviewModelsEnabled(): Promise<boolean> {
-  const rows = await listDataverseRows(ORG, 'organizations', { select: 'paipreviewscenarioenabled' });
+export async function getPreviewModelsEnabled(organization: string = ORG): Promise<boolean> {
+  const rows = await listDataverseRows(organization, 'organizations', { select: 'paipreviewscenarioenabled' });
   return rows[0]?.paipreviewscenarioenabled !== false;
 }
 
@@ -154,13 +154,13 @@ export function setModelInGptYaml(data: string, option: ModelOption): string {
 
 type Row = Record<string, unknown>;
 
-async function update(entitySet: string, id: string, item: Row): Promise<void> {
-  const result = await MicrosoftDataverseService.UpdateRecordWithOrganization('return=minimal', ACCEPT, ORG, entitySet, id, item);
+async function update(organization: string, entitySet: string, id: string, item: Row): Promise<void> {
+  const result = await MicrosoftDataverseService.UpdateRecordWithOrganization('return=minimal', ACCEPT, organization, entitySet, id, item);
   if (!result.success) throw new Error('Could not save the new model to the agent.');
 }
 
-async function setStandardModel(botId: string, option: ModelOption): Promise<void> {
-  const rows = await listDataverseRows(ORG, 'botcomponents', {
+async function setStandardModel(organization: string, botId: string, option: ModelOption): Promise<void> {
+  const rows = await listDataverseRows(organization, 'botcomponents', {
     select: 'botcomponentid,schemaname,data',
     filter: `_parentbotid_value eq ${botId} and componenttype eq 15 and statecode eq 0`,
   });
@@ -168,11 +168,11 @@ async function setStandardModel(botId: string, option: ModelOption): Promise<voi
   const id = row?.['botcomponentid'];
   const data = row?.['data'];
   if (typeof id !== 'string' || typeof data !== 'string') throw new Error('The agent model component was not found.');
-  await update('botcomponents', id, { data: setModelInGptYaml(data, option) });
+  await update(organization, 'botcomponents', id, { data: setModelInGptYaml(data, option) });
 }
 
-async function setHarnessModel(botId: string, option: ModelOption): Promise<void> {
-  const rows = await listDataverseRows(ORG, 'bots', { select: 'configuration', filter: `botid eq ${botId}` });
+async function setHarnessModel(organization: string, botId: string, option: ModelOption): Promise<void> {
+  const rows = await listDataverseRows(organization, 'bots', { select: 'configuration', filter: `botid eq ${botId}` });
   const raw = rows[0]?.['configuration'];
   if (typeof raw !== 'string') throw new Error('The agent configuration was not found.');
   const configuration = JSON.parse(raw) as { agentSettings?: { model?: Row } };
@@ -182,11 +182,11 @@ async function setHarnessModel(botId: string, option: ModelOption): Promise<void
     ...configuration.agentSettings.model,
     series: option.code,
   };
-  await update('bots', botId, { configuration: JSON.stringify(configuration) });
+  await update(organization, 'bots', botId, { configuration: JSON.stringify(configuration) });
 }
 
-async function getPublishedOn(botId: string): Promise<string | undefined> {
-  const rows = await listDataverseRows(ORG, 'bots', { select: 'publishedon', filter: `botid eq ${botId}` });
+async function getPublishedOn(organization: string, botId: string): Promise<string | undefined> {
+  const rows = await listDataverseRows(organization, 'bots', { select: 'publishedon', filter: `botid eq ${botId}` });
   if (!rows[0]) throw new Error('The Copilot Studio agent was not found.');
   const publishedOn = rows[0]['publishedon'];
   if (publishedOn === undefined || publishedOn === null) return undefined;
@@ -196,36 +196,40 @@ async function getPublishedOn(botId: string): Promise<string | undefined> {
   return new Date(publishedOn).toISOString();
 }
 
-async function publishAgent(botId: string, previousPublishedOn: string | undefined): Promise<void> {
+async function publishAgent(organization: string, botId: string, previousPublishedOn: string | undefined): Promise<void> {
   const result = await MicrosoftDataverseService.PerformBoundActionWithOrganization(
-    ORG, 'bots', 'Microsoft.Dynamics.CRM.PvaPublish', botId,
+    organization, 'bots', 'Microsoft.Dynamics.CRM.PvaPublish', botId,
   );
   if (!result.success) throw result.error ?? new Error('The publishing request failed.');
 
   // Follow Microsoft's publishing sample: action acceptance alone does not mean the draft is live.
   const deadline = Date.now() + PUBLISH_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const publishedOn = await getPublishedOn(botId);
+    const publishedOn = await getPublishedOn(organization, botId);
     if (publishedOn && publishedOn !== previousPublishedOn) return;
     await new Promise<void>((resolve) => setTimeout(resolve, PUBLISH_POLL_MS));
   }
   throw new Error('Publishing was not confirmed within five minutes and may still be in progress.');
 }
 
-/** Copilot Studio evaluations use the saved draft; Kit evaluations require a confirmed publish. */
+/**
+ * Copilot Studio evaluations use the saved draft; Kit evaluations require a confirmed publish.
+ * `organization` is the agent's environment (`'current'` for the Kit environment).
+ */
 export async function updateAgentModel(
   botId: string,
   harness: boolean,
   option: ModelOption,
   kitMode = false,
+  organization: string = ORG,
 ): Promise<void> {
   if (!GUID.test(botId)) throw new Error('A valid Copilot Studio agent ID is required.');
   if (kitMode && harness) throw new Error('Kit evaluations do not support Copilot harness agents.');
-  const previousPublishedOn = kitMode ? await getPublishedOn(botId) : undefined;
-  await (harness ? setHarnessModel(botId, option) : setStandardModel(botId, option));
+  const previousPublishedOn = kitMode ? await getPublishedOn(organization, botId) : undefined;
+  await (harness ? setHarnessModel(organization, botId, option) : setStandardModel(organization, botId, option));
   if (kitMode) {
     try {
-      await publishAgent(botId, previousPublishedOn);
+      await publishAgent(organization, botId, previousPublishedOn);
     } catch (error) {
       throw new AgentModelPublishError(option, error);
     }

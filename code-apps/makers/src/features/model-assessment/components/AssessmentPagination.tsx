@@ -20,6 +20,7 @@ import {
   tokens,
 } from '@fluentui/react-components';
 import { ChevronLeft16Regular, ChevronRight16Regular, MoreHorizontal16Regular } from '@fluentui/react-icons';
+import { fieldCorners } from '../theme/assessmentSelectStyles';
 import { MAX_VISIBLE_PAGES, parsePageNumber, visiblePageNumbers } from '../contracts/pagination';
 
 const PAGE_SIZES = [5, 10, 25, 50, 100];
@@ -61,7 +62,7 @@ const useStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
     '@media (max-width: 1000px)': { gridColumn: '1', justifyContent: 'center' },
   },
-  dropdown: { width: '80px', minWidth: '80px' },
+  dropdown: { ...fieldCorners, width: '80px', minWidth: '80px' },
   menu: { maxHeight: 'min(320px, 60vh)', overflowY: 'auto' },
   jump: { display: 'flex', alignItems: 'flex-start', gap: tokens.spacingHorizontalS },
   pageInput: { width: '112px' },

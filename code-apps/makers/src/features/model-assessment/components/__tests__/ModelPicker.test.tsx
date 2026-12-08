@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelPicker } from '../ModelPicker';
 import { AgentModelPublishError } from '../../services/model-update-service';
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), mutate: vi.fn(), publishFailure: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), mutate: vi.fn(), publishFailure: vi.fn(), preview: vi.fn() }));
 vi.mock('../../../../generated/services/MicrosoftDataverseService', () => ({ MicrosoftDataverseService: {} }));
 vi.mock('../../hooks/useModelUpdate', () => ({
   useUpdateAgentModel: mocks.update,
   useModelPublishFailure: mocks.publishFailure,
-  usePreviewModelsEnabled: () => ({ data: true, isPending: false }),
+  usePreviewModelsEnabled: mocks.preview,
 }));
 
 let root: Root;
@@ -27,6 +27,7 @@ beforeEach(() => {
   });
   mocks.update.mockReturnValue({ isPending: false, isError: false, mutate: mocks.mutate });
   mocks.publishFailure.mockReturnValue(undefined);
+  mocks.preview.mockReturnValue({ data: true, isPending: false });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -38,10 +39,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(studioUrl?: string, kitMode = false, disabled = false) {
+async function render(studioUrl?: string, kitMode = false, disabled = false, organization?: string) {
   await act(async () => root.render(
     <FluentProvider theme={webLightTheme}>
-      <ModelPicker botId="bot" harness={false} kitMode={kitMode} disabled={disabled} liveModel="GPT41" studioUrl={studioUrl} />
+      <ModelPicker botId="bot" harness={false} kitMode={kitMode} disabled={disabled} liveModel="GPT41" studioUrl={studioUrl} organization={organization} />
     </FluentProvider>,
   ));
 }
@@ -52,7 +53,15 @@ describe('ModelPicker', () => {
     expect(container.textContent).toContain('Model not found? Open and update this agent.');
     expect(container.querySelector('a')?.textContent).toBe('Open and update this agent');
     expect(container.querySelector('a')?.getAttribute('href')).toBe('https://copilotstudio.example/agent');
-    expect(mocks.update).toHaveBeenCalledWith('bot', false, false);
+    expect(mocks.update).toHaveBeenCalledWith('bot', false, false, 'current');
+  });
+
+  it('saves and checks the model in the agent environment', async () => {
+    const org = 'https://other.crm.dynamics.com/';
+    await render(undefined, false, false, org);
+    expect(mocks.update).toHaveBeenCalledWith('bot', false, false, org);
+    expect(mocks.publishFailure).toHaveBeenCalledWith('bot', org);
+    expect(mocks.preview).toHaveBeenCalledWith(org);
   });
 
   it('asks people to wait while the new model is saved', async () => {
@@ -64,7 +73,7 @@ describe('ModelPicker', () => {
 
   it('enables automatic publishing only for Kit mode and removes the manual publishing notice', async () => {
     await render(undefined, true);
-    expect(mocks.update).toHaveBeenCalledWith('bot', false, true);
+    expect(mocks.update).toHaveBeenCalledWith('bot', false, true, 'current');
     expect(container.textContent).not.toContain('The model is saved without publishing.');
   });
 
@@ -111,7 +120,7 @@ describe('ModelPicker', () => {
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(mocks.mutate).toHaveBeenCalledWith({ code: 'GPT6Chat' });
-    expect(mocks.update).toHaveBeenCalledWith('bot', false, true);
+    expect(mocks.update).toHaveBeenCalledWith('bot', false, true, 'current');
   });
 
   it('does not save when the selected model is unchanged', async () => {

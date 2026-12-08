@@ -70,9 +70,7 @@ const runLabel = (status: string) => {
   return status;
 };
 
-const cmp = (a?: string, b?: string) => (a ?? '').localeCompare(b ?? '');
-
-/** Column ids (the results column is not sortable). */
+/** Column ids. */
 type ColumnId =
   | 'name'
   | 'previousModel'
@@ -80,6 +78,55 @@ type ColumnId =
   | 'regression'
   | 'lastRun'
   | 'results';
+
+type SortValue = string | number | undefined;
+
+const REGRESSION_SEVERITY: Record<string, number> = { healthy: 1, warning: 2, critical: 3 };
+
+/** Value each sortable column orders by; `undefined` means the cell is empty. */
+const SORT_VALUES: Partial<Record<ColumnId, (agent: TrackedAgentVM) => SortValue>> = {
+  name: (agent) => agent.name,
+  previousModel: (agent) => modelDisplayName(agent.previousModel) || undefined,
+  currentModel: (agent) => modelDisplayName(agent.currentModel) || undefined,
+  regression: (agent) => REGRESSION_SEVERITY[agent.regression.trim().toLowerCase()],
+  lastRun: (agent) => Date.parse(agent.lastRunCompletedOn ?? '') || undefined,
+  // The pass share the results bar shows; agents without results are empty.
+  results: (agent) => {
+    const total = agent.pass + agent.fail + agent.error + agent.excluded;
+    return total > 0 ? agent.pass / total : undefined;
+  },
+};
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+const compareValues = (a: string | number, b: string | number) =>
+  typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b));
+
+/**
+ * Sorts by the column, keeping empty cells last in either direction and
+ * ordering ties by agent name.
+ */
+function sortAgents<T extends TrackedAgentVM>(
+  agents: readonly T[],
+  column: ColumnId | undefined,
+  direction: SortDirection,
+): T[] {
+  const value = column ? SORT_VALUES[column] : undefined;
+  const sign = direction === 'descending' ? -1 : 1;
+  return [...agents].sort((a, b) => {
+    if (value) {
+      const x = value(a);
+      const y = value(b);
+      if (x === undefined || y === undefined) {
+        if (x !== y) return x === undefined ? 1 : -1;
+      } else {
+        const order = compareValues(x, y);
+        if (order) return sign * order;
+      }
+    }
+    return collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
+  });
+}
 
 const COLUMN_SIZING: TableColumnSizingOptions = {
   name: { idealWidth: 240, minWidth: 160 },
@@ -116,43 +163,18 @@ export function AgentsGrid({
     sortDirection: SortDirection;
   }>({ sortColumn: 'name', sortDirection: 'ascending' });
 
-  // Only the compare functions matter here — body cells are rendered
-  // explicitly below, so no render* callbacks are supplied.
+  // Columns only carry sizing and sort state; rows are ordered by sortAgents and
+  // body cells are rendered explicitly below.
   const columns: TableColumnDefinition<TrackedAgentVM>[] = useMemo(
-    () => [
-      createTableColumn<TrackedAgentVM>({
-        columnId: 'name',
-        compare: (a, b) => cmp(a.name, b.name),
-      }),
-      createTableColumn<TrackedAgentVM>({
-        columnId: 'previousModel',
-        compare: (a, b) => cmp(modelDisplayName(a.previousModel), modelDisplayName(b.previousModel)),
-      }),
-      createTableColumn<TrackedAgentVM>({
-        columnId: 'currentModel',
-        compare: (a, b) => cmp(modelDisplayName(a.currentModel), modelDisplayName(b.currentModel)),
-      }),
-      createTableColumn<TrackedAgentVM>({
-        columnId: 'regression',
-        compare: (a, b) => cmp(a.regression, b.regression),
-      }),
-      createTableColumn<TrackedAgentVM>({
-        columnId: 'lastRun',
-        compare: (a, b) => cmp(a.lastRunCompletedOn, b.lastRunCompletedOn),
-      }),
-      createTableColumn<TrackedAgentVM>({
-        columnId: 'results',
-        compare: (a, b) => b.pass - a.pass || a.fail - b.fail,
-      }),
-    ],
+    () => (['name', 'previousModel', 'currentModel', 'regression', 'lastRun', 'results'] as const)
+      .map((columnId) => createTableColumn<TrackedAgentVM>({ columnId })),
     [],
   );
 
   const {
-    getRows,
     columnSizing_unstable,
     tableRef,
-    sort: { getSortDirection, toggleColumnSort, sort },
+    sort: { getSortDirection, toggleColumnSort },
   } = useTableFeatures({ columns, items: agents }, [
     useTableColumnSizing_unstable({ columnSizingOptions: COLUMN_SIZING }),
     useTableSort({
@@ -161,7 +183,10 @@ export function AgentsGrid({
     }),
   ]);
 
-  const sorted = sort(getRows());
+  const sorted = useMemo(
+    () => sortAgents(agents, sortState.sortColumn, sortState.sortDirection),
+    [agents, sortState],
+  );
   // Paging after sorting keeps the order across pages.
   const rows = pageSize ? sorted.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize) : sorted;
 
@@ -222,13 +247,15 @@ export function AgentsGrid({
             </TableHeaderCell>
             <TableHeaderCell
               className={mergeClasses(styles.headerCell, styles.resultsCell)}
+              {...columnSizing_unstable.getTableHeaderCellProps('results')}
+              {...sortableHeaderProps('results')}
             >
               Latest results
             </TableHeaderCell>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map(({ item: agent }, index) => {
+          {rows.map((agent, index) => {
             return (
               <TableRow
                 key={agent.id}
@@ -318,6 +345,7 @@ export function AgentsGrid({
                 </TableCell>
                 <TableCell
                   className={mergeClasses(styles.cell, styles.resultsCell)}
+                  {...columnSizing_unstable.getTableCellProps('results')}
                 >
                   <ResultsBar
                     compact
