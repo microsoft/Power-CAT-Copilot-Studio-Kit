@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addTrackingConfig,
+  checkSourceCentralEnvironment,
   getCentralAgentMetadata,
   getAgentComponentParents,
   getAgentOwnership,
@@ -47,6 +48,8 @@ const KEYS = {
   bodies: (agentId: string | undefined) => ['change-tracker', 'bodies', agentId] as const,
   deleted: (configId: string) => ['change-tracker', 'deleted', configId] as const,
   metadata: (configId: string) => ['change-tracker', 'metadata', configId] as const,
+  centralCheck: (environmentUrl: string | undefined) =>
+    ['change-tracker', 'central-check', environmentUrl] as const,
 };
 
 export const PENDING_TRACKING_CONFIG_PREFIX = 'pending:';
@@ -57,6 +60,17 @@ export function useLocalPreviewMode() {
     queryKey: KEYS.localMode,
     queryFn: () => shouldUseLocalStore(),
     staleTime: Infinity,
+  });
+}
+
+/** Whether an agent's environment sends its changes to this app's environment. */
+export function useCentralEnvironmentCheck(environmentUrl: string | undefined) {
+  return useQuery({
+    queryKey: KEYS.centralCheck(environmentUrl),
+    queryFn: () => checkSourceCentralEnvironment(environmentUrl!),
+    enabled: Boolean(environmentUrl),
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 

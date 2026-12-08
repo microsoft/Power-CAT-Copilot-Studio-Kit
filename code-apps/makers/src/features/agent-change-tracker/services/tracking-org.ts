@@ -21,6 +21,60 @@ export const CURRENT_ORG = 'current';
 
 let cachedEnvironmentId: string | undefined;
 let cachedUserName: string | undefined;
+let cachedOrgWebUrl: Promise<string> | undefined;
+
+const RETRIEVE_CURRENT_ORGANIZATION =
+  "RetrieveCurrentOrganization(AccessType=Microsoft.Dynamics.CRM.EndpointAccessType'Default')";
+
+/**
+ * Host name of an environment URL, ignoring scheme, path, case and the `.api.`
+ * Web API host, so `https://org.api.crm.dynamics.com/` matches `https://org.crm.dynamics.com`.
+ */
+export function orgHost(url: string): string {
+  return url
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split(/[/?#]/)[0]
+    .replace('.api.crm', '.crm');
+}
+
+/** Whether two environment URLs point to the same Dataverse organization. */
+export function isSameOrg(a: string, b: string): boolean {
+  const hostA = orgHost(a);
+  return Boolean(hostA) && hostA === orgHost(b);
+}
+
+/** Read the WebApplication endpoint from a RetrieveCurrentOrganization response. */
+export function webApplicationUrl(data: unknown): string {
+  const record = (data ?? {}) as Record<string, unknown>;
+  const detail = (record.Detail ?? record.detail) as Record<string, unknown> | undefined;
+  const endpoints = (detail?.Endpoints ?? detail?.endpoints) as Record<string, unknown> | undefined;
+  const keys = endpoints?.Keys ?? endpoints?.keys;
+  const values = endpoints?.Values ?? endpoints?.values;
+  if (!Array.isArray(keys) || !Array.isArray(values)) return '';
+  const index = keys.findIndex((key) => key === 'WebApplication');
+  const url = index >= 0 ? values[index] : undefined;
+  return typeof url === 'string' ? url.trim().replace(/\/+$/g, '') : '';
+}
+
+/**
+ * Resolve the web URL of the environment the app is deployed to (the central
+ * tracking environment). Resolves to an empty string when it can't be read.
+ */
+export function resolveTrackingOrgWebUrl(): Promise<string> {
+  cachedOrgWebUrl ??= MicrosoftDataverseService.ListRecordsWithOrganization(
+    CURRENT_ORG,
+    RETRIEVE_CURRENT_ORGANIZATION,
+  )
+    .then((result) => (result.success ? webApplicationUrl(result.data) : ''))
+    .catch(() => '')
+    .then((url) => {
+      if (!url) cachedOrgWebUrl = undefined;
+      return url;
+    });
+  return cachedOrgWebUrl;
+}
 
 /**
  * Organization identifier for every tracking-store call. Always the host

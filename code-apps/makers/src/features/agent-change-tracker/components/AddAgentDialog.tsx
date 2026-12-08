@@ -10,13 +10,19 @@ import {
   Combobox,
   Option,
   Field,
+  Link,
   Spinner,
   MessageBar,
   MessageBarBody,
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { useTrackableAgents, useAddTrackingConfig } from '../hooks/useChangeTracker';
+import {
+  useTrackableAgents,
+  useAddTrackingConfig,
+  useCentralEnvironmentCheck,
+} from '../hooks/useChangeTracker';
+import type { CentralEnvironmentCheck } from '../services/change-tracker-service';
 import type { AvailableAgent, TrackingConfig } from '../contracts/change-tracker';
 
 const useStyles = makeStyles({
@@ -38,6 +44,23 @@ interface AddAgentDialogProps {
 /** Display label for an agent: name plus its environment (e.g. "Agent (FDE-DEV)"). */
 function agentDisplayName(agent: AvailableAgent): string {
   return agent.environmentName ? `${agent.name} (${agent.environmentName})` : agent.name;
+}
+
+const SOURCE_ENVIRONMENT_SETUP_URL =
+  'https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_CHANGE_TRACKER.md#34-set-up-agent-change-tracker-in-a-source-environment';
+
+/** Warning text when the agent's environment sends its changes somewhere else. */
+function centralEnvironmentWarning(
+  check: CentralEnvironmentCheck | undefined,
+  environmentName: string,
+): string | undefined {
+  if (check?.status === 'mismatch') {
+    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker - Central Environment URL environment variable is ${check.configuredUrl}, not ${check.centralUrl}. Update the variable to track this agent here.`;
+  }
+  if (check?.status === 'missing') {
+    return `Changes to this agent won't reach this tracker. In ${environmentName}, the Agent Change Tracker - Central Environment URL environment variable has no value. Set it to ${check.centralUrl} to track this agent here.`;
+  }
+  return undefined;
 }
 
 /** Dialog to opt a catalog agent into change tracking via a single agent lookup. */
@@ -80,6 +103,10 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
   }, [selectableAgents, query]);
 
   const selected = selectableAgents.find((a) => a.id === selectedId);
+  const { data: centralCheck } = useCentralEnvironmentCheck(selected?.environmentUrl);
+  const centralWarning = selected
+    ? centralEnvironmentWarning(centralCheck, selected.environmentName ?? 'the agent environment')
+    : undefined;
 
   const handleAdd = () => {
     if (!selected?.agentId) return;
@@ -133,6 +160,16 @@ export function AddAgentDialog({ open, onOpenChange, configuredAgents }: AddAgen
                   ))}
                 </Combobox>
               </Field>
+            )}
+            {centralWarning && (
+              <MessageBar intent="warning">
+                <MessageBarBody>
+                  {centralWarning}{' '}
+                  <Link href={SOURCE_ENVIRONMENT_SETUP_URL} target="_blank" rel="noopener noreferrer">
+                    See the setup instructions
+                  </Link>
+                </MessageBarBody>
+              </MessageBar>
             )}
             {addConfig.isError && (
               <MessageBar intent="error">
