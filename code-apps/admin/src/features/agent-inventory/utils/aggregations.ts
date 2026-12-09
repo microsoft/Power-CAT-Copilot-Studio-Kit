@@ -79,13 +79,17 @@ function isDormant(agent: AgentInventoryRecord, lastUsage?: string): boolean {
   return !last || Date.now() - last.getTime() > 90 * DAY_MS;
 }
 
+function usageAgentKey(agentId?: string, environmentId?: string): string | undefined {
+  if (!agentId || !environmentId) return undefined;
+  return `${environmentId.trim().toLowerCase()}|${agentId.trim().toLowerCase()}`;
+}
+
 function aggregateUsageByAgent(usage: AgentUsageRecord[]) {
-  const map = new Map<string, { users: number; billed: number; lastUsage?: string }>();
+  const map = new Map<string, { billed: number; lastUsage?: string }>();
   for (const row of usage) {
-    const key = row.agentDetailsId || row.agentId;
+    const key = usageAgentKey(row.agentId, row.environmentId);
     if (!key) continue;
-    const current = map.get(key) ?? { users: 0, billed: 0 };
-    current.users += row.users;
+    const current = map.get(key) ?? { billed: 0 };
     current.billed += row.billedCredits;
     if (!current.lastUsage || (row.usageDate && row.usageDate > current.lastUsage)) {
       current.lastUsage = row.usageDate;
@@ -198,8 +202,8 @@ export function buildDashboardModel(
     .slice(0, 5).map(({ label, value }) => ({ name: label, count: value }));
 
   const agentsToWatch = agents.map((agent) => {
-    const related = usageByAgent.get(agent.id) ?? usageByAgent.get(agent.agentId);
-    const users = related?.users ?? 0;
+    const agentKey = usageAgentKey(agent.agentId, agent.environmentId);
+    const related = agentKey ? usageByAgent.get(agentKey) : undefined;
     const billed = related?.billed ?? 0;
     return {
       id: agent.id,
@@ -209,7 +213,6 @@ export function buildDashboardModel(
       environment: agent.environmentName || 'Unknown environment',
       poweredBy: agent.poweredBy?.trim() || 'Unknown',
       billedCredits: billed,
-      creditsPerUser: users > 0 ? billed / users : undefined,
       lastUsage: related?.lastUsage ?? agent.lastUsageDate,
       riskSignal: riskSignal(agent, related?.lastUsage),
     };
@@ -606,7 +609,6 @@ function usageSummary(usage: AgentUsageRecord[], fallbackLastUsage?: string) {
   const totals = (rows: AgentUsageRecord[]) => ({
     billed: rows.reduce((sum, row) => sum + row.billedCredits, 0),
     nonBilled: rows.reduce((sum, row) => sum + row.nonBilledCredits, 0),
-    users: rows.reduce((sum, row) => sum + row.users, 0),
   });
   const all = totals(usage);
   const recent = totals(usage.filter((row) => inRange(row, recentStart, now + DAY_MS)));
@@ -635,22 +637,13 @@ function usageSummary(usage: AgentUsageRecord[], fallbackLastUsage?: string) {
   const currentTotal = recent.billed + recent.nonBilled;
   const previousTotal = previous.billed + previous.nonBilled;
   const allTotal = all.billed + all.nonBilled;
-  const creditsPerUser = all.users > 0 ? allTotal / all.users : 0;
-  const previousCreditsPerUser = previous.users > 0 ? previousTotal / previous.users : 0;
   return {
     totalActions: allTotal,
     billedCredits: all.billed,
     nonBilledCredits: all.nonBilled,
-    reportedUsers: all.users,
-    creditsPerUser,
     totalActionsChange: percentChange(currentTotal, previousTotal),
     billedCreditsChange: percentChange(recent.billed, previous.billed),
     nonBilledCreditsChange: percentChange(recent.nonBilled, previous.nonBilled),
-    usersChange: recent.users - previous.users,
-    creditsPerUserChange: percentChange(
-      recent.users > 0 ? currentTotal / recent.users : 0,
-      previousCreditsPerUser,
-    ),
     lastUsage: sorted[0]?.usageDate ?? fallbackLastUsage,
     trend: [...trendMap.values()].sort((a, b) => a.date.getTime() - b.date.getTime()),
     byFeature,
@@ -715,7 +708,6 @@ export function buildAgentOverview(
     governance: governance(agent),
     billedCredits: usage.reduce((sum, row) => sum + row.billedCredits, 0),
     nonBilledCredits: usage.reduce((sum, row) => sum + row.nonBilledCredits, 0),
-    reportedUsers: usage.reduce((sum, row) => sum + row.users, 0),
     lastUsage: usage.map((row) => row.usageDate).filter((value): value is string => Boolean(value)).sort().at(-1) ?? agent.lastUsageDate,
     usageTrend: [...trend.values()].sort((a, b) => a.date.getTime() - b.date.getTime()),
     enabledCapabilities,

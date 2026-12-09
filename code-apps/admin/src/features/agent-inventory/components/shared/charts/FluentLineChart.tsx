@@ -19,6 +19,7 @@ export interface FluentLineChartProps {
   series: LineChartSeries[];
   minHeight?: number;
   customDateTimeFormatter?: (date: Date) => string;
+  tickValues?: Date[];
 }
 
 const useStyles = makeStyles({
@@ -44,6 +45,7 @@ function FluentLineChart({
   series,
   minHeight = 240,
   customDateTimeFormatter,
+  tickValues,
 }: FluentLineChartProps) {
   const styles = useStyles();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -93,6 +95,7 @@ function FluentLineChart({
         enablePerfOptimization
         useUTC={false}
         customDateTimeFormatter={customDateTimeFormatter}
+        tickValues={tickValues}
         styles={{ root: { width: '100%', overflow: 'hidden' } }}
       />
     </div>
