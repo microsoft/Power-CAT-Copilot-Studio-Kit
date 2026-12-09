@@ -1013,6 +1013,8 @@ function ConversationDebugger() {
                 <BreadcrumbItem>
                   <CrumbButton href={AGENTS_HREF}>Agent Debugger</CrumbButton>
                 </BreadcrumbItem>
+                {/* With no agent selected yet, a trailing divider still marks the trail as continuing. */}
+                {crumbs.length === 0 && <BreadcrumbDivider />}
                 {crumbs.map((crumb, index) => (
                   <React.Fragment key={index}>
                     <BreadcrumbDivider />
