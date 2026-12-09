@@ -141,7 +141,7 @@ export function AgentDetailHeader({
         copilotStudioBaseUrl,
         agent.environmentId,
         agent.agentId,
-        agent.poweredBy === 'GitHub Copilot',
+        agent.poweredBy === 'Microsoft Copilot',
       )
     : undefined;
 

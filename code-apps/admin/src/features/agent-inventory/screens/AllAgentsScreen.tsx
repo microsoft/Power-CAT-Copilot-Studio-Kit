@@ -229,7 +229,7 @@ function formatDate(value?: string): string {
 function poweredByChoiceOptions(): GridChoiceOption[] {
   return [
     { value: 'Copilot Chat', label: 'Copilot Chat' },
-    { value: 'Github Copilot', label: 'GitHub Copilot' },
+    { value: 'Microsoft Copilot', label: 'Microsoft Copilot' },
     { value: 'Standard', label: 'Standard' },
     { value: 'Unknown', label: 'Unknown' },
   ];
