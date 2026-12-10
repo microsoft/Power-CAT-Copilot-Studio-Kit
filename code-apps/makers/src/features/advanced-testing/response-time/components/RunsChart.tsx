@@ -25,6 +25,12 @@ const useStyles = makeStyles({
   info: { margin: 0, paddingLeft: tokens.spacingHorizontalL, display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS },
   chart: { width: "100%", minHeight: `${CHART_HEIGHT}px` },
   toggles: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
+  // A slightly darker fill than Fluent's checked default, so the selected metric stands out from the hover fill.
+  selected: {
+    backgroundColor: tokens.colorNeutralBackground1Pressed,
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1Pressed },
+    ":hover:active": { backgroundColor: tokens.colorNeutralBackground1Pressed },
+  },
   empty: { color: tokens.colorNeutralForeground3, minHeight: `${CHART_HEIGHT}px`, display: "flex", alignItems: "center", justifyContent: "center" },
 });
 
@@ -93,16 +99,24 @@ const TimerIcon = bundleIcon(Timer20Filled, Timer20Regular);
 const CreditsIcon = bundleIcon(CoinStack20Filled, CoinStack20Regular);
 
 /**
- * Icon-only switch between response time and Copilot Credits. Fluent's subtle ToggleButton gives the hover, pressed
- * and selected colours, and shows the filled icon on hover and when selected.
+ * Icon-only switch between response time and Copilot Credits, styled like Copilot Studio's chart switch: Fluent
+ * ToggleButtons with a border; the selected one is filled, with a dark border and its filled icon.
  */
 function MetricToggle({ metric, onChange }: MetricToggleProps) {
   const styles = useStyles();
-  const option = (value: ResultsMetric, label: string, Icon: FluentIcon) => (
-    <Tooltip content={label} relationship="label" withArrow>
-      <ToggleButton appearance="subtle" checked={metric === value} icon={<Icon />} onClick={() => onChange(value)} />
-    </Tooltip>
-  );
+  const option = (value: ResultsMetric, label: string, Icon: FluentIcon) => {
+    const checked = metric === value;
+    return (
+      <Tooltip content={label} relationship="label" withArrow>
+        <ToggleButton
+          checked={checked}
+          className={checked ? styles.selected : undefined}
+          icon={<Icon />}
+          onClick={() => onChange(value)}
+        />
+      </Tooltip>
+    );
+  };
   return (
     <div className={styles.toggles} role="group" aria-label="Values to show">
       {option("time", "Response time", TimerIcon)}
