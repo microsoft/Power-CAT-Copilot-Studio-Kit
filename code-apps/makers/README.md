@@ -140,7 +140,7 @@ The build uses Vite 8.2.0 with Rolldown and `@vitejs/plugin-react` 6.0.5. The ty
 
 `npm test` runs the tests of the Agent Review Tool, Model Assessment, Advanced Testing, and Request Center features. For the test files, see `vitest.config.ts`.
 
-The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5226 tests pass. Lint reports 0 errors and 63 warnings. See [Known gaps](#known-gaps).
+The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5279 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
 
 ## Deploy a development copy
 
@@ -283,9 +283,9 @@ The Flow Run table has a run only a few minutes after the run ends. After an ana
 
 A fix for these items needs a change to the logic or to the module structure of the app. This publication does not make these changes.
 
-- `npm run lint` reports 63 warnings:
+- `npm run lint` reports 61 warnings:
   - `react-hooks/set-state-in-effect`: 30
-  - `react-refresh/only-export-components`: 17
+  - `react-refresh/only-export-components`: 15
   - `react-hooks/exhaustive-deps`: 7
   - `@typescript-eslint/no-unused-vars`: 5
   - `react-hooks/static-components`: 3
