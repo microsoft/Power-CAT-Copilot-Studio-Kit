@@ -272,6 +272,8 @@ On the results page of Response Analyzer, **Open flow run** opens the run of the
 
 For a failed analysis, the app gets the name of the run from the error that the flow saved. For other analyses, the app reads the **Flow Run** table (cloud flow run history in Dataverse) in the environment of the app, and finds the run by its start time. If the app cannot find the run, the link is **Open flow run history** and opens the run history of the flow.
 
+The Flow Run table has a run only a few minutes after the run ends. After an analysis completes, its flow can run for up to 1 hour more to read the response times. Until then, the link is **Open flow run history**.
+
 ## Known issues
 
 - The test `powerConfigFlowBindings.test.ts` fails after you set your flow ID in `power.config.json`. See [Configure your environment](#configure-your-environment).

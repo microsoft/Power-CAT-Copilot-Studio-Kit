@@ -334,9 +334,12 @@ export function useAgentDebuggerApp() {
   });
 }
 
-/** A finished run is added to the run history in Dataverse a little later, so the link is looked up again for a while. */
+/**
+ * A run reaches the run history in Dataverse a few minutes after it ends, and the runner flows keep running after an
+ * analysis completes (they wait up to 30 minutes, then read the response times), so the link is looked up again for an hour.
+ */
 const RUNNER_RUN_POLL_MS = 60_000;
-const RUNNER_RUN_RECORD_DELAY_MS = 15 * 60_000;
+const RUNNER_RUN_RECORD_DELAY_MS = 60 * 60_000;
 
 function finishedRecently(analysis: Benchmark): boolean {
   if (isActive(analysis)) return false;
