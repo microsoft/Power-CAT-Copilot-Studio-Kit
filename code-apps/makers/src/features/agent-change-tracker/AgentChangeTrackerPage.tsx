@@ -1,12 +1,21 @@
-import { useState } from 'react';
-import { makeStyles, tokens, Title2, Body1, Badge } from '@fluentui/react-components';
-import { FlashRegular } from '@fluentui/react-icons';
+import { lazy, Suspense, useState } from 'react';
+import { makeStyles, tokens, Title2, Body1, Badge, Button, Spinner, Tooltip } from '@fluentui/react-components';
+import { FlashRegular, QuestionCircleRegular, SettingsRegular } from '@fluentui/react-icons';
 import { TrackedAgentsPanel } from './components/TrackedAgentsPanel';
 import { ChangeTimeline } from './components/ChangeTimeline';
 import { AllAgentsAuditView } from './components/AllAgentsAuditView';
 import { useLocalPreviewMode, useTrackingConfigs } from './hooks/useChangeTracker';
 import { type TrackingConfig } from './contracts/change-tracker';
+import { AGENT_CHANGE_TRACKER_SETUP } from './contracts/setup-config';
+import { copilotStudioReviewLightTheme } from '../agent-review-tool/agents-experience/components/copilotStudioReviewTheme';
 import { useFeatureTelemetry } from '../../shared/hooks/useFeatureTelemetry';
+
+const FeatureSetupScreen = lazy(() => import('../../shared/components/FeatureSetupScreen'));
+
+const DOCUMENTATION_URL = 'https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_CHANGE_TRACKER.md';
+
+// The hero sits at the top of the scroll container, so Fluent would otherwise flip these tooltips below the buttons.
+const TOOLTIP_POSITIONING = { position: 'above', pinned: true } as const;
 
 const useStyles = makeStyles({
   page: {
@@ -38,6 +47,12 @@ const useStyles = makeStyles({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: tokens.spacingHorizontalM,
+    flexShrink: 0,
+  },
+  headerActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalS,
     flexShrink: 0,
   },
   headerText: {
@@ -80,6 +95,7 @@ export default function AgentChangeTrackerPage() {
   const styles = useStyles();
   const [selected, setSelected] = useState<TrackingConfig | undefined>(undefined);
   const [allAgentsScope, setAllAgentsScope] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
   const { data: isLocalPreview } = useLocalPreviewMode();
   const { data: configs } = useTrackingConfigs();
 
@@ -89,6 +105,14 @@ export default function AgentChangeTrackerPage() {
     setAllAgentsScope(false);
     setSelected(match);
   };
+
+  if (showSetup) {
+    return (
+      <Suspense fallback={<Spinner label="Loading setup..." />}>
+        <FeatureSetupScreen config={AGENT_CHANGE_TRACKER_SETUP} theme={copilotStudioReviewLightTheme} onBack={() => setShowSetup(false)} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -107,6 +131,22 @@ export default function AgentChangeTrackerPage() {
           <Body1 className={styles.description}>
             Track what changed in your Copilot Studio agents, who changed it, and when — on every save.
           </Body1>
+        </div>
+        <div className={styles.headerActions}>
+          <Tooltip content="Setup" relationship="label" withArrow positioning={TOOLTIP_POSITIONING}>
+            <Button appearance="subtle" icon={<SettingsRegular />} aria-label="Setup" onClick={() => setShowSetup(true)} />
+          </Tooltip>
+          <Tooltip content="Help" relationship="label" withArrow positioning={TOOLTIP_POSITIONING}>
+            <Button
+              appearance="subtle"
+              icon={<QuestionCircleRegular />}
+              as="a"
+              href={DOCUMENTATION_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Help"
+            />
+          </Tooltip>
         </div>
       </div>
 

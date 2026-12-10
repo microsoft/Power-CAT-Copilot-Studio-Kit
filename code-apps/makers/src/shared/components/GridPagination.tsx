@@ -17,6 +17,7 @@ import {
   Tab,
   TabList,
   makeStyles,
+  mergeClasses,
   tokens,
 } from '@fluentui/react-components';
 import { ChevronLeft16Regular, ChevronRight16Regular, MoreHorizontal16Regular } from '@fluentui/react-icons';
@@ -76,6 +77,8 @@ export interface GridPaginationProps {
   onPageSizeChange: (size: number) => void;
   /** Singular and plural name of the records, for the screen reader status; agents by default. */
   itemName?: [singular: string, plural: string];
+  /** Extra class for the Items per page dropdown, for example to match the corners of a page's other fields. */
+  pageSizeClassName?: string;
 }
 
 export function GridPagination({
@@ -85,6 +88,7 @@ export function GridPagination({
   onPageChange,
   onPageSizeChange,
   itemName = ['agent', 'agents'],
+  pageSizeClassName,
 }: GridPaginationProps) {
   const styles = useStyles();
   const sizeId = useId();
@@ -191,7 +195,7 @@ export function GridPagination({
         <Label htmlFor={sizeId}>Items per page</Label>
         <Dropdown
           id={sizeId}
-          className={styles.dropdown}
+          className={mergeClasses(styles.dropdown, pageSizeClassName)}
           value={String(pageSize)}
           selectedOptions={[String(pageSize)]}
           onOptionSelect={(_, data) => onPageSizeChange(Number(data.optionValue))}

@@ -23,7 +23,7 @@ import {
 import type { AgentInventoryRecord, AgentUsageRecord } from '../../contracts/types';
 import { useAgentInventorySurfaceStyles } from '../../styles/surfaceStyles';
 import { FluentDonutChart, FluentLineChart } from '../shared/charts';
-import { deriveUsageInsights } from '../../utils/usageAnalytics';
+import { deriveUsageInsights, trendAxisFor, type UsageTrendPoint } from '../../utils/usageAnalytics';
 import { getUsageDateRanges, type UsageRangeKey } from '../../utils/usageDateRanges';
 import { useAgentUsageStyles } from './usage/AgentUsageTab.styles';
 import { UsageMetric, UsageSignal } from './usage/UsagePresentation';
@@ -35,6 +35,29 @@ function formatNumber(value: number, maximumFractionDigits = 0) {
 
 function formatPercent(value?: number) {
   return value === undefined ? 'Not available' : `${value.toFixed(1)}% of total credits`;
+}
+
+/** Latest reported week compared with the average active week in the selected range. */
+function latestWeekMetric(trend: UsageTrendPoint[], averagePerActiveWeek?: number) {
+  const latest = trend[trend.length - 1];
+  if (!latest || averagePerActiveWeek === undefined) {
+    return { value: '0', support: 'No usage in this range' };
+  }
+  const weekLabel = latest.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const changePercent = averagePerActiveWeek > 0
+    ? (latest.weeklyCredits - averagePerActiveWeek) / averagePerActiveWeek * 100
+    : 0;
+  const rounded = Math.round(changePercent);
+  return {
+    value: formatNumber(latest.weeklyCredits, 2),
+    support: `Week of ${weekLabel}`,
+    detail: trend.length < 2
+      ? 'Only week in range'
+      : rounded === 0
+        ? 'In line with weekly avg'
+        : `${rounded > 0 ? '+' : ''}${rounded}% vs. weekly avg`,
+    detailIntent: rounded > 0 ? 'negative' as const : 'positive' as const,
+  };
 }
 
 function formatDate(value?: Date) {
@@ -84,7 +107,8 @@ export function AgentUsageTab({ agent, records }: AgentUsageTabProps) {
   const ranges = useMemo(() => getUsageDateRanges(asOf), [asOf]);
   const range = ranges.find((item) => item.key === rangeKey) ?? ranges[ranges.length - 1];
   const insights = useMemo(() => deriveUsageInsights(records, range), [range, records]);
-  const userDifference = insights.reportedUsersDifference;
+  const trendAxis = useMemo(() => trendAxisFor(insights.trend), [insights.trend]);
+  const latestWeek = latestWeekMetric(insights.trend, insights.averagePerActiveWeek);
   const partialMessages = [
     insights.invalidDateCount > 0
       ? `${insights.invalidDateCount.toLocaleString()} record${insights.invalidDateCount === 1 ? '' : 's'} with an invalid or missing usage date are shown in records and export but excluded from analytics.`
@@ -155,13 +179,11 @@ export function AgentUsageTab({ agent, records }: AgentUsageTabProps) {
           accentColor="#E3008C"
         />
         <UsageMetric
-          label="Reported users across features"
-          value={formatNumber(insights.reportedUsers)}
-          support="Includes repeat users across features"
-          detail={userDifference === undefined
-            ? undefined
-            : `${userDifference > 0 ? '+' : ''}${formatNumber(userDifference)} users`}
-          detailIntent={userDifference !== undefined && userDifference < 0 ? 'negative' : 'positive'}
+          label="Latest week"
+          value={latestWeek.value}
+          support={latestWeek.support}
+          detail={latestWeek.detail}
+          detailIntent={latestWeek.detailIntent}
           accentColor="#13A10E"
         />
         <UsageMetric
@@ -190,7 +212,11 @@ export function AgentUsageTab({ agent, records }: AgentUsageTabProps) {
               <FluentLineChart
                 chartTitle="Weekly credit trend"
                 minHeight={260}
-                customDateTimeFormatter={(date) => date.toLocaleDateString(undefined, { month: 'short' })}
+                tickValues={trendAxis.ticks}
+                customDateTimeFormatter={(date) => date.toLocaleDateString(
+                  undefined,
+                  trendAxis.granularity === 'week' ? { month: 'short', day: 'numeric' } : { month: 'short' },
+                )}
                 series={[
                   {
                     legend: 'Weekly credits',

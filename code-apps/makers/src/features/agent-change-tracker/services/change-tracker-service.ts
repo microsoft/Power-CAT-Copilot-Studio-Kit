@@ -33,7 +33,10 @@ import {
   localListConfigs,
   localRemoveConfig,
 } from './local-store';
-import { getTrackingOrgUrl, initTrackingEnvironmentId } from './tracking-org';
+import { getTrackingOrgUrl, initTrackingEnvironmentId, isSameOrg, resolveTrackingOrgWebUrl } from './tracking-org';
+
+/** Spoke environment variable that names the central environment receiving its changes. */
+export const CENTRAL_ENVIRONMENT_URL_VARIABLE = 'cat_AgentChangeTrackerBaseEnvironmentURL';
 
 const ACCEPT = 'application/json';
 const PREFER_REPRESENTATION = 'return=representation';
@@ -466,6 +469,106 @@ async function validateSourceTrackingComponents(sourceOrg: string): Promise<void
   }
 }
 
+/** Result of comparing a source environment's central URL with this app's environment. */
+export type CentralEnvironmentCheck =
+  | { status: 'ok' }
+  | { status: 'unknown' }
+  | { status: 'missing'; centralUrl: string }
+  | { status: 'mismatch'; centralUrl: string; configuredUrl: string };
+
+async function readEnvironmentVariable(org: string, schemaName: string): Promise<string | undefined> {
+  const definitions = await MicrosoftDataverseService.ListRecordsWithOrganization(
+    org,
+    'environmentvariabledefinitions',
+    undefined,
+    ACCEPT,
+    undefined,
+    undefined,
+    'environmentvariabledefinitionid,defaultvalue',
+    `schemaname eq '${escapeOData(schemaName)}'`,
+    undefined,
+    'environmentvariabledefinition_environmentvariablevalue($select=value)',
+    undefined,
+    1,
+  );
+  if (!definitions.success) throw new Error(`Failed to read the ${schemaName} environment variable.`);
+  const definition = rowsOf(definitions.data)[0];
+  if (!definition) return undefined;
+
+  const expanded = definition.environmentvariabledefinition_environmentvariablevalue;
+  let value = Array.isArray(expanded)
+    ? (expanded as Record<string, unknown>[]).map((row) => str(row, 'value')).find(Boolean)
+    : undefined;
+  const definitionId = str(definition, 'environmentvariabledefinitionid');
+  // The connector doesn't always honour $expand, so read the value row directly.
+  if (!value && definitionId) {
+    const values = await MicrosoftDataverseService.ListRecordsWithOrganization(
+      org,
+      'environmentvariablevalues',
+      undefined,
+      ACCEPT,
+      undefined,
+      undefined,
+      'value',
+      `_environmentvariabledefinitionid_value eq ${definitionId}`,
+      undefined,
+      undefined,
+      undefined,
+      1,
+    );
+    if (!values.success) throw new Error(`Failed to read the ${schemaName} environment variable value.`);
+    value = str(rowsOf(values.data)[0] ?? {}, 'value');
+  }
+  return value ?? str(definition, 'defaultvalue');
+}
+
+/**
+ * Check that a source environment sends its changes to this app's environment.
+ * A spoke forwards changes only to the environment in its Central Environment
+ * URL variable, so a missing or different value means changes never arrive here.
+ * Resolves to `unknown` when either environment can't be read.
+ */
+export async function checkSourceCentralEnvironment(sourceUrl: string): Promise<CentralEnvironmentCheck> {
+  if (await shouldUseLocalStore()) return { status: 'ok' };
+  const centralUrl = await resolveTrackingOrgWebUrl();
+  if (!centralUrl) return { status: 'unknown' };
+  const sourceOrg = normalizeOrg(sourceUrl);
+  if (isSameOrg(sourceOrg, centralUrl)) return { status: 'ok' };
+
+  let configured: string | undefined;
+  try {
+    configured = (await readEnvironmentVariable(sourceOrg, CENTRAL_ENVIRONMENT_URL_VARIABLE))?.trim();
+  } catch {
+    return { status: 'unknown' };
+  }
+  if (!configured) return { status: 'missing', centralUrl };
+  return isSameOrg(configured, centralUrl)
+    ? { status: 'ok' }
+    : { status: 'mismatch', centralUrl, configuredUrl: normalizeOrg(configured) };
+}
+
+/** Find the configuration a source environment already holds for an agent. */
+async function findSourceConfig(
+  sourceOrg: string,
+  agentId: string,
+  environmentId: string | undefined,
+): Promise<TrackingConfig | undefined> {
+  const result = await MicrosoftDataverseService.ListRecordsWithOrganization(
+    sourceOrg,
+    ENTITY_SET.config,
+    undefined,
+    ACCEPT,
+    undefined,
+    undefined,
+    CONFIG_SELECT,
+    `cat_agentid eq '${escapeOData(agentId)}'`,
+  );
+  if (!result.success) throw new Error('Failed to check the target environment for an existing tracking configuration.');
+  return rowsOf(result.data)
+    .map(mapConfig)
+    .find((config) => normalizeId(config.environmentId) === normalizeId(environmentId));
+}
+
 async function readBaselineRecords(agentId: string, sourceOrg: string): Promise<BaselineRecord[]> {
   const org = normalizeOrg(sourceOrg);
   const [botResult, componentResult] = await Promise.all([
@@ -641,9 +744,8 @@ async function seedState(configId: string, records: BaselineRecord[]): Promise<v
   }
 }
 
-function configItem(id: string, input: AddTrackingConfigInput, status: TrackingStatus): Record<string, unknown> {
+function configFields(input: AddTrackingConfigInput, status: TrackingStatus): Record<string, unknown> {
   return {
-    cat_agenttrackingconfigurationid: id,
     cat_name: input.agentName,
     cat_agentid: input.agentId,
     cat_sourceenvironmentid: input.environmentId ?? null,
@@ -700,21 +802,33 @@ export async function addTrackingConfig(input: AddTrackingConfigInput): Promise<
     throw new Error('Agent ID and source environment URL are required.');
   }
 
-  const configId = newId();
   const centralOrg = getTrackingOrgUrl();
   const sourceOrg = normalizeOrg(input.environmentUrl);
   const centralEnvironmentId = normalizeId(await initTrackingEnvironmentId());
   const sourceEnvironmentId = normalizeId(input.environmentId);
   const sourceIsCentral = Boolean(centralEnvironmentId && sourceEnvironmentId === centralEnvironmentId);
-  const initializing = configItem(configId, input, TrackingStatus.Initializing);
 
   // Preflight first so an unprepared target cannot leave an orphaned central
   // configuration in Initializing.
   await validateSourceTrackingComponents(sourceOrg);
 
+  // The source table allows one configuration per agent and environment, so
+  // reuse one that already exists (for example, from another central
+  // environment) and keep its id in step with the central copy.
+  const existingSource = sourceIsCentral
+    ? undefined
+    : await findSourceConfig(sourceOrg, input.agentId, input.environmentId);
+  const configId = existingSource?.id ?? newId();
+  const fields = configFields(input, TrackingStatus.Initializing);
+  const initializing = { [PRIMARY_KEY.config]: configId, ...fields };
+
+  // Outside the rollback: when this create fails, the central configuration
+  // (with its baseline and history) may belong to an earlier activation.
+  await createRow(centralOrg, ENTITY_SET.config, initializing);
   try {
-    await createRow(centralOrg, ENTITY_SET.config, initializing);
-    if (!sourceIsCentral) {
+    if (existingSource) {
+      await updateRow(sourceOrg, ENTITY_SET.config, configId, fields);
+    } else if (!sourceIsCentral) {
       await createRow(sourceOrg, ENTITY_SET.config, initializing);
     }
 
@@ -734,7 +848,17 @@ export async function addTrackingConfig(input: AddTrackingConfigInput): Promise<
       status: TrackingStatus.Initializing,
     };
     try {
-      await removeTrackingConfig(partialConfig);
+      if (existingSource) {
+        // Leave the existing source configuration and its outbox in place.
+        await removeCentralTrackingConfig(partialConfig);
+        await updateRow(sourceOrg, ENTITY_SET.config, configId, {
+          cat_name: existingSource.agentName,
+          cat_sourceenvironmenturl: existingSource.environmentUrl ?? null,
+          cat_statuscode: existingSource.status ?? TrackingStatus.Active,
+        });
+      } else {
+        await removeTrackingConfig(partialConfig);
+      }
     } catch (cleanupError) {
       const activationMessage =
         activationError instanceof Error ? activationError.message : 'Agent tracking activation failed.';
@@ -752,9 +876,10 @@ interface RemovalContext {
   sourceOrg: string;
   sourceConfigExists: boolean;
   centralConfigExists: boolean;
+  includeSource: boolean;
 }
 
-async function markTrackingConfigRemoved(config: TrackingConfig): Promise<RemovalContext> {
+async function markTrackingConfigRemoved(config: TrackingConfig, includeSource = true): Promise<RemovalContext> {
   const centralOrg = getTrackingOrgUrl();
   const sourceOrg = config.environmentUrl ? normalizeOrg(config.environmentUrl) : centralOrg;
   const centralEnvironmentId = normalizeId(await initTrackingEnvironmentId());
@@ -764,7 +889,7 @@ async function markTrackingConfigRemoved(config: TrackingConfig): Promise<Remova
   // Disable both copies before deleting children so the plug-in and processor
   // cannot intentionally enqueue additional work for this configuration.
   const [sourceConfigExists, centralConfigExists] = await Promise.all([
-    sourceIsCentral
+    sourceIsCentral || !includeSource
       ? Promise.resolve(false)
       : recordExists(sourceOrg, ENTITY_SET.config, PRIMARY_KEY.config, config.id),
     recordExists(centralOrg, ENTITY_SET.config, PRIMARY_KEY.config, config.id),
@@ -792,18 +917,20 @@ async function markTrackingConfigRemoved(config: TrackingConfig): Promise<Remova
     ]);
     throw statusFailure.reason;
   }
-  return { centralOrg, sourceOrg, sourceConfigExists, centralConfigExists };
+  return { centralOrg, sourceOrg, sourceConfigExists, centralConfigExists, includeSource };
 }
 
 async function cleanupTrackingConfig(config: TrackingConfig, context: RemovalContext): Promise<void> {
-  const { centralOrg, sourceOrg, sourceConfigExists, centralConfigExists } = context;
+  const { centralOrg, sourceOrg, sourceConfigExists, centralConfigExists, includeSource } = context;
   const [outboxIds, stateIds, historyIds] = await Promise.all([
-    listRelatedRecordIds(
-      sourceOrg,
-      ENTITY_SET.outbox,
-      PRIMARY_KEY.outbox,
-      `${CONFIG_LINK.lookupFilterField} eq ${config.id}`,
-    ),
+    includeSource
+      ? listRelatedRecordIds(
+          sourceOrg,
+          ENTITY_SET.outbox,
+          PRIMARY_KEY.outbox,
+          `${CONFIG_LINK.lookupFilterField} eq ${config.id}`,
+        )
+      : Promise.resolve([]),
     listRelatedRecordIds(
       centralOrg,
       ENTITY_SET.state,
@@ -849,6 +976,12 @@ export async function removeTrackingConfig(config: TrackingConfig): Promise<bool
   const context = await markTrackingConfigRemoved(config);
   startRemovalCleanup(config, context);
   return true;
+}
+
+/** Remove only the central copy of a configuration, waiting for its cleanup. */
+async function removeCentralTrackingConfig(config: TrackingConfig): Promise<void> {
+  const context = await markTrackingConfigRemoved(config, false);
+  await cleanupTrackingConfig(config, context);
 }
 
 function nextSkipToken(data: Record<string, unknown> | undefined): string | undefined {

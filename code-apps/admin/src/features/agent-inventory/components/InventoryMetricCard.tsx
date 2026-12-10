@@ -163,6 +163,10 @@ const useStyles = makeStyles({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  stackedDetail: {
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
+  },
   detailPositive: {
     color: tokens.colorPaletteGreenForeground1,
   },
@@ -392,9 +396,10 @@ export function InventoryMetricCard(props: InventoryMetricCardProps) {
                   )}
                   {props.detail && (
                     <Caption1
-                      className={props.detailIntent === 'negative'
-                        ? styles.detailNegative
-                        : styles.detailPositive}
+                      className={mergeClasses(
+                        props.detailIntent === 'negative' ? styles.detailNegative : styles.detailPositive,
+                        styles.stackedDetail,
+                      )}
                     >
                       {props.detail}
                     </Caption1>

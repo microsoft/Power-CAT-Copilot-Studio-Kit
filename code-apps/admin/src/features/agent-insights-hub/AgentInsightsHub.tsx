@@ -11,12 +11,14 @@ import {
   type SelectTabData, type SelectTabEvent,
 } from "@fluentui/react-components";
 import {
-  MoreHorizontal20Regular, QuestionCircle20Regular, DataUsage20Regular,
+  MoreHorizontal20Regular, QuestionCircle20Regular, DataUsage20Regular, Settings20Regular,
 } from "@fluentui/react-icons";
 import { useNavigate } from "react-router-dom";
 import { FilterProvider } from "./context/FilterContext";
 import { DialogProvider, useDialogContext } from "./context/DialogContext";
 import type { AgentConfiguration, TranscriptMetrics } from "./contracts/types";
+import { AGENT_INSIGHTS_HUB_SETUP } from "./contracts/setupConfig";
+import { agentDebuggerLightTheme } from "../agent-debugger/theme/agentDebuggerTheme";
 import FilterBar from "./components/FilterBar";
 import { useUsageHistory } from "./hooks/useUsageHistory";
 import GenerateMetricsDialog from "./components/dialogs/GenerateMetricsDialog";
@@ -37,6 +39,7 @@ const TranscriptsTab = lazy(() => import("./components/tabs/TranscriptsTab"));
 const UsageHistoryTab = lazy(() => import("./components/tabs/UsageHistoryTab"));
 const SyncLogsTab = lazy(() => import("./components/tabs/SyncLogsTab"));
 const TranscriptsStagingTab = lazy(() => import("./components/tabs/TranscriptsStagingTab"));
+const FeatureSetupScreen = lazy(() => import("../../shared/components/FeatureSetupScreen"));
 
 const TAB_IDS = [
   "overview", "daily-metrics", "topics", "tools", "actions",
@@ -175,6 +178,7 @@ function DialogOutlet() {
 function InsightsShell() {
   const styles = useStyles();
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [showSetup, setShowSetup] = useState(false);
   const navigate = useNavigate();
 
   const { data: usageHistoryData } = useUsageHistory();
@@ -184,6 +188,16 @@ function InsightsShell() {
   const handleTabSelect = useCallback((_: SelectTabEvent, data: SelectTabData) => {
     setActiveTab(data.value as TabId);
   }, []);
+
+  if (showSetup) {
+    return (
+      <div className={styles.root}>
+        <Suspense fallback={<Spinner label="Loading setup..." />}>
+          <FeatureSetupScreen config={AGENT_INSIGHTS_HUB_SETUP} theme={agentDebuggerLightTheme} onBack={() => setShowSetup(false)} />
+        </Suspense>
+      </div>
+    );
+  }
 
   const showFilter = !TABS_WITHOUT_FILTER.has(activeTab);
   const isOverflowTab = OVERFLOW_SET.has(activeTab);
@@ -202,6 +216,14 @@ function InsightsShell() {
               >
                 Build dashboard &amp; forecast
               </Button>
+            </Tooltip>
+            <Tooltip content="Setup" relationship="label">
+              <Button
+                appearance="transparent"
+                icon={<Settings20Regular />}
+                aria-label="Setup"
+                onClick={() => setShowSetup(true)}
+              />
             </Tooltip>
             <Tooltip content="Help" relationship="label">
               <Button

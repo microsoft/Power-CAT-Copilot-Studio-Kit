@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEvaluationResults, getEvaluationRuns, getModelHistory, getTrackedAgents } from '../model-assessment-service';
-import { listAgentsInCurrentEnv } from '../agent-discovery-service';
+import { listAgentsInEnvironment } from '../agent-discovery-service';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../../../../generated/services/MicrosoftDataverseService', () => ({
@@ -79,12 +79,12 @@ describe('complete Dataverse reads', () => {
 describe('discovery failures', () => {
   it('rejects an unsuccessful connector response instead of an empty agent list', async () => {
     mocks.list.mockResolvedValue({ success: false });
-    await expect(listAgentsInCurrentEnv()).rejects.toThrow('Failed to load bots');
+    await expect(listAgentsInEnvironment()).rejects.toThrow('Failed to load bots');
   });
 
   it('retains a genuinely empty successful discovery result', async () => {
     mocks.list.mockResolvedValue({ success: true, data: { value: [] } });
-    expect(await listAgentsInCurrentEnv()).toEqual([]);
+    expect(await listAgentsInEnvironment()).toEqual([]);
   });
 
   it('includes agents regardless of their orchestration mode', async () => {
@@ -98,6 +98,13 @@ describe('discovery failures', () => {
         ],
       },
     });
-    expect((await listAgentsInCurrentEnv()).map((agent) => agent.botId)).toEqual(['classic', 'generative', 'unset']);
+    expect((await listAgentsInEnvironment()).map((agent) => agent.botId)).toEqual(['classic', 'generative', 'unset']);
+  });
+
+  it('reads agents from the given environment, defaulting to the Kit environment', async () => {
+    mocks.list.mockResolvedValue({ success: true, data: { value: [] } });
+    await listAgentsInEnvironment();
+    await listAgentsInEnvironment('https://other.crm.dynamics.com/');
+    expect(mocks.list.mock.calls.map((call) => call[0])).toEqual(['current', 'https://other.crm.dynamics.com/']);
   });
 });

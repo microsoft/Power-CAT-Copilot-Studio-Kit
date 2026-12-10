@@ -280,31 +280,6 @@ main:has(.w-shell > .w-app) {
   color: var(--colorBrandForeground1);
 }
 
-.w-app .w-header-help.fui-Button {
-  flex: 0 0 32px;
-  width: 32px;
-  min-width: 32px;
-  max-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  max-height: 32px;
-  padding: 0;
-}
-
-.w-app .w-header-help.fui-Button:focus,
-.w-app .w-header-help.fui-Button:focus-visible {
-  border-color: transparent;
-  background: transparent;
-  color: var(--colorNeutralForeground1);
-}
-
-.w-app .w-header-help.fui-Button:hover,
-.w-app .w-header-help.fui-Button:active {
-  border-color: transparent;
-  background: var(--colorNeutralBackground3Hover);
-  color: var(--colorNeutralForeground1);
-}
-
 .fui-DialogSurface.w-json-dialog-surface {
   padding: 0;
   border: 0;

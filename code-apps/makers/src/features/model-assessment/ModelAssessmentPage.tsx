@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Breadcrumb,
@@ -11,6 +11,8 @@ import {
   CardHeader,
   CardPreview,
   Body1Strong,
+  Combobox,
+  Dropdown,
   FluentProvider,
   Menu,
   MenuItem,
@@ -20,17 +22,17 @@ import {
   MessageBar,
   MessageBarActions,
   MessageBarBody,
+  Option,
   SearchBox,
   Spinner,
   Subtitle2,
   Title2,
-  ToggleButton,
   Tooltip,
   Body1,
   makeStyles,
   tokens,
 } from '@fluentui/react-components';
-import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, QuestionCircleRegular } from '@fluentui/react-icons';
+import { ArrowLeft20Regular, ArrowSync20Regular, BookOpenRegular, ChatHelpRegular, DismissRegular, QuestionCircleRegular, SettingsRegular } from '@fluentui/react-icons';
 import {
   isRegression,
   previousModelsByAgent,
@@ -40,18 +42,25 @@ import {
   type TrackedAgentVM,
 } from './contracts/model-assessment';
 import { isComparableRun, isScoredRun } from './contracts/comparison-utils';
-import { useAgentDetail, useAssessmentData } from './hooks/useModelAssessment';
+import { useAgentDetail, useAgentEnvironments, useAssessmentData } from './hooks/useModelAssessment';
+import { dismissFinishedCheck } from './hooks/useAssessmentCheck';
+import { CURRENT_ORG, sameId, type AgentEnvironment } from './services/agent-environments';
+import { readAgentLink, withoutAgentLink, type AgentLink } from './contracts/agent-link';
 import { AgentsGrid } from './components/AgentsGrid';
 import { AgentDrawer } from './components/AgentDrawer';
 import { CompareDialog } from './components/CompareDialog';
 import { WelcomeTour, type TourStep } from './components/WelcomeTour';
 import { useFirstRunTour } from './hooks/useFirstRunTour';
 import { modelAssessmentTheme } from './theme/modelAssessmentTheme';
+import { fieldCorners } from './theme/assessmentSelectStyles';
 import { copilotStudioReviewLightTheme } from '../agent-review-tool/agents-experience/components/copilotStudioReviewTheme';
 import { MeteredActionChip } from '../../shared/components/MeteredActionChip';
 import { useFeatureTelemetry } from '../../shared/hooks/useFeatureTelemetry';
 import { AssessmentPagination } from './components/AssessmentPagination';
+import { MODEL_ASSESSMENT_SETUP } from './contracts/setup-config';
 import noResultsImage from '../../shared/assets/no-results.png?inline';
+
+const FeatureSetupScreen = lazy(() => import('../../shared/components/FeatureSetupScreen'));
 
 const DOCUMENTATION_URL = 'https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/MODEL_ASSESSMENT.md';
 const DEFAULT_PAGE_SIZE = 10;
@@ -105,7 +114,7 @@ const useStyles = makeStyles({
     width: '100%',
     boxSizing: 'border-box',
   },
-  chips: { display: 'flex', gap: tokens.spacingHorizontalXS, flexWrap: 'wrap' },
+  statusFilter: { ...fieldCorners, minWidth: '180px' },
   filters: {
     display: 'flex',
     alignItems: 'center',
@@ -117,6 +126,12 @@ const useStyles = makeStyles({
     maxWidth: '100%',
   },
   searchScope: { width: '300px', minWidth: 0, maxWidth: '100%' },
+  environmentFilter: {
+    ...fieldCorners,
+    width: '280px',
+    minWidth: 0,
+    maxWidth: '100%',
+  },
   search: { width: '100%', minWidth: 0, maxWidth: '400px', boxSizing: 'border-box' },
   gridCard: {
     padding: 0,
@@ -155,8 +170,8 @@ const useStyles = makeStyles({
   },
 });
 
-const CHIPS: Array<{ id: string; label: string }> = [
-  { id: 'all', label: 'All' },
+const STATUS_FILTERS: Array<{ id: string; label: string }> = [
+  { id: 'all', label: 'All statuses' },
   { id: 'attention', label: 'Needs attention' },
   { id: 'Critical', label: 'Critical' },
   { id: 'Warning', label: 'Warning' },
@@ -171,11 +186,21 @@ interface CompareState {
   trigger?: HTMLButtonElement;
 }
 
+/** Picker value of an environment; the Kit environment is the default. */
+const environmentKey = (environment: AgentEnvironment): string =>
+  environment.current ? CURRENT_ORG : environment.id.toLowerCase();
+
 export default function ModelAssessmentPage() {
   useFeatureTelemetry('model-assessment', 'Model Assessment');
   const styles = useStyles();
   const navigate = useNavigate();
-  const data = useAssessmentData();
+  const { data: environments = [] } = useAgentEnvironments();
+  const [environmentChoice, setEnvironmentChoice] = useState(CURRENT_ORG);
+  const [environmentInput, setEnvironmentInput] = useState<string | undefined>();
+  // A chosen environment that is no longer listed falls back to the Kit environment.
+  const environment = environments.find((env) => environmentKey(env) === environmentChoice)
+    ?? environments.find((env) => env.current);
+  const data = useAssessmentData(environment);
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -183,6 +208,12 @@ export default function ModelAssessmentPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [compare, setCompare] = useState<CompareState>({ open: false });
+  const [showSetup, setShowSetup] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // A deep link waiting for its environment, then for that environment's agents.
+  const [pendingLink, setPendingLink] = useState<AgentLink & { environmentKey?: string }>();
+  const [seenLinkSearch, setSeenLinkSearch] = useState<string>();
+  const [linkProblem, setLinkProblem] = useState<'environment' | 'agent'>();
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const comparisonReturnFocusRef = useRef<HTMLButtonElement | null>(null);
   const filtersRef = useRef<HTMLDivElement | null>(null);
@@ -195,7 +226,7 @@ export default function ModelAssessmentPage() {
   const tourSteps: TourStep[] = [
     {
       title: 'Choose an agent to assess',
-      body: 'Your eligible agents are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the search box or the regression status filter to find the one you need.',
+      body: 'Your eligible agents in the selected environment are listed here. An agent appears once it has MODELCHECK in an evaluation test set name, or a pipeline-enabled Kit configuration. Use the environment picker, the search box or the regression status filter to find the one you need.',
       target: filtersRef,
       position: 'below',
     },
@@ -231,6 +262,52 @@ export default function ModelAssessmentPage() {
     return agent ? withModelState(agent, prevByAgent.get(agent.id)) : undefined;
   }, [data.agents, selectedId, prevByAgent]);
 
+  // A deep link opens one agent's details: its environment first, then the agent once that
+  // environment's agents load. State is adjusted while rendering, as React recommends.
+  const urlLink = readAgentLink(searchParams);
+  const linkSearch = urlLink ? searchParams.toString() : undefined;
+  if (linkSearch !== seenLinkSearch) {
+    setSeenLinkSearch(linkSearch);
+    if (urlLink) {
+      setPendingLink(urlLink);
+      setLinkProblem(undefined);
+    }
+  }
+  useEffect(() => {
+    if (linkSearch) setSearchParams((params) => withoutAgentLink(params), { replace: true });
+  }, [linkSearch, setSearchParams]);
+
+  // The environment list always has the Kit environment once it has loaded.
+  if (pendingLink && !pendingLink.environmentKey && environments.length > 0) {
+    const target = pendingLink.environmentId
+      ? environments.find((env) => sameId(env.id, pendingLink.environmentId))
+      : environments.find((env) => env.current);
+    if (!target) {
+      setPendingLink(undefined);
+      setLinkProblem('environment');
+    } else {
+      const key = environmentKey(target);
+      if (key !== environmentChoice) {
+        setEnvironmentChoice(key);
+        setEnvironmentInput(undefined);
+        setSelectedId(undefined);
+        setPageIndex(0);
+      }
+      setPendingLink({ ...pendingLink, environmentKey: key });
+    }
+  } else if (
+    pendingLink?.environmentKey && !data.isLoading
+    && environment && environmentKey(environment) === pendingLink.environmentKey
+  ) {
+    setPendingLink(undefined);
+    const linked = data.isError
+      ? undefined
+      : data.agents.find((a) => sameId(a.copilotAgentId, pendingLink.agentId));
+    if (linked) setSelectedId(linked.id);
+    // A read error already has its own message.
+    else if (!data.isError) setLinkProblem('agent');
+  }
+
   const matchesFilter = (agent: TrackedAgentVM): boolean => {
     switch (filter) {
       case 'all':
@@ -261,6 +338,11 @@ export default function ModelAssessmentPage() {
       .map((a) => withModelState(a, prevByAgent.get(a.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.agents, prevByAgent, query, filter]);
+
+  const environmentQuery = environmentInput?.trim().toLowerCase();
+  const environmentOptions = environmentQuery
+    ? environments.filter((env) => env.name.toLowerCase().includes(environmentQuery))
+    : environments;
 
   // Keep the page in range when filters or refreshes shrink the list.
   const pageCount = Math.max(1, Math.ceil(filteredAgents.length / pageSize));
@@ -305,6 +387,7 @@ export default function ModelAssessmentPage() {
   };
   const closeAgentDetails = () => {
     comparisonReturnFocusRef.current = null;
+    if (selectedId) dismissFinishedCheck(selectedId);
     setSelectedId(undefined);
   };
 
@@ -324,6 +407,14 @@ export default function ModelAssessmentPage() {
       botId: agent?.copilotAgentId, agentName: agent?.name, harness: agent?.engines?.harness,
     };
   }, [compare.run, data.runs, data.results, data.history, data.agents]);
+
+  if (showSetup) {
+    return (
+      <Suspense fallback={<Spinner label="Loading setup..." />}>
+        <FeatureSetupScreen config={MODEL_ASSESSMENT_SETUP} theme={copilotStudioReviewLightTheme} onBack={() => setShowSetup(false)} />
+      </Suspense>
+    );
+  }
 
   return (
     <FluentProvider theme={modelAssessmentTheme} style={{ backgroundColor: 'transparent' }}>
@@ -369,6 +460,9 @@ export default function ModelAssessmentPage() {
           description="Running an assessment spends Copilot Credits: the agent answers each test question, and an AI prompt summarizes the results."
         />
         <div className={styles.headerActions}>
+          <Tooltip content="Setup" relationship="label" withArrow>
+            <Button appearance="subtle" icon={<SettingsRegular />} aria-label="Setup" onClick={() => setShowSetup(true)} />
+          </Tooltip>
           <Menu positioning="below-end">
             <MenuTrigger disableButtonEnhancement>
               <Tooltip content="Help" relationship="label" withArrow>
@@ -401,6 +495,38 @@ export default function ModelAssessmentPage() {
         </MessageBar>
       )}
 
+      {!data.isError && data.environmentUnavailable && (
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            Couldn&apos;t read agents from {environment?.name ?? 'this environment'}. Check that you have
+            access to it, or choose another environment.
+          </MessageBarBody>
+          <MessageBarActions>
+            <Button onClick={() => void data.refetch()}>Retry</Button>
+          </MessageBarActions>
+        </MessageBar>
+      )}
+
+      {linkProblem && (
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            {linkProblem === 'environment'
+              ? "Couldn't open the linked agent. Its environment isn't available to you."
+              : `Couldn't find the linked agent in ${environment?.name ?? 'this environment'}. It may not be eligible for Model Assessment yet, or you may not have access to it.`}
+          </MessageBarBody>
+          <MessageBarActions
+            containerAction={
+              <Button
+                appearance="transparent"
+                aria-label="Dismiss"
+                icon={<DismissRegular />}
+                onClick={() => setLinkProblem(undefined)}
+              />
+            }
+          />
+        </MessageBar>
+      )}
+
       <Card className={styles.gridCard}>
         <CardHeader header={{
           className: styles.gridHeader,
@@ -417,24 +543,45 @@ export default function ModelAssessmentPage() {
                     onClick={() => void data.refetch()}
                   />
                 </Tooltip>
-                <div className={styles.chips} role="group" aria-label="Agent status filter">
-                  {CHIPS.map((chip) => (
-                    <ToggleButton
-                      key={chip.id}
-                      size="medium"
-                      shape="circular"
-                      appearance={filter === chip.id ? 'primary' : 'outline'}
-                      isAccessible
-                      checked={filter === chip.id}
-                      onClick={() => {
-                        setFilter(chip.id);
-                        setPageIndex(0);
-                      }}
-                    >
-                      {chip.label}
-                    </ToggleButton>
+                <Dropdown
+                  className={styles.statusFilter}
+                  aria-label="Agent status filter"
+                  value={STATUS_FILTERS.find((status) => status.id === filter)?.label ?? ''}
+                  selectedOptions={[filter]}
+                  onOptionSelect={(_, d) => {
+                    setFilter(d.optionValue ?? 'all');
+                    setPageIndex(0);
+                  }}
+                >
+                  {STATUS_FILTERS.map((status) => (
+                    <Option key={status.id} value={status.id}>{status.label}</Option>
                   ))}
-                </div>
+                </Dropdown>
+                <Combobox
+                  className={styles.environmentFilter}
+                  aria-label="Environment"
+                  placeholder="Current environment"
+                  value={environmentInput ?? environment?.name ?? ''}
+                  selectedOptions={environment ? [environmentKey(environment)] : []}
+                  onChange={(e) => setEnvironmentInput(e.target.value)}
+                  onOpenChange={(_, d) => {
+                    if (!d.open) setEnvironmentInput(undefined);
+                  }}
+                  onOptionSelect={(_, d) => {
+                    setEnvironmentInput(undefined);
+                    if (!d.optionValue || d.optionValue === environmentChoice) return;
+                    setEnvironmentChoice(d.optionValue);
+                    setPendingLink(undefined);
+                    setLinkProblem(undefined);
+                    if (selectedId) dismissFinishedCheck(selectedId);
+                    setSelectedId(undefined);
+                    setPageIndex(0);
+                  }}
+                >
+                  {environmentOptions.map((env) => (
+                    <Option key={environmentKey(env)} value={environmentKey(env)}>{env.name}</Option>
+                  ))}
+                </Combobox>
                 <FluentProvider
                   theme={{ ...copilotStudioReviewLightTheme, fontFamilyBase: modelAssessmentTheme.fontFamilyBase }}
                   applyStylesToPortals={false}

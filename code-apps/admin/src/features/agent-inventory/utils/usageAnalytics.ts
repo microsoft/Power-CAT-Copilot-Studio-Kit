@@ -28,8 +28,6 @@ export interface UsageInsights {
   totalCredits: number;
   activeWeeks: number;
   averagePerActiveWeek?: number;
-  reportedUsers: number;
-  reportedUsersDifference?: number;
   primaryFeature?: UsageDistributionItem;
   primaryChannel?: UsageDistributionItem;
   trend: UsageTrendPoint[];
@@ -103,7 +101,8 @@ function distributionFor(
 }
 
 function reportingWeek(record: AgentUsageRecord, usageDate: Date) {
-  return startOfUsageWeek(parseUsageDate(record.fromDate) ?? usageDate);
+  // Source weeks may not start on Monday; keep the record's own From Date so the chart matches the records grid.
+  return parseUsageDate(record.fromDate) ?? startOfUsageWeek(usageDate);
 }
 
 function trendFor(records: AgentUsageRecord[]) {
@@ -129,6 +128,37 @@ function trendFor(records: AgentUsageRecord[]) {
         cumulativeCredits,
       };
     });
+}
+
+const MAX_TREND_TICKS = 12;
+const DAY_MS = 86_400_000;
+
+export interface UsageTrendAxis {
+  granularity: 'week' | 'month';
+  ticks: Date[];
+}
+
+/**
+ * Picks at most 12 x-axis ticks for the weekly trend: one tick per usage week when the
+ * span fits in 12 weeks, otherwise calendar-month ticks (skipping months if needed).
+ */
+export function trendAxisFor(trend: UsageTrendPoint[]): UsageTrendAxis {
+  const first = trend[0]?.date;
+  const last = trend[trend.length - 1]?.date;
+  const spanDays = first && last ? (last.getTime() - first.getTime()) / DAY_MS : 0;
+  if (!first || !last || (trend.length <= MAX_TREND_TICKS && spanDays < MAX_TREND_TICKS * 7)) {
+    return { granularity: 'week', ticks: trend.map((point) => point.date) };
+  }
+  const months: Date[] = [];
+  for (
+    let month = new Date(first.getFullYear(), first.getMonth() + (first.getDate() === 1 ? 0 : 1), 1);
+    month <= last;
+    month = new Date(month.getFullYear(), month.getMonth() + 1, 1)
+  ) {
+    months.push(month);
+  }
+  const step = Math.ceil(months.length / MAX_TREND_TICKS);
+  return { granularity: 'month', ticks: months.filter((_, index) => index % step === 0) };
 }
 
 function latestRecord(records: AgentUsageRecord[]) {
@@ -195,20 +225,6 @@ export function deriveUsageInsights(
   );
   const totalCredits = billedCredits + nonBilledCredits;
   const trend = trendFor(analysisRecords);
-  const reportedUsers = analysisRecords.reduce(
-    (sum, record) => sum + nonNegative(record.users),
-    0,
-  );
-  const previousRecords = range.comparisonAvailable
-    ? recordsInRange(records, {
-      start: range.comparisonStart,
-      endExclusive: range.comparisonEndExclusive,
-    })
-    : undefined;
-  const previousUsers = previousRecords?.reduce(
-    (sum, record) => sum + nonNegative(record.users),
-    0,
-  );
   const featureDistribution = distributionFor(
     analysisRecords,
     (record) => record.featureName,
@@ -231,8 +247,6 @@ export function deriveUsageInsights(
     totalCredits,
     activeWeeks: trend.length,
     averagePerActiveWeek: trend.length > 0 ? totalCredits / trend.length : undefined,
-    reportedUsers,
-    reportedUsersDifference: previousUsers === undefined ? undefined : reportedUsers - previousUsers,
     primaryFeature: featureDistribution[0],
     primaryChannel: channelDistribution[0],
     trend,
@@ -246,6 +260,6 @@ export function deriveUsageInsights(
     peakMonth: peakMonthFor(analysisRecords),
     invalidDateCount: invalidRecords.length,
     correctedNegativeCount: detailRecords.filter((record) =>
-      record.billedCredits < 0 || record.nonBilledCredits < 0 || record.users < 0).length,
+      record.billedCredits < 0 || record.nonBilledCredits < 0).length,
   };
 }

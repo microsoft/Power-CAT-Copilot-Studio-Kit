@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addTrackingConfig,
+  checkSourceCentralEnvironment,
   getCentralAgentMetadata,
   getAgentComponentParents,
   getAgentOwnership,
@@ -22,7 +23,7 @@ import {
 } from '../services/first-run-bootstrap-service';
 import { shouldUseLocalStore } from '../services/connection-mode';
 import { readComponentYaml } from '../services/agent-state-service';
-import { getTrackingOrgUrl, initTrackingEnvironmentId } from '../services/tracking-org';
+import { getTrackingOrgUrl } from '../services/tracking-org';
 import {
   type AddTrackingConfigInput,
   type ChangeLogEntry,
@@ -32,7 +33,6 @@ import {
 const KEYS = {
   configs: ['change-tracker', 'configs'] as const,
   trackable: ['change-tracker', 'trackable-agents'] as const,
-  environment: ['change-tracker', 'environment'] as const,
   localMode: ['change-tracker', 'local-mode'] as const,
   // Agent id alone does not identify a tracked agent: the same bot id can be
   // tracked in more than one environment, so every per-agent cache entry is
@@ -48,6 +48,8 @@ const KEYS = {
   bodies: (agentId: string | undefined) => ['change-tracker', 'bodies', agentId] as const,
   deleted: (configId: string) => ['change-tracker', 'deleted', configId] as const,
   metadata: (configId: string) => ['change-tracker', 'metadata', configId] as const,
+  centralCheck: (environmentUrl: string | undefined) =>
+    ['change-tracker', 'central-check', environmentUrl] as const,
 };
 
 export const PENDING_TRACKING_CONFIG_PREFIX = 'pending:';
@@ -61,12 +63,14 @@ export function useLocalPreviewMode() {
   });
 }
 
-/** Environment id of the Power Apps host running this feature. */
-export function useTrackingEnvironmentId() {
+/** Whether an agent's environment sends its changes to this app's environment. */
+export function useCentralEnvironmentCheck(environmentUrl: string | undefined) {
   return useQuery({
-    queryKey: KEYS.environment,
-    queryFn: initTrackingEnvironmentId,
-    staleTime: Infinity,
+    queryKey: KEYS.centralCheck(environmentUrl),
+    queryFn: () => checkSourceCentralEnvironment(environmentUrl!),
+    enabled: Boolean(environmentUrl),
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 

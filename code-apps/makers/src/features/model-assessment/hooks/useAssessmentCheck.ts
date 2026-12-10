@@ -32,6 +32,8 @@ export interface CheckSnapshot {
   requestKey?: string;
   /** Set when this check follows an assessment someone else already started. */
   joined?: { startedBy?: string };
+  /** The finished run's card was closed with the agent details. */
+  dismissed?: boolean;
 }
 
 const TERMINAL = new Set([
@@ -57,6 +59,15 @@ const listeners = new Map<string, Set<() => void>>();
 function publish(agentId: string, snapshot: CheckSnapshot) {
   snapshots.set(agentId, snapshot);
   listeners.get(agentId)?.forEach(listener => listener());
+}
+
+/**
+ * Called when the agent details close. A finished run stays on screen until then,
+ * even when the panel remounts (for example while the page data reloads).
+ */
+export function dismissFinishedCheck(agentId: string) {
+  const snapshot = snapshots.get(agentId);
+  if (snapshot?.phase === 'terminal' && !snapshot.dismissed) publish(agentId, { ...snapshot, dismissed: true });
 }
 
 /** Best-effort lookup; a failed read must not block starting an assessment. */

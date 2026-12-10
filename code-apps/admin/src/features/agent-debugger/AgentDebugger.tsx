@@ -12,15 +12,16 @@ import {
   Tab,
   TabList,
   Text,
-  Tooltip,
   Spinner,
+  Breadcrumb,
+  BreadcrumbDivider,
+  BreadcrumbItem,
   MessageBar,
   MessageBarBody,
   Dialog,
   DialogSurface,
 } from "@fluentui/react-components";
 import {
-  QuestionCircle20Regular,
   Dismiss20Regular,
   ChatMultiple20Regular,
   DocumentArrowUp20Regular,
@@ -65,7 +66,8 @@ import {
 } from "./contracts/filters";
 import type { AnalysisMeta, AnalysisTabKey } from "./contracts/workspace";
 import { dedupeOutcome } from "./utils/outcome";
-import { normalizeEnvironmentUrl, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { analysisOriginOf, debuggerCrumbs, normalizeEnvironmentUrl, opensAnalyzer, resolveDebuggerDeepLink } from "./utils/deep-link";
+import { AGENTS_HREF, CrumbButton } from "./agent-analysis/components/common";
 
 const EMPTY_META: AnalysisMeta = {
   isReady: false,
@@ -174,6 +176,10 @@ const useStyles = makeStyles({
   timeInput: {
     width: "116px",
   },
+  crumbs: {
+    marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})`,
+    marginBottom: tokens.spacingVerticalXXS,
+  },
   snapshotZone: {
     flex: "1 1 100%",
     minWidth: 0,
@@ -239,6 +245,8 @@ interface TranscriptAnalysisProps {
   botId: string;
   agentName: string;
   transcriptId: string;
+  /** Changes on every Analyze, so the same conversation is read again and newer sessions show up. */
+  requestId: number;
 }
 
 interface SnapshotAnalysisProps {
@@ -264,7 +272,21 @@ function formatDateForPicker(date?: Date | null): string {
   });
 }
 
+const AgentAnalysisPage = lazy(() => import("./agent-analysis/AgentAnalysisPage"));
+
+/** Agent Debugger: every analyzed agent across its conversations by default, or (?view=conversation, or a deep link) one conversation step by step. */
 export default function AgentDebugger() {
+  const [searchParams] = useSearchParams();
+  if (opensAnalyzer(searchParams))
+    return (
+      <Suspense fallback={<Spinner label="Loading agents" />}>
+        <AgentAnalysisPage />
+      </Suspense>
+    );
+  return <ConversationDebugger />;
+}
+
+function ConversationDebugger() {
   useFeatureTelemetry('agent-debugger-load', 'Agent Debugger');
   const [searchParams] = useSearchParams();
   const styles = useStyles();
@@ -413,6 +435,8 @@ export default function AgentDebugger() {
     [agents, isEnvironmentLoading, searchParams],
   );
   const hasDeepLinkRequest = deepLinkResolution.requestKey !== "";
+  /** The agent's analysis this conversation was opened from; the breadcrumb returns to it. */
+  const analysisOrigin = useMemo(() => analysisOriginOf(searchParams), [searchParams]);
 
   useEffect(() => {
     const { agent: matchedAgent, requestKey, conversationId } = deepLinkResolution;
@@ -440,6 +464,7 @@ export default function AgentDebugger() {
         botId: matchedAgent.botId ?? "",
         agentName: matchedAgent.name,
         transcriptId: conversationId,
+        requestId: Date.now(),
       } : null);
     }, 0);
 
@@ -906,6 +931,7 @@ export default function AgentDebugger() {
       botId: selectedAgent.botId ?? "",
       agentName: selectedAgent.name,
       transcriptId: selectedTranscriptName,
+      requestId: Date.now(),
     });
   };
 
@@ -945,6 +971,10 @@ export default function AgentDebugger() {
       : "Loading conversations..."
     : "Search or select conversation";
 
+  const crumbs = mode === "snapshot"
+    ? debuggerCrumbs(snapshotData?.botName ? { name: snapshotData.botName } : null, null, snapshotData?.conversationId ?? "")
+    : debuggerCrumbs(selectedAgent, analysisOrigin, selectedTranscriptName);
+
   const isDeepLinkLoading =
     hasDeepLinkRequest &&
     !deepLinkResolution.error &&
@@ -979,11 +1009,23 @@ export default function AgentDebugger() {
           {/* `.w-hdr-top` — no app icon precedes the title (design review). */}
           <div className="w-hdr-top">
             <div className="w-hdr-txt">
-              <h1>Agent Debugger</h1>
-              <p>
-                Analyze and visualize agent conversation transcripts, thought
-                processes and connected agents.
-              </p>
+              <Breadcrumb aria-label="Breadcrumb" className={styles.crumbs}>
+                <BreadcrumbItem>
+                  <CrumbButton href={AGENTS_HREF}>Agent Debugger</CrumbButton>
+                </BreadcrumbItem>
+                {/* With no agent selected yet, a trailing divider still marks the trail as continuing. */}
+                {crumbs.length === 0 && <BreadcrumbDivider />}
+                {crumbs.map((crumb, index) => (
+                  <React.Fragment key={index}>
+                    <BreadcrumbDivider />
+                    <BreadcrumbItem>
+                      <CrumbButton href={crumb.href} current={index === crumbs.length - 1}>
+                        {crumb.label}
+                      </CrumbButton>
+                    </BreadcrumbItem>
+                  </React.Fragment>
+                ))}
+              </Breadcrumb>
             </div>
             <Button
               type="button"
@@ -998,22 +1040,6 @@ export default function AgentDebugger() {
               <DocumentArrowUp20Regular className="w-ic" />
               {mode === "snapshot" ? "Use transcript" : "Upload snapshot"}
             </Button>
-            <Tooltip content="Help" relationship="label">
-              <Button
-                type="button"
-                appearance="transparent"
-                className="w-iconbtn w-header-help"
-                aria-label="Help"
-                icon={<QuestionCircle20Regular className="w-ic" />}
-                onClick={() =>
-                  window.open(
-                    "https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_DEBUGGER.md",
-                    "_blank",
-                    "noopener,noreferrer",
-                  )
-                }
-              />
-            </Tooltip>
           </div>
 
           {/*
@@ -1291,7 +1317,7 @@ export default function AgentDebugger() {
               {analysisProps ? (
                 analysisProps.mode === "transcript" ? (
                   <AnalysisWorkspace
-                    key={`transcript-${analysisProps.agentId}-${analysisProps.transcriptId}`}
+                    key={`transcript-${analysisProps.agentId}-${analysisProps.transcriptId}-${analysisProps.requestId}`}
                     enableAnalysisExport
                     exportActionTarget={exportActionTarget}
                     agentId={analysisProps.agentId}

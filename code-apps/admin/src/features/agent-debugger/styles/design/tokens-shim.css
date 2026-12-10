@@ -42,21 +42,23 @@
   box-sizing: border-box;
 }
 
-.w-dialog-surface button,
-.w-shell button {
+/* Breadcrumb buttons keep Fluent's own neutral, bold-when-current look, as in the Analyzer.
+   :where() keeps these selectors' specificity unchanged. */
+.w-dialog-surface button:where(:not(.fui-BreadcrumbButton)),
+.w-shell button:where(:not(.fui-BreadcrumbButton)) {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 
-.w-dialog-surface a,
-.w-shell a {
+.w-dialog-surface a:where(:not(.fui-BreadcrumbButton)),
+.w-shell a:where(:not(.fui-BreadcrumbButton)) {
   color: var(--colorBrandForegroundLink);
   text-decoration: none;
   cursor: pointer;
 }
 
-.w-dialog-surface a:hover,
-.w-shell a:hover {
+.w-dialog-surface a:where(:not(.fui-BreadcrumbButton)):hover,
+.w-shell a:where(:not(.fui-BreadcrumbButton)):hover {
   text-decoration: underline;
 }

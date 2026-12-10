@@ -45,36 +45,6 @@ export const CONFIG_LINK = {
   bindKey: 'cat_TrackingConfigurationId@odata.bind',
 } as const;
 
-/**
- * Elastic-table storage policy for cat_agentchangehistoryelastic, shared with the
- * four "Agent Change Tracker | Capture *" cloud flows so both writers behave
- * identically.
- *
- * `partitionid` is the tracking configuration id, which co-locates every change
- * row of one agent in a single logical partition. Every read of this table
- * filters on that configuration (see {@link CONFIG_LOOKUP}), so the partition key
- * matches the dominant query exactly.
- *
- * `ttlinseconds` expires a row 60 days after it is written. History is derived
- * data — the authoritative state lives in Copilot Studio and in the config row's
- * baseline — so it should not accumulate indefinitely.
- */
-export const HISTORY_STORAGE = {
-  /** Elastic logical partition key column. */
-  partitionField: 'partitionid',
-  /** Time-to-live column; Dataverse deletes the row once it elapses. */
-  ttlField: 'ttlinseconds',
-  /** Retention window applied to every new change row: 60 days. */
-  ttlSeconds: 60 * 24 * 60 * 60,
-  /**
-   * Whether reads are scoped to a single partition. Enabled once the legacy,
-   * unpartitioned history was purged (July 2026) — every row now carries a
-   * partition id, so a partition-scoped query is both correct and cheaper. Set
-   * back to `false` only if unpartitioned rows are reintroduced.
-   */
-  partitionScopedReads: true,
-} as const;
-
 export const TrackingStatus = {
   Initializing: 335350000,
   Active: 335350001,
