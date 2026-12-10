@@ -20,7 +20,7 @@ import {
   useId,
 } from "@fluentui/react-components";
 import { Add20Regular, ArrowDownload20Regular, BranchCompare20Regular, Delete20Regular } from "@fluentui/react-icons";
-import type { Benchmark, BenchmarkPrompt, PromptStats } from "../models/types";
+import type { Benchmark, BenchmarkPrompt, PromptStats, ResultsMetric } from "../models/types";
 import { BENCHMARK_STATUS_LABEL, DATA_SOURCE_LABEL, FEATURE_NAME } from "../models/types";
 import { useAgentLiveDetails, useBenchmark, useBenchmarks, useDeleteBenchmarks } from "../hooks/useResponseTime";
 import { useResponseAnalyzerRunner } from "../context/responseAnalyzerRunnerContext";
@@ -140,6 +140,8 @@ export function ResultsView({ benchmarkId, onBack, onSwitchBenchmark, onRunAgain
   const [deleting, setDeleting] = useState(false);
   // What's typed in the run picker while it's open; null = closed, showing the selected run (as Agent Debugger's picker).
   const [runQuery, setRunQuery] = useState<string | null>(null);
+  // Microsoft Copilot Harness analyses: the chart and Prompts table show response time or Copilot Credits.
+  const [metric, setMetric] = useState<ResultsMetric>("time");
 
   /** Deletes this run, then shows the agent's newest other run, or goes back to the agents when none is left. */
   const handleDelete = async () => {
@@ -191,6 +193,8 @@ export function ResultsView({ benchmarkId, onBack, onSwitchBenchmark, onRunAgain
   }
 
   const running = benchmark.status === "running";
+  const harnessCredits = benchmark.harness === "githubCopilot";
+  const shownMetric: ResultsMetric = harnessCredits ? metric : "time";
   const completeRuns = benchmark.runs.filter((r) => r.status === "complete").length;
   const runCount = benchmark.runs.length;
   const measured = rows.some((r) => r.n > 0);
@@ -396,10 +400,11 @@ export function ResultsView({ benchmarkId, onBack, onSwitchBenchmark, onRunAgain
             </MessageBar>
           )}
 
-          <RunsChart benchmark={benchmark} />
+          <RunsChart benchmark={benchmark} metric={shownMetric} onMetricChange={harnessCredits ? setMetric : undefined} />
 
           <RunsTable
             benchmark={benchmark}
+            metric={shownMetric}
             actions={
               // Standard secondary buttons, like Analyze again; Compare opens Compare runs as a full-page state of these results.
               <>
