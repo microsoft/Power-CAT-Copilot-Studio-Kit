@@ -274,6 +274,12 @@ export function effectiveDataSource(agentDefault: DataSource, chosen: DataSource
   return chosen === "transcripts" ? "transcripts" : agentDefault;
 }
 
+/**
+ * What the results chart and Prompts table show: the agent's response time, or (Microsoft Copilot Harness analyses) the
+ * Copilot Credits each call used.
+ */
+export type ResultsMetric = "time" | "credits";
+
 /** Statistics over the agent time (Application Insights or transcript) of all runs (Run000–Run008). */
 export interface PromptStats {
   n: number;

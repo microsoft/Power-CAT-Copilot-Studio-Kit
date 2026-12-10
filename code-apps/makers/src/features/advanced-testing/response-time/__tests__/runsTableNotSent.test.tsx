@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { RunsTable } from "../components/RunsTable";
-import type { Benchmark, BenchmarkStatus, PromptRunResult } from "../models/types";
+import type { Benchmark, BenchmarkStatus, PromptRunResult, ResultsMetric } from "../models/types";
 
 // The run details drawer reads transcripts through the service layer (not used here; keeps the Power Apps SDK out).
 vi.mock("../services", () => ({ responseTimeService: {}, USES_SAMPLE_DATA: true }));
@@ -38,12 +38,12 @@ function benchmark(status: BenchmarkStatus): Benchmark {
   };
 }
 
-function render(b: Benchmark) {
+function render(b: Benchmark, metric?: ResultsMetric) {
   host = document.createElement("div");
   document.body.appendChild(host);
   const r = createRoot(host);
   root = r;
-  act(() => r.render(<FluentProvider theme={webLightTheme}><RunsTable benchmark={b} /></FluentProvider>));
+  act(() => r.render(<FluentProvider theme={webLightTheme}><RunsTable benchmark={b} metric={metric} /></FluentProvider>));
   const headers = Array.from(host.querySelectorAll("thead th")).map((th) => th.textContent ?? "");
   const cells = Array.from(host.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.querySelectorAll("td")).slice(-4).map((td) => td.textContent ?? ""));
   return { headers: headers.slice(-4), cells };
@@ -128,5 +128,27 @@ describe("RunsTable Copilot Credits", () => {
     render(benchmark("completed"));
     expect(host!.textContent).not.toContain("Copilot Credits");
     expect(host!.querySelector("tfoot")).toBeNull();
+  });
+
+  it("shows each call's Copilot Credits and their statistics in the credits view, for Microsoft Copilot Harness analyses only", () => {
+    const b: Benchmark = { ...benchmark("completed"), harness: "githubCopilot" };
+    b.prompts[0].runs[0] = { ...b.prompts[0].runs[0], credits: 2 };
+    b.prompts[0].runs[1] = { ...b.prompts[0].runs[1], credits: 4 };
+    b.prompts[0].runs[2] = { ...b.prompts[0].runs[2], status: "failed" };
+    const { cells } = render(b, "credits");
+    expect(cells[0].slice(0, 3)).toEqual(["2.00", "4.00", "Failed"]);
+    expect(cells[1][0]).toBe("n/a");
+    const firstRow = host!.querySelectorAll("tbody tr")[0].querySelectorAll("td");
+    expect(firstRow[1].textContent).toBe("3.00");
+    expect(firstRow[2].textContent).toBe("1.41");
+    expect(firstRow[firstRow.length - 4].querySelector("button")?.getAttribute("aria-label")).toBe("Run000: 2.00 Copilot Credits. Show run details");
+
+    // Standard agents always show response time.
+    act(() => root?.unmount());
+    host?.remove();
+    const standard = render(benchmark("completed"), "credits");
+    expect(standard.cells[0][0]).toBe("2.00");
+    expect(host!.querySelectorAll("tbody tr")[0].querySelectorAll("td")[1].textContent).toBe("2.00");
+    expect(host!.textContent).not.toContain("Copilot Credits");
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Benchmark, BenchmarkPrompt, PromptRunResult } from "../models/types";
 import { buildBenchmarkCsv, csvCell } from "../utils/exportCsv";
 import { cancelSummary, progressSteps, runScopeSummary, testProgress } from "../utils/testProgress";
-import { computePromptStats, formatCv, formatInterval, formatRunLabel, getCvBand } from "../utils/responseTimeStats";
+import { computePromptCreditStats, computePromptStats, formatCv, formatInterval, formatRunLabel, getCvBand } from "../utils/responseTimeStats";
 
 /** `values` are agent times (App Insights or transcript); null = failed run. */
 function runs(values: (number | null)[], overrides: Partial<PromptRunResult>[] = []): PromptRunResult[] {
@@ -70,6 +70,18 @@ describe("computePromptStats", () => {
 
   it("returns empty stats when nothing was measured", () => {
     expect(computePromptStats(runs([null]))).toMatchObject({ n: 0, mean: null, cv: null, band: "insufficient" });
+  });
+});
+
+describe("computePromptCreditStats", () => {
+  it("summarizes the Copilot Credits the calls reported, without waiting for agent time or flagging slow runs", () => {
+    const stats = computePromptCreditStats(runs([3000, 2000, null, 2000], [
+      { credits: 2, agentMs: null, agentTimeStatus: "pending" }, { credits: 4 }, {}, { credits: 12 },
+    ]));
+    expect(stats).toMatchObject({ n: 3, mean: 6, median: 4, min: 2, max: 12, awaitingAgentTime: 0, outlierRunIndexes: [] });
+    expect(stats.sd).toBeCloseTo(5.2915, 4);
+    expect(stats.band).toBe("red");
+    expect(computePromptCreditStats(runs([3000]))).toMatchObject({ n: 0, mean: null, band: "insufficient" });
   });
 });
 

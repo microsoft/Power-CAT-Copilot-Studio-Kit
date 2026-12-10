@@ -21,9 +21,9 @@ import {
 } from "@fluentui/react-components";
 import { CoinStack20Regular } from "@fluentui/react-icons";
 import { NARROW_MEDIA } from "../hooks/useMediaQuery";
-import type { Benchmark, BenchmarkRun } from "../models/types";
+import type { Benchmark, BenchmarkRun, ResultsMetric } from "../models/types";
 import { DATA_SOURCE_LABEL } from "../models/types";
-import { computePromptStats, formatCredits, formatRunLabel, runCredits, totalCredits } from "../utils/responseTimeStats";
+import { computePromptCreditStats, computePromptStats, formatCredits, formatRunLabel, runCredits, totalCredits } from "../utils/responseTimeStats";
 import type { DrawerSelection } from "./RunDetailsDrawer";
 import { RunDetailsDrawer } from "./RunDetailsDrawer";
 import { RunCell } from "./RunCell";
@@ -138,15 +138,18 @@ function CreditsRow({ benchmark }: { benchmark: Benchmark }) {
 interface RunsTableProps {
   benchmark: Benchmark;
   actions?: ReactNode;
+  /** Microsoft Copilot Harness analyses: show each call's Copilot Credits instead of its response time. */
+  metric?: ResultsMetric;
 }
 
 /**
  * Results grid: one row per prompt; Mean, SD and CV, then Run000
  * to Run008 agent time in seconds; every run counts in the statistics. Slow runs (> 1.5 × median) are flagged; each run cell opens
  * Run details (its steps and the Agent Debugger link). Compare runs is a page of its own (the Compare button in `actions`).
- * Microsoft Copilot Harness analyses end with a Copilot Credits row: each run's total over all prompts.
+ * Microsoft Copilot Harness analyses end with a Copilot Credits row: each run's total over all prompts; with the credits
+ * metric, the cells and statistics are each call's Copilot Credits instead of its time.
  */
-export function RunsTable({ benchmark, actions }: RunsTableProps) {
+export function RunsTable({ benchmark, actions, metric = "time" }: RunsTableProps) {
   const styles = useStyles();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; direction: "ascending" | "descending" } | null>(null);
@@ -156,11 +159,13 @@ export function RunsTable({ benchmark, actions }: RunsTableProps) {
   const stopped = benchmark.status === "failed" || benchmark.status === "cancelled";
   // Only Run an agent (Microsoft Copilot Harness) reports the credits a call used.
   const showCredits = benchmark.harness === "githubCopilot";
+  const creditsView = showCredits && metric === "credits";
+  const statValue = (v: number | null) => (v === null ? "—" : creditsView ? formatCredits(v) : seconds(v));
 
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
     const filtered = benchmark.prompts
-      .map((prompt) => ({ prompt, stats: computePromptStats(prompt.runs) }))
+      .map((prompt) => ({ prompt, stats: creditsView ? computePromptCreditStats(prompt.runs) : computePromptStats(prompt.runs) }))
       .filter(({ prompt }) => !term || prompt.text.toLowerCase().includes(term));
     if (!sort) return filtered;
     const value = (r: (typeof filtered)[number]) => (sort.key === "prompt" ? r.prompt.text : r.stats[sort.key]);
@@ -171,17 +176,26 @@ export function RunsTable({ benchmark, actions }: RunsTableProps) {
       const cmp = typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv));
       return sort.direction === "ascending" ? cmp : -cmp;
     });
-  }, [benchmark, search, sort]);
+  }, [benchmark, search, sort, creditsView]);
   const sortBy = (key: SortKey) => setSort((prev) => ({ key, direction: prev?.key === key && prev.direction === "ascending" ? "descending" : "ascending" }));
   const sortProps = (key: SortKey) => ({ sortDirection: sort?.key === key ? sort.direction : undefined, onClick: () => sortBy(key) });
-  const info = (
+  const info = creditsView ? (
+    <ul className={styles.infoList}>
+      <li>Copilot Credits per run: what each prompt call used, as Run an agent reported it. A failed call reports none (n/a).</li>
+      <li>Mean: the average of all runs. SD: how much the runs usually differ from the mean.</li>
+      <li>CV (coefficient of variation): sample standard deviation ÷ mean of the prompt&apos;s per-run credits. It needs at least two runs. Higher means less consistent; the colour bands are ≥50% red, 25–50% amber, &lt;25% green.</li>
+      <li>Select a value to see that run&apos;s details.</li>
+      <li>Copilot Credits: each run&apos;s total, in the last row.</li>
+      <li>Switch to Response time above the chart to see the agent&apos;s response times.</li>
+    </ul>
+  ) : (
     <ul className={styles.infoList}>
       <li>Response time in seconds per run, from {DATA_SOURCE_LABEL[benchmark.dataSource]}: the whole turn, from the agent receiving the prompt until it completes the turn after its last reply.</li>
       <li>Mean: the average of all runs. SD: how much the runs usually differ from the mean.</li>
       <li>CV (coefficient of variation): sample standard deviation ÷ mean of the prompt&apos;s per-run values. It needs at least two runs. Higher means less consistent; the colour bands are ≥50% red, 25–50% amber, &lt;25% green.</li>
       <li>Flag: more than 1.5 × the prompt&apos;s median. Hourglass: the time isn&apos;t read yet. Hover over Failed, Timeout or n/a to see why.</li>
       <li>Select a time to see that run&apos;s details.</li>
-      {showCredits && <li>Copilot Credits: each run&apos;s total, in the last row.</li>}
+      {showCredits && <li>Copilot Credits: each run&apos;s total, in the last row. Switch to Copilot Credits above the chart to see each call&apos;s credits.</li>}
     </ul>
   );
 
@@ -205,9 +219,11 @@ export function RunsTable({ benchmark, actions }: RunsTableProps) {
       />
       <div className={styles.wrap}>
         <Table className={styles.table} style={{ minWidth: `${minWidth}px` }} size="small" sortable
-          aria-label={showCredits
-            ? "Agent response time per prompt and run, in seconds, then Copilot Credits per run"
-            : "Agent response time per prompt and run, in seconds"}>
+          aria-label={creditsView
+            ? "Copilot Credits per prompt and run, then Copilot Credits per run"
+            : showCredits
+              ? "Agent response time per prompt and run, in seconds, then Copilot Credits per run"
+              : "Agent response time per prompt and run, in seconds"}>
           <colgroup>
             <col />
             <col style={{ width: W.mean }} />
@@ -235,8 +251,8 @@ export function RunsTable({ benchmark, actions }: RunsTableProps) {
                 <TableCell className={mergeClasses(styles.sticky, styles.promptCell)}>
                   <span className={styles.promptText}><ClampedText text={prompt.text} lines={2} /></span>
                 </TableCell>
-                <TableCell className={styles.stat}>{seconds(stats.mean)}</TableCell>
-                <TableCell className={styles.stat}>{seconds(stats.sd)}</TableCell>
+                <TableCell className={styles.stat}>{statValue(stats.mean)}</TableCell>
+                <TableCell className={styles.stat}>{statValue(stats.sd)}</TableCell>
                 <TableCell className={mergeClasses(styles.cv, styles.divider)}>
                   <CvBadge band={stats.band} cv={stats.cv} compact />
                 </TableCell>
@@ -246,7 +262,8 @@ export function RunsTable({ benchmark, actions }: RunsTableProps) {
                   return (
                     <TableCell key={run.index} className={styles.run}>
                       <RunCell result={result} isOutlier={stats.outlierRunIndexes.includes(run.index)} runLabel={formatRunLabel(run.index)}
-                        stopped={stopped} expanded={isSelected} drawerId={drawerId} onOpen={() => setSelection({ promptIndex: prompt.index, runIndex: run.index })} />
+                        stopped={stopped} expanded={isSelected} drawerId={drawerId} metric={creditsView ? "credits" : "time"}
+                        onOpen={() => setSelection({ promptIndex: prompt.index, runIndex: run.index })} />
                     </TableCell>
                   );
                 })}

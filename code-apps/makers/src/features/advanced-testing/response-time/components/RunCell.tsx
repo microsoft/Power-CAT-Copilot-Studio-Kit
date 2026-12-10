@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Button, Tooltip, makeStyles, mergeClasses, tokens, useRestoreFocusTarget } from "@fluentui/react-components";
 import { Flag16Filled, HourglassHalf16Regular } from "@fluentui/react-icons";
-import type { PromptRunResult } from "../models/types";
-import { formatSeconds } from "../utils/responseTimeStats";
+import type { PromptRunResult, ResultsMetric } from "../models/types";
+import { formatCredits, formatSeconds } from "../utils/responseTimeStats";
 
 const REASON_MAX_CHARS = 400;
 
@@ -34,14 +34,17 @@ interface RunCellProps {
   expanded: boolean;
   drawerId: string;
   onOpen: () => void;
+  /** Show the agent time in seconds (default) or the Copilot Credits the call used (Microsoft Copilot Harness). */
+  metric?: ResultsMetric;
 }
 
 /**
- * One run's agent time in seconds; short labels so the 60 px column never overflows. A cell with a result is a button
- * (disclosure: aria-expanded / aria-controls) that opens Run details; pending and not-sent cells stay plain text. The
- * accessible name contains the visible text ("Error", "Failed", "Timeout", "n/a", the time) for speech input.
+ * One run's agent time in seconds, or its Copilot Credits; short labels so the 60 px column never overflows. A cell with a
+ * result is a button (disclosure: aria-expanded / aria-controls) that opens Run details; pending and not-sent cells stay
+ * plain text. The accessible name contains the visible text ("Error", "Failed", "Timeout", "n/a", the value) for speech
+ * input.
  */
-export function RunCell({ result, isOutlier, runLabel, stopped, expanded, drawerId, onOpen }: RunCellProps) {
+export function RunCell({ result, isOutlier, runLabel, stopped, expanded, drawerId, onOpen, metric = "time" }: RunCellProps) {
   const styles = useStyles();
   const restoreFocus = useRestoreFocusTarget();
   if (!result || result.status === "pending") {
@@ -60,6 +63,15 @@ export function RunCell({ result, isOutlier, runLabel, stopped, expanded, drawer
     content = <span className={mergeClasses(styles.muted, Boolean(result.error) && styles.reason)}>{word}</span>;
     label = `${runLabel}: ${word}`;
     reason = result.error;
+  } else if (metric === "credits") {
+    if (typeof result.credits === "number") {
+      const value = formatCredits(result.credits);
+      content = <span className={styles.value}>{value}</span>;
+      label = `${runLabel}: ${value} Copilot Credits`;
+    } else {
+      content = <span className={styles.muted}>n/a</span>;
+      label = `${runLabel}: n/a, no Copilot Credits reported`;
+    }
   } else if (result.agentMs === null && result.agentTimeStatus === "pending") {
     content = <span className={mergeClasses(styles.muted, styles.icon)}><HourglassHalf16Regular aria-hidden /></span>;
     label = `${runLabel}: awaiting agent time`;

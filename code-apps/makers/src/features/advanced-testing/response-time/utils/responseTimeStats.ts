@@ -45,16 +45,30 @@ export function getCvBand(cv: number | null, n: number, awaitingAgentTime = 0, a
 export function computePromptStats(runs: PromptRunResult[]): PromptStats {
   const successful = getSuccessfulRuns(runs);
   const measured = getMeasuredRuns(runs);
-  const values = measured.map((r) => r.agentMs as number);
+  const awaitingAgentTime = successful.filter((r) => r.agentMs === null && r.agentTimeStatus === "pending").length;
+  return summarize(runs, measured.map((r) => ({ runIndex: r.runIndex, value: r.agentMs as number })), awaitingAgentTime, true);
+}
+
+/**
+ * Per-prompt statistics over the Copilot Credits that the calls reported (Microsoft Copilot Harness): mean, median,
+ * sample SD, CV, min and max, as computePromptStats. No slow-run flags; credits aren't awaited, as Run an agent
+ * reports them with the reply.
+ */
+export function computePromptCreditStats(runs: PromptRunResult[]): PromptStats {
+  const values = runs.flatMap((r) => (typeof r.credits === "number" ? [{ runIndex: r.runIndex, value: r.credits }] : []));
+  return summarize(runs, values, 0, false);
+}
+
+function summarize(runs: PromptRunResult[], points: { runIndex: number; value: number }[], awaitingAgentTime: number, flagOutliers: boolean): PromptStats {
+  const values = points.map((p) => p.value);
   const n = values.length;
   const m = mean(values);
   const med = median(values);
   const sd = n >= 2 && m !== null ? Math.sqrt(values.reduce((s, v) => s + (v - m) ** 2, 0) / (n - 1)) : null;
   const cv = sd !== null && m !== null && m > 0 ? sd / m : null;
-  const awaitingAgentTime = successful.filter((r) => r.agentMs === null && r.agentTimeStatus === "pending").length;
   const outlierRunIndexes =
-    n >= 2 && med !== null
-      ? measured.filter((r) => (r.agentMs as number) > OUTLIER_MEDIAN_FACTOR * med).map((r) => r.runIndex)
+    flagOutliers && n >= 2 && med !== null
+      ? points.filter((p) => p.value > OUTLIER_MEDIAN_FACTOR * med).map((p) => p.runIndex)
       : [];
   return {
     n,
