@@ -131,6 +131,13 @@ describe("toBenchmark", () => {
     expect(toBenchmark(testRow({ [TEST.status]: 1, [TEST.lastError]: "old" }), []).lastError).toBeNull();
   });
 
+  it("reads the runner flow's run link saved on the run, only as an https link", () => {
+    const url = "https://make.gov.powerautomate.us/environments/env-1/solutions/sol-1/flows/flow-1/runs/run-1";
+    expect(toBenchmark(testRow({ [TEST.status]: 1, [TEST.flowRunUrl]: url }), []).flowRunUrl).toBe(url);
+    expect(toBenchmark(testRow({ [TEST.flowRunUrl]: null }), []).flowRunUrl).toBeNull();
+    expect(toBenchmark(testRow({ [TEST.flowRunUrl]: "javascript:alert(1)" }), []).flowRunUrl).toBeNull();
+  });
+
   it("takes the number of runs from the setting until the run completes, then from its completed runs", () => {
     // Running: the Number of runs setting (the runner flow read it when the run started); 9 by default.
     expect(toBenchmark(testRow(), []).runs).toHaveLength(9);

@@ -13,10 +13,8 @@ import type {
   ResponseTimeSettings,
   RunSteps,
   RunStepsTarget,
-  RunnerFlowRun,
 } from "../models/types";
 import type { AgentDebuggerApp } from "../utils/agentDebuggerLink";
-import type { AnalysisStart } from "../utils/runnerFlowRun";
 
 /**
  * Data contract for Advanced Testing › Response time. The prototype uses the mock
@@ -42,12 +40,6 @@ export interface IResponseTimeService {
   getAgentLiveDetails(agents: AgentIconTarget[]): Promise<AgentLiveDetails>;
   /** The Admin app (Agent Debugger) of the environment this app runs in; null when it isn't installed there. */
   getAgentDebuggerApp(): Promise<AgentDebuggerApp | null>;
-  /**
-   * The run of the runner flow that sent `analysis`'s prompts, in Power Automate (`others`: other recent analyses, to tell
-   * runs started close together apart). The flow's run history when the run can't be identified; null when the runner
-   * flow isn't found in the environment this app runs in.
-   */
-  getRunnerFlowRun(analysis: AnalysisStart, others: AnalysisStart[]): Promise<RunnerFlowRun | null>;
   /** Environment the app runs in; its agents are listed first when picking an agent (as in Agent Debugger). */
   getCurrentEnvironmentId(): Promise<string | null>;
   /** Global settings (environment variables): most prompts per test and runs per test. */

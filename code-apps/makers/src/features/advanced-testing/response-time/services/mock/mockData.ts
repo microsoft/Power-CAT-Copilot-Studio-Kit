@@ -198,6 +198,8 @@ function buildBenchmark(id: string, agentName: string, startIso: string, interva
     completedOn: done ? new Date(start + (DEFAULT_RUN_COUNT - 1) * intervalMinutes * 60_000 + 60_000).toISOString() : null,
     // The runner's last progress save: the end of the previous run.
     updatedOn: done ? null : new Date(start + completedRuns * intervalMinutes * 60_000).toISOString(),
+    // Saved by the runner with its first progress save; a placeholder link in the sample data.
+    flowRunUrl: completedRuns > 0 ? `https://make.powerautomate.com/environments/sample-environment/flows/sample-runner/runs/${id}` : null,
     runs, prompts,
   };
 }

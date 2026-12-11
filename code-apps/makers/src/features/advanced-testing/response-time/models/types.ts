@@ -245,17 +245,12 @@ export interface Benchmark {
   updatedOn: string | null;
   /** Failed analyses: the step that failed, its error and the flow run name (cat_lasterror). */
   lastError?: string | null;
+  /** The runner flow's run in Power Automate (cat_flowrunurl), saved with its first progress save or when it stops. */
+  flowRunUrl?: string | null;
   /** Agent configuration (in this Kit) of an Application Insights analysis, for reading run steps. */
   appInsightsConfig?: { configId: string };
   runs: BenchmarkRun[];
   prompts: BenchmarkPrompt[];
-}
-
-/** An analysis's run of its runner flow in Power Automate (the runner sends the analysis's prompts). */
-export interface RunnerFlowRun {
-  url: string;
-  /** False when the analysis's own run couldn't be identified: the link opens the flow's run history. */
-  matched: boolean;
 }
 
 export interface NewBenchmarkInput {

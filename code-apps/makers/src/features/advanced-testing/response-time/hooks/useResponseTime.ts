@@ -7,7 +7,6 @@ import type { AgentIconTarget, Benchmark, NewAgentConfigurationInput, NewBenchma
 import { DEFAULT_MAX_PROMPTS, DEFAULT_RUN_COUNT } from "../models/types";
 import { responseTimeService } from "../services";
 import { usesTypedSecret } from "../utils/agentConfigurationForm";
-import { analysisGroup } from "../utils/runnerFlowRun";
 import { markConnectionTested } from "./useConnectionTested";
 
 const root = ["advanced-testing", "response-time"] as const;
@@ -19,8 +18,6 @@ export const responseTimeKeys = {
   agentsIn: (environmentId: string) => [...root, "agents", environmentId.toLowerCase()] as const,
   environments: () => [...root, "environments"] as const,
   agentDebuggerApp: () => [...root, "agent-debugger-app"] as const,
-  /** An analysis's runner flow run: looked up again when its status or the analyses started with it change. */
-  runnerFlowRun: (id: string, status: string, groupIds: string[]) => [...root, "runner-flow-run", id, status, ...groupIds] as const,
   tests: () => [...root, "tests"] as const,
   benchmarks: () => [...root, "tests", "list"] as const,
   benchmark: (id: string) => [...root, "tests", "one", id] as const,
@@ -331,35 +328,6 @@ export function useAgentDebuggerApp() {
     queryFn: () => responseTimeService.getAgentDebuggerApp().catch(() => null),
     staleTime: Infinity,
     retry: false,
-  });
-}
-
-/**
- * A run reaches the run history in Dataverse a few minutes after it ends, and the runner flows keep running after an
- * analysis completes (they wait up to 30 minutes, then read the response times), so the link is looked up again for an hour.
- */
-const RUNNER_RUN_POLL_MS = 60_000;
-const RUNNER_RUN_RECORD_DELAY_MS = 60 * 60_000;
-
-function finishedRecently(analysis: Benchmark): boolean {
-  if (isActive(analysis)) return false;
-  const finished = Date.parse(analysis.completedOn ?? analysis.updatedOn ?? "");
-  return Number.isFinite(finished) && Date.now() - finished < RUNNER_RUN_RECORD_DELAY_MS;
-}
-
-/**
- * The run of the runner flow that sent `analysis`'s prompts, in Power Automate (`analyses`: the listed analyses, to tell
- * runs started close together apart; looked up once they're loaded). Null when the runner flow isn't found.
- */
-export function useRunnerFlowRun(analysis: Benchmark | null | undefined, analyses: Benchmark[] | undefined) {
-  const others = analysis && analyses ? analysisGroup(analysis, analyses).filter((a) => a !== analysis) : [];
-  return useQuery({
-    queryKey: responseTimeKeys.runnerFlowRun(analysis?.id ?? "", analysis?.status ?? "", others.map((a) => a.id)),
-    queryFn: () => responseTimeService.getRunnerFlowRun(analysis as Benchmark, others).catch(() => null),
-    enabled: Boolean(analysis && analyses),
-    staleTime: 5 * 60_000,
-    retry: false,
-    refetchInterval: (query) => (analysis && query.state.data?.matched === false && finishedRecently(analysis) ? RUNNER_RUN_POLL_MS : false),
   });
 }
 

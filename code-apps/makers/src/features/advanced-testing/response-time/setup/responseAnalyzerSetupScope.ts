@@ -5,7 +5,7 @@
 import type { SetupScope } from "../../setup/contracts/types";
 import { REQUIRED_CRS } from "../../setup/services/connectionReferenceService";
 import { MAX_PROMPTS_LIMITS, RUN_COUNT_LIMITS } from "../models/types";
-import { ENRICH_FLOW_NAME, RUNNER_FLOW_NAMES, SETTINGS_ENV_VARS } from "../services/dataverse/schema";
+import { SETTINGS_ENV_VARS } from "../services/dataverse/schema";
 
 export const RESPONSE_ANALYZER_SETUP_SCOPE: SetupScope = {
   id: "response-analyzer",
@@ -26,10 +26,10 @@ export const RESPONSE_ANALYZER_SETUP_SCOPE: SetupScope = {
     },
   ],
   flows: [
-    RUNNER_FLOW_NAMES.standard,
-    RUNNER_FLOW_NAMES.githubCopilot,
+    "Response Analyzer | Execute Runs Standard Harness",
+    "Response Analyzer | Execute Runs Copilot Harness",
     // Child flow of the standard harness runner (reads the agent times); it must be on for the runner to run.
-    ENRICH_FLOW_NAME,
+    "Response Analyzer | Enrich Agent Time (Child)",
   ],
   // Same wording as the environment variable definitions in the ResponseAnalyzer solution.
   environmentVariableLabels: {

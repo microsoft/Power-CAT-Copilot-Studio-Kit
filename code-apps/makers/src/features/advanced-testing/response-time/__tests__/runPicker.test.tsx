@@ -28,6 +28,7 @@ const cancelled: Benchmark = {
 const noEvents: Benchmark = {
   ...run("r5", "2026-12-02T05:45:00Z"),
   completedOn: "2026-12-02T05:52:10Z",
+  flowRunUrl: "https://make.powerautomate.com/environments/env-1/solutions/sol-1/flows/flow-1/runs/run-5",
   appInsightsConfig: { configId: "cfg-1" },
   runs: [0, 1].map((index) => ({ index, status: "complete" as const, startedOn: "2026-12-02T05:45:00Z" })),
   prompts: [0, 1].map((index) => ({ index, text: `Prompt ${index}`, source: "manual" as const, runs: [0, 1].map((runIndex) => ({
@@ -43,9 +44,6 @@ vi.mock("../services", () => ({
     listBenchmarks: async () => runs,
     getAgentLiveDetails: async () => ({ icons: {}, names: {} }),
     deleteBenchmarks: async () => 1,
-    getRunnerFlowRun: async (analysis: Benchmark) => (analysis.id === "r5"
-      ? { url: "https://make.powerautomate.com/environments/env-1/flows/flow-1/runs/run-5", matched: true }
-      : { url: "https://make.powerautomate.com/environments/env-1/flows/flow-1/runs", matched: false }),
   },
 }));
 vi.mock("../../../../shared/utils/mda-navigation", () => ({ buildMdaUrl: (params: string) => `https://kit.crm.dynamics.com/main.aspx?${params}`, navigateToMda: vi.fn() }));
@@ -165,7 +163,8 @@ describe("Results without agent time", () => {
   it("links to the run of the flow that sent the prompts with an icon after Completed on, named on hover", async () => {
     const container = await renderResults("r5");
     const link = linkStartingWith(container, "Open flow run");
-    expect(link?.getAttribute("href")).toBe("https://make.powerautomate.com/environments/env-1/flows/flow-1/runs/run-5");
+    // The link the runner flow saved on the run, shown with the run (no lookup).
+    expect(link?.getAttribute("href")).toBe("https://make.powerautomate.com/environments/env-1/solutions/sol-1/flows/flow-1/runs/run-5");
     expect(link?.getAttribute("target")).toBe("_blank");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     // Only the icon, right after the completion time (no separator); its hidden text names it for screen readers.
@@ -180,9 +179,9 @@ describe("Results without agent time", () => {
     expect(tooltips()).toContain("Open flow run");
   }, 60_000);
 
-  it("links to the flow's run history when the run's flow run isn't identified", async () => {
+  it("shows no flow run icon when the runner flow hasn't saved its link", async () => {
     const container = await renderResults("r4");
-    expect(linkStartingWith(container, "Open flow run history")?.getAttribute("href")).toBe("https://make.powerautomate.com/environments/env-1/flows/flow-1/runs");
+    expect(linkStartingWith(container, "Open flow run")).toBeUndefined();
   }, 60_000);
 });
 

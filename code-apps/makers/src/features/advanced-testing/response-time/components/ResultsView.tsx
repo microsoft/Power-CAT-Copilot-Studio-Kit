@@ -232,7 +232,7 @@ export function ResultsView({ benchmarkId, onBack, onSwitchBenchmark, onRunAgain
           {/* Where this run's response times come from and when all its prompts were sent; the start time is in the run picker. */}
           <Caption1 className={styles.sources}>
             Evaluated using {source}{benchmark.completedOn ? `. Completed on ${formatDateTime(benchmark.completedOn)}` : ""}
-            <RunnerFlowRunLink analysis={benchmark} analyses={allBenchmarks} />
+            {benchmark.flowRunUrl && <RunnerFlowRunLink url={benchmark.flowRunUrl} />}
           </Caption1>
         </div>
         <div className={mergeClasses(styles.headerActions, styles.headerActionsNarrow)}>

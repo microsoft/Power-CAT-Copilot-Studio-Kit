@@ -140,7 +140,7 @@ The build uses Vite 8.2.0 with Rolldown and `@vitejs/plugin-react` 6.0.5. The ty
 
 `npm test` runs the tests of the Agent Review Tool, Model Assessment, Advanced Testing, and Request Center features. For the test files, see `vitest.config.ts`.
 
-The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5281 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
+The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5271 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
 
 ## Deploy a development copy
 
@@ -268,11 +268,9 @@ Some links open `copilotstudio.preview.microsoft.com` in a new browser tab. The 
 
 ### Links to Power Automate
 
-On the results page of Response Analyzer, the **Open flow run** icon after the completion time opens the run of the flow that sent the prompts. The icon opens Power Automate in a new browser tab. The URL has the environment ID of the app, the flow ID, and the name of the run. The link uses the Power Automate host of the cloud in the `cat_PowerAutomateEndpoint` environment variable.
+On the results page of Response Analyzer, the **Open flow run** icon after the completion time opens the run of the flow that sent the prompts. The icon opens Power Automate in a new browser tab.
 
-For a failed analysis, the app gets the name of the run from the error that the flow saved. For other analyses, the app reads the **Flow Run** table (cloud flow run history in Dataverse) in the environment of the app, and finds the run by its start time. If the app cannot find the run, the tooltip of the icon is **Open flow run history**, and the icon opens the run history of the flow.
-
-The Flow Run table has a run only a few minutes after the run ends. After an analysis completes, its flow can run for up to 1 hour more to read the response times. Until then, the icon opens the run history of the flow.
+The flow saves the link in the **Flow Run URL** column of the **Response Analyzer Run** row when it saves the progress of a run, and when the analysis stops. The link has the environment and the flow that run the analysis, and the name of the run. The flow uses the Power Automate host of the cloud in the `cat_PowerAutomateEndpoint` environment variable, as other flows of the Kit do. The icon shows when the link is saved, after the first run is done.
 
 ## Known issues
 

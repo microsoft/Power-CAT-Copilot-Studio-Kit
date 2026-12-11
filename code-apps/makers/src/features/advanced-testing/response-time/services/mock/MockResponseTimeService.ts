@@ -17,7 +17,6 @@ import type {
   ResponseTimeSettings,
   RunSteps,
   RunStepsTarget,
-  RunnerFlowRun,
 } from "../../models/types";
 import type { AgentDebuggerApp } from "../../utils/agentDebuggerLink";
 import { DEFAULT_MAX_PROMPTS, DEFAULT_RUN_COUNT, WAIT_BETWEEN_RUNS_MINUTES, effectiveDataSource } from "../../models/types";
@@ -46,11 +45,6 @@ export class MockResponseTimeService implements IResponseTimeService {
   /** Sample data has no environment; a placeholder Admin app keeps the Agent Debugger link visible for review. */
   getAgentDebuggerApp(): Promise<AgentDebuggerApp | null> {
     return delay({ playUrl: "https://apps.powerapps.com/play/e/sample-environment/app/sample-admin-app" }, 100);
-  }
-
-  /** Sample tests have no runner flow run; a placeholder keeps the link visible for review. */
-  getRunnerFlowRun(): Promise<RunnerFlowRun | null> {
-    return delay({ url: "https://make.powerautomate.com/environments/sample-environment/flows/sample-runner/runs/sample-run", matched: true }, 100);
   }
 
   listBenchmarks() {

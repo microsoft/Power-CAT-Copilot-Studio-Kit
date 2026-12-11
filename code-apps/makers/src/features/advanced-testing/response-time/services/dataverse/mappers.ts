@@ -44,10 +44,12 @@ const AGENT_TIME_STATUS_BY_CODE = invert<AgentTimeStatus>(AGENT_TIME_STATUS_CODE
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
+/** A saved link, only when it's an https URL (it's opened from the page). */
+const httpsUrl = (v: string | null): string | null => (v && /^https:\/\/[^\s]+$/i.test(v.trim()) ? v.trim() : null);
 
 export const TEST_SELECT: string[] = [
   TEST.id, TEST.name, TEST.agentConfigLookup, TEST.agentName, TEST.agentId, TEST.environmentId, TEST.environmentUrl, TEST.agentHarness,
-  TEST.dataSource, TEST.promptsJson, TEST.status, TEST.startedOn, TEST.modifiedOn, TEST.completedRuns, TEST.completedOn, TEST.lastError,
+  TEST.dataSource, TEST.promptsJson, TEST.status, TEST.startedOn, TEST.modifiedOn, TEST.completedRuns, TEST.completedOn, TEST.lastError, TEST.flowRunUrl,
 ];
 
 export const RESULT_SELECT: string[] = [
@@ -191,6 +193,7 @@ export function toBenchmark(test: TestRow, results: ResultRow[], settingRunCount
     // While running: the runner's last progress save (it waits WAIT_BETWEEN_RUNS_MINUTES after it before the next run).
     updatedOn: status === "running" ? str(test[TEST.modifiedOn]) : null,
     lastError: status === "failed" ? shortServiceText(str(test[TEST.lastError]) ?? "") || null : null,
+    flowRunUrl: httpsUrl(str(test[TEST.flowRunUrl])),
     appInsightsConfig: appInsightsConfigOf(test),
     runs,
     prompts,

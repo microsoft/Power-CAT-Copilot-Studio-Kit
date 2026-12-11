@@ -24,7 +24,6 @@ import type {
   ResponseTimeSettings,
   RunSteps,
   RunStepsTarget,
-  RunnerFlowRun,
 } from "../../models/types";
 import { DEFAULT_RUN_COUNT, environmentIdOf, notRunnableMessage } from "../../models/types";
 import type { IResponseTimeService } from "../IResponseTimeService";
@@ -40,9 +39,7 @@ import { discoverRecentPrompts, evaluationPrompts, kitTestSetPrompts, listEvalua
 import { loadComponentNames } from "./agentComponents";
 import { loadAgentDebuggerApp } from "./agentDebuggerApp";
 import type { AgentDebuggerApp } from "../../utils/agentDebuggerLink";
-import type { AnalysisStart } from "../../utils/runnerFlowRun";
 import { loadAppInsightsRunSteps } from "./runAppInsights";
-import { loadRunnerFlowRun } from "./runnerFlowRun";
 import { loadRunSteps } from "./runTranscripts";
 import { RESULT, RESULT_ENTITY_SET, TEST, TEST_ENTITY_SET, TEST_STATUS_CODE } from "./schema";
 
@@ -122,10 +119,6 @@ export class DataverseResponseTimeService implements IResponseTimeService {
   getAgentLiveDetails(agents: AgentIconTarget[]): Promise<AgentLiveDetails> { return loadAgentLiveDetails(agents); }
 
   getAgentDebuggerApp(): Promise<AgentDebuggerApp | null> { return loadAgentDebuggerApp(); }
-
-  getRunnerFlowRun(analysis: AnalysisStart, others: AnalysisStart[]): Promise<RunnerFlowRun | null> {
-    return this.getCurrentEnvironmentId().then((environmentId) => (environmentId ? loadRunnerFlowRun(environmentId, analysis, others) : null));
-  }
 
   getCurrentEnvironmentId(): Promise<string | null> {
     return getContext().then((ctx) => ctx.app.environmentId ?? null).catch(() => null);
