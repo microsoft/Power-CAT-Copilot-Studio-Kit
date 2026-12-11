@@ -140,7 +140,7 @@ The build uses Vite 8.2.0 with Rolldown and `@vitejs/plugin-react` 6.0.5. The ty
 
 `npm test` runs the tests of the Agent Review Tool, Model Assessment, Advanced Testing, and Request Center features. For the test files, see `vitest.config.ts`.
 
-The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5279 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
+The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5281 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
 
 ## Deploy a development copy
 
@@ -268,11 +268,11 @@ Some links open `copilotstudio.preview.microsoft.com` in a new browser tab. The 
 
 ### Links to Power Automate
 
-On the results page of Response Analyzer, **Open flow run** opens the run of the flow that sent the prompts. The link opens Power Automate in a new browser tab. The URL has the environment ID of the app, the flow ID, and the name of the run. The link uses the Power Automate host of the cloud in the `cat_PowerAutomateEndpoint` environment variable.
+On the results page of Response Analyzer, the **Open flow run** icon after the completion time opens the run of the flow that sent the prompts. The icon opens Power Automate in a new browser tab. The URL has the environment ID of the app, the flow ID, and the name of the run. The link uses the Power Automate host of the cloud in the `cat_PowerAutomateEndpoint` environment variable.
 
-For a failed analysis, the app gets the name of the run from the error that the flow saved. For other analyses, the app reads the **Flow Run** table (cloud flow run history in Dataverse) in the environment of the app, and finds the run by its start time. If the app cannot find the run, the link is **Open flow run history** and opens the run history of the flow.
+For a failed analysis, the app gets the name of the run from the error that the flow saved. For other analyses, the app reads the **Flow Run** table (cloud flow run history in Dataverse) in the environment of the app, and finds the run by its start time. If the app cannot find the run, the tooltip of the icon is **Open flow run history**, and the icon opens the run history of the flow.
 
-The Flow Run table has a run only a few minutes after the run ends. After an analysis completes, its flow can run for up to 1 hour more to read the response times. Until then, the link is **Open flow run history**.
+The Flow Run table has a run only a few minutes after the run ends. After an analysis completes, its flow can run for up to 1 hour more to read the response times. Until then, the icon opens the run history of the flow.
 
 ## Known issues
 

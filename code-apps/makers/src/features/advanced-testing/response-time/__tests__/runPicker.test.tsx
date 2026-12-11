@@ -162,14 +162,22 @@ describe("Results without agent time", () => {
     expect(container.textContent).not.toContain("Completed on");
   }, 60_000);
 
-  it("links to the run of the flow that sent the prompts, after Completed on", async () => {
+  it("links to the run of the flow that sent the prompts with an icon after Completed on, named on hover", async () => {
     const container = await renderResults("r5");
     const link = linkStartingWith(container, "Open flow run");
-    expect(link?.textContent).toBe("Open flow run in Power Automate (opens in a new tab)");
     expect(link?.getAttribute("href")).toBe("https://make.powerautomate.com/environments/env-1/flows/flow-1/runs/run-5");
     expect(link?.getAttribute("target")).toBe("_blank");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(container.textContent).toContain(`Completed on ${formatDateTime("2026-12-02T05:52:10Z")} · Open flow run in Power Automate`);
+    // Only the icon, right after the completion time (no separator); its hidden text names it for screen readers.
+    expect(link?.querySelector("svg")).not.toBeNull();
+    expect(link?.parentElement?.textContent).toBe(
+      `Evaluated using Application Insights. Completed on ${formatDateTime("2026-12-02T05:52:10Z")}Open flow run in Power Automate (opens in a new tab)`);
+    // Hovering the icon shows its name.
+    const tooltips = () => Array.from(document.querySelectorAll('[role="tooltip"]'), (t) => t.textContent);
+    expect(tooltips()).not.toContain("Open flow run");
+    act(() => { link?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(tooltips()).toContain("Open flow run");
   }, 60_000);
 
   it("links to the flow's run history when the run's flow run isn't identified", async () => {
