@@ -2,7 +2,7 @@ import type { SkillSecuritySummary } from '../skill-risk/skillRiskLogic';
 
 export type InventoryChoice = 'yes' | 'no' | 'na' | 'unknown';
 export type AgentStatus = 'Available' | 'Blocked' | 'Draft' | 'NA' | 'Unknown';
-export type AgentPoweredBy = 'Copilot Chat' | 'GitHub Copilot' | 'Standard' | 'Unknown';
+export type AgentPoweredBy = 'Copilot Chat' | 'Microsoft Copilot' | 'Standard' | 'Unknown';
 export type AgentInventoryView =
   | 'no-authentication'
   | 'draft'

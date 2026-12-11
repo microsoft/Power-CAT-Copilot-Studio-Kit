@@ -568,16 +568,16 @@ export default function AgentInventorySettingsScreen() {
             <div className={styles.optionSection}>
               <div className={styles.switchRow}>
                 <span className={styles.switchCopy}>
-                  <Body1>Enable AI-generated description for GitHub Copilot agents</Body1>
+                  <Body1>Enable AI-generated description for Microsoft Copilot agents</Body1>
                   <span className={styles.switchDescription} id="ai-generated-description-description">
                     <Info16Regular className={styles.guidanceIcon} aria-hidden="true" />
-                    <Caption1>Use AI to generate description for GitHub Copilot agent in the agent details page.</Caption1>
+                    <Caption1>Use AI to generate description for Microsoft Copilot agent in the agent details page.</Caption1>
                   </span>
                 </span>
                 <Switch
                   checked={draft.settings.aiGeneratedDescription}
                   onChange={(_, data) => updateSettings({ aiGeneratedDescription: data.checked })}
-                  aria-label="Enable AI-generated description for GitHub Copilot agents"
+                  aria-label="Enable AI-generated description for Microsoft Copilot agents"
                   aria-describedby="ai-generated-description-description"
                 />
               </div>

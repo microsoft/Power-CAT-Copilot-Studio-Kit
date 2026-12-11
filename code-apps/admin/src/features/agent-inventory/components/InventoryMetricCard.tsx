@@ -15,7 +15,7 @@ import type { DistributionItem } from '../contracts/types';
 import { useAgentInventorySurfaceStyles } from '../styles/surfaceStyles';
 
 const AGENT_TYPE_COLORS = ['#637CEF', '#E3008C', '#2AA0A4'];
-const AGENT_TYPE_ORDER = ['Standard', 'GitHub Copilot', 'Copilot Chat'];
+const AGENT_TYPE_ORDER = ['Standard', 'Microsoft Copilot', 'Copilot Chat'];
 const AGENT_TYPE_DONUT_SIZE = 56;
 const AGENT_TYPE_DONUT_STROKE = 7;
 

@@ -291,7 +291,7 @@ function publishedValue(date?: string, publishedBy?: string) {
 }
 
 function platformValue(poweredBy?: string) {
-  if (poweredBy === 'Standard' || poweredBy === 'GitHub Copilot') return 'Copilot Studio';
+  if (poweredBy === 'Standard' || poweredBy === 'Microsoft Copilot') return 'Copilot Studio';
   if (poweredBy === 'Copilot Chat') return 'Microsoft 365 Copilot';
   return 'Unknown';
 }
@@ -436,7 +436,7 @@ export function AgentOverviewTab({
               ? (
                 <span className={styles.generatingDescription}>
                   <Spinner size="tiny" />
-                  <Caption1>Generating description for GitHub Copilot agent..</Caption1>
+                  <Caption1>Generating description for Microsoft Copilot agent..</Caption1>
                 </span>
               )
               : descriptionText

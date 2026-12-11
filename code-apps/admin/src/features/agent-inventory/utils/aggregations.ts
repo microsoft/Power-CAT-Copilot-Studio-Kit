@@ -18,7 +18,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const AGENT_TYPE_MAPPINGS = [
   { poweredBy: 'Copilot Chat', label: 'Copilot Chat' },
   { poweredBy: 'Standard', label: 'Standard' },
-  { poweredBy: 'GitHub Copilot', label: 'GitHub Copilot' },
+  { poweredBy: 'Microsoft Copilot', label: 'Microsoft Copilot' },
 ] as const;
 
 const CAPABILITY_DEFINITIONS: Array<{

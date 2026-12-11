@@ -460,7 +460,7 @@ const useStyles = makeStyles({
 
 function AgentInventoryTitle() {
   const styles = useStyles();
-  const creditsDescription = `Copilot Credits are used when the AI-generated description setting is enabled and you view a GitHub Copilot agent's details page. Syncing agents does not consume Copilot Credits.`;
+  const creditsDescription = `Copilot Credits are used when the AI-generated description setting is enabled and you view a Microsoft Copilot agent's details page. Syncing agents does not consume Copilot Credits.`;
 
   return (
     <div className={styles.titleRow}>

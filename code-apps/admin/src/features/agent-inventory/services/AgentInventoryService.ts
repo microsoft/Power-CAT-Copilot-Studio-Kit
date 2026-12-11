@@ -59,12 +59,12 @@ function status(value: number | undefined): AgentStatus {
 
 function poweredBy(code: number | undefined, name?: string): AgentPoweredBy {
   if (code === 0) return 'Copilot Chat';
-  if (code === 1) return 'GitHub Copilot';
+  if (code === 1) return 'Microsoft Copilot';
   if (code === 2) return 'Standard';
 
   const normalized = name?.replace(/[^a-z0-9]/gi, '').toLowerCase();
   if (normalized === 'copilotchat') return 'Copilot Chat';
-  if (normalized === 'githubcopilot') return 'GitHub Copilot';
+  if (normalized === 'githubcopilot' || normalized === 'microsoftcopilot') return 'Microsoft Copilot';
   if (normalized === 'standard') return 'Standard';
   return 'Unknown';
 }

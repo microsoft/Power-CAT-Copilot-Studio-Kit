@@ -8,7 +8,7 @@ import type { AgentInventoryRecord } from '../contracts/types';
  * Fetches an AI-generated description for an agent only when the Agent Inventory
  * "AI-generated description" setting is on (default on when unset or when no
  * settings record exists), the agent has no stored description, is a GitHub
- * Copilot agent (`poweredBy === 'GitHub Copilot'`), and has authored
+ * Copilot agent (`poweredBy === 'Microsoft Copilot'`), and has authored
  * instructions. When the setting is off, a stored description exists, or the
  * agent is not eligible, the query is disabled so no AI Builder call is made.
  */
@@ -28,7 +28,7 @@ export function useAgentGeneratedDescription(agent: AgentInventoryRecord) {
   const enabled =
     aiDescriptionEnabled &&
     !hasStoredDescription &&
-    agent.poweredBy === 'GitHub Copilot' &&
+    agent.poweredBy === 'Microsoft Copilot' &&
     instructions.length > 0;
 
   return useQuery({
