@@ -96,10 +96,6 @@ export const AGENT_INVENTORY_VIEWS: Record<AgentInventoryView, AgentViewDefiniti
     label: 'Agents without an assigned owner',
     predicate: (record) => record.hasSystemAdminAccess === 'yes' && isMissingOwner(record),
   },
-  'web-search-enabled': {
-    label: 'Agents with web search enabled',
-    predicate: (record) => isYesChoice(record.capabilities.webSearchEnabled),
-  },
   'capability-generative-ai': {
     label: 'Agents using generative AI',
     predicate: (record) => isYesChoice(record.capabilities.usesGenAI),

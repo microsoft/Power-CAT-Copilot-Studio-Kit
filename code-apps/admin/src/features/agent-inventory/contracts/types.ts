@@ -1,3 +1,5 @@
+import type { SkillSecuritySummary } from '../skill-risk/skillRiskLogic';
+
 export type InventoryChoice = 'yes' | 'no' | 'na' | 'unknown';
 export type AgentStatus = 'Available' | 'Blocked' | 'Draft' | 'NA' | 'Unknown';
 export type AgentPoweredBy = 'Copilot Chat' | 'Microsoft Copilot' | 'Standard' | 'Unknown';
@@ -10,7 +12,6 @@ export type AgentInventoryView =
   | 'test-not-configured'
   | 'unmanaged'
   | 'missing-owner'
-  | 'web-search-enabled'
   | 'capability-generative-ai'
   | 'capability-knowledge-sources'
   | 'capability-tools-actions'
@@ -131,6 +132,7 @@ export interface AgentInventoryRecord {
 export interface AgentUsageRecord {
   id: string;
   sourceName?: string;
+  agentDetailsId?: string;
   agentId?: string;
   environmentId?: string;
   featureName?: string;
@@ -139,6 +141,7 @@ export interface AgentUsageRecord {
   toDate?: string;
   billedCredits: number;
   nonBilledCredits: number;
+  users: number;
   toolInvoked?: string;
   knowledgeSources?: string;
   llmModel?: string;
@@ -186,6 +189,7 @@ export interface AgentWatchRow {
   environment: string;
   poweredBy: string;
   billedCredits: number;
+  creditsPerUser?: number;
   lastUsage?: string;
   riskSignal: string;
 }
@@ -271,9 +275,13 @@ export interface AgentUsageSummary {
   totalActions: number;
   billedCredits: number;
   nonBilledCredits: number;
+  reportedUsers: number;
+  creditsPerUser: number;
   totalActionsChange?: number;
   billedCreditsChange?: number;
   nonBilledCreditsChange?: number;
+  usersChange?: number;
+  creditsPerUserChange?: number;
   lastUsage?: string;
   trend: { date: Date; billed: number; total: number }[];
   byFeature: AgentUsageFeature[];
@@ -292,8 +300,11 @@ export interface AgentMetadataRow {
 export interface AgentOverviewModel {
   agent: AgentInventoryRecord;
   governance: GovernancePostureItem[];
+  /** Skill security check for GitHub Copilot agents with skills, computed when the detail page opens. */
+  skillSecurity: SkillSecuritySummary;
   billedCredits: number;
   nonBilledCredits: number;
+  reportedUsers: number;
   lastUsage?: string;
   usageTrend: { date: Date; credits: number }[];
   enabledCapabilities: string[];

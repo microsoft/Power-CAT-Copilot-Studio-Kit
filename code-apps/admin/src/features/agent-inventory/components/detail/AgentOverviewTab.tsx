@@ -303,6 +303,7 @@ function formatCredits(value: number) {
 const usageSnapshotColumns: BasicDataGridColumn<AgentUsageRecord>[] = [
   { key: 'usageDate', label: 'Week', width: '116px', sortable: true, render: formatUsageWeekLabel, searchValue: formatUsageWeekLabel },
   { key: 'featureName', label: 'Feature', width: '170px', sortable: true, render: (row) => row.featureName || '-' },
+  { key: 'users', label: 'Users', width: '72px', sortable: true, alignment: 'end', render: (row) => row.users.toLocaleString() },
   { key: 'billedCredits', label: 'Billed credits', width: '120px', sortable: true, alignment: 'end', render: (row) => row.billedCredits.toLocaleString() },
   { key: 'nonBilledCredits', label: 'Non-billed credits', width: '140px', sortable: true, alignment: 'end', render: (row) => row.nonBilledCredits.toLocaleString() },
 ];
@@ -477,12 +478,12 @@ export function AgentOverviewTab({
           </div>
           <GovernanceGroup
             title="Security and authentication"
-            items={model.governance.slice(0, 2)}
+            items={model.governance.slice(0, 3)}
             styles={styles}
           />
           <GovernanceGroup
             title="Readiness and activity"
-            items={model.governance.slice(2)}
+            items={model.governance.slice(3)}
             styles={styles}
           />
         </div>
@@ -580,6 +581,10 @@ export function AgentOverviewTab({
                   <div className={styles.highlight}>
                     <Caption1>Peak activity</Caption1>
                     <Body1Strong>{model.usage.peakActivity || 'Not available'}</Body1Strong>
+                  </div>
+                  <div className={styles.highlight}>
+                    <Caption1>Credits per user</Caption1>
+                    <Body1Strong>{formatCredits(model.usage.creditsPerUser)}</Body1Strong>
                   </div>
                   <div className={styles.highlight}>
                     <Caption1>Growth vs. prior period</Caption1>

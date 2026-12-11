@@ -22,6 +22,8 @@ import {
   DocumentBulletListRegular,
   LayerRegular,
   Info16Regular,
+  ShieldErrorRegular,
+  ShieldRegular,
 } from '@fluentui/react-icons';
 import { useAgentOverview } from '../hooks/useAgentOverview';
 import { PageLoader } from '../../../shared/components/PageLoader';
@@ -30,10 +32,12 @@ import type { ActionCompletionSummary } from '../services/actionCompletionServic
 import { AgentOverviewTab } from '../components/detail/AgentOverviewTab';
 import { AgentUsageTab } from '../components/detail/AgentUsageTab';
 import { AgentMetadataTab } from '../components/detail/AgentMetadataTab';
+import { AgentSkillRiskTab } from '../components/detail/AgentSkillRiskTab';
+import { hasCheckedSkills } from '../skill-risk/skillRiskLogic';
 
 const ComponentsTab = lazy(() => import('../components/detail/ComponentsTab'));
 
-type AgentDetailTab = 'overview' | 'components' | 'usage' | 'metadata';
+type AgentDetailTab = 'overview' | 'components' | 'usage' | 'metadata' | 'skillRisk';
 
 const useStyles = makeStyles({
   page: {
@@ -95,9 +99,13 @@ export default function AgentOverviewScreen() {
   const { dispatchToast } = useToastController(toasterId);
   const showComponents = model?.components.some(section => section.items.length > 0) ?? false;
   const showUsage = (usageQuery.data?.length ?? 0) > 0;
+  // Skill risk review tab whenever a GitHub Copilot agent has skills; the alert only when one is flagged.
+  const showSkillRisk = model ? hasCheckedSkills(model.skillSecurity) : false;
+  const skillRiskFlagged = model?.skillSecurity.status === 'risk';
   const activeTab: AgentDetailTab =
     (selectedTab === 'components' && !showComponents) ||
-    (selectedTab === 'usage' && !showUsage)
+    (selectedTab === 'usage' && !showUsage) ||
+    (selectedTab === 'skillRisk' && !showSkillRisk)
       ? 'overview'
       : selectedTab;
 
@@ -184,6 +192,8 @@ export default function AgentOverviewScreen() {
     );
   } else if (activeTab === 'metadata') {
     tabContent = <AgentMetadataTab rows={model.metadata} />;
+  } else if (activeTab === 'skillRisk') {
+    tabContent = <AgentSkillRiskTab summary={model.skillSecurity} />;
   } else {
     tabContent = (
       <AgentOverviewTab
@@ -220,6 +230,20 @@ export default function AgentOverviewScreen() {
                 : 'This record has limited configuration detail because system administrator enrichment was unavailable.'}
           </MessageBarBody>
         </MessageBar>
+        {skillRiskFlagged && (
+          <MessageBar className={styles.banner} intent="warning" icon={<ShieldErrorRegular />}>
+            <MessageBarBody>
+              <MessageBarTitle>Skill risk found</MessageBarTitle>
+              {model.skillSecurity.riskySkills.length} of {model.skillSecurity.skillsChecked}{' '}
+              {model.skillSecurity.skillsChecked === 1 ? 'skill' : 'skills'} on this agent {model.skillSecurity.riskySkills.length === 1 ? 'has' : 'have'} security findings.
+            </MessageBarBody>
+            {activeTab !== 'skillRisk' && (
+              <MessageBarActions>
+                <Button appearance="transparent" onClick={() => setSelectedTab('skillRisk')}>View skill risk review</Button>
+              </MessageBarActions>
+            )}
+          </MessageBar>
+        )}
         <nav className={styles.tabs} aria-label="Agent detail sections">
           <TabList
             className={styles.tabList}
@@ -238,6 +262,11 @@ export default function AgentOverviewScreen() {
               <Tab icon={<ChartMultipleRegular />} value="usage">Usage</Tab>
             )}
             <Tab icon={<DocumentBulletListRegular />} value="metadata">Metadata</Tab>
+            {showSkillRisk && (
+              <Tab icon={skillRiskFlagged ? <ShieldErrorRegular /> : <ShieldRegular />} value="skillRisk">
+                Skill risk review{skillRiskFlagged ? ` (${model.skillSecurity.riskySkills.length})` : ''}
+              </Tab>
+            )}
           </TabList>
         </nav>
         <div className={styles.content}>{tabContent}</div>
