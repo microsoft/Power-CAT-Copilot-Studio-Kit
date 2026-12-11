@@ -54,7 +54,6 @@ import { InventoryMetricCard } from '../components/InventoryMetricCard';
 import { useAgentInventorySurfaceStyles } from '../styles/surfaceStyles';
 import type { AgentInventoryView } from '../contracts/types';
 import { AUTHENTICATION_CATEGORY_LABELS } from '../utils/agentViews';
-
 const useStyles = makeStyles({
   root: {
     width: '100%',
@@ -813,6 +812,7 @@ export default function InventoryDashboardScreen() {
           <MessageBarBody>Inventory loaded, but usage history could not be loaded.</MessageBarBody>
         </MessageBar>
       )}
+
 
       <section className={styles.metrics} aria-label="Governance metrics">
         <InventoryMetricCard
