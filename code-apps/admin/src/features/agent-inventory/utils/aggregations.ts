@@ -11,6 +11,8 @@ import type {
   InventoryChoice,
 } from '../contracts/types';
 import { AGENT_INVENTORY_VIEWS, AUTHENTICATION_CATEGORY_LABELS, classifyAuthentication, isCustomAgent, isYesChoice, type AuthenticationCategory } from './agentViews';
+import { analyzeSkillSecurity, skillSecurityGovernanceItem } from '../skill-risk/skillRiskLogic';
+import type { SkillSecuritySummary } from '../skill-risk/skillRiskLogic';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AGENT_TYPE_MAPPINGS = [
@@ -79,17 +81,13 @@ function isDormant(agent: AgentInventoryRecord, lastUsage?: string): boolean {
   return !last || Date.now() - last.getTime() > 90 * DAY_MS;
 }
 
-function usageAgentKey(agentId?: string, environmentId?: string): string | undefined {
-  if (!agentId || !environmentId) return undefined;
-  return `${environmentId.trim().toLowerCase()}|${agentId.trim().toLowerCase()}`;
-}
-
 function aggregateUsageByAgent(usage: AgentUsageRecord[]) {
-  const map = new Map<string, { billed: number; lastUsage?: string }>();
+  const map = new Map<string, { users: number; billed: number; lastUsage?: string }>();
   for (const row of usage) {
-    const key = usageAgentKey(row.agentId, row.environmentId);
+    const key = row.agentDetailsId || row.agentId;
     if (!key) continue;
-    const current = map.get(key) ?? { billed: 0 };
+    const current = map.get(key) ?? { users: 0, billed: 0 };
+    current.users += row.users;
     current.billed += row.billedCredits;
     if (!current.lastUsage || (row.usageDate && row.usageDate > current.lastUsage)) {
       current.lastUsage = row.usageDate;
@@ -202,8 +200,8 @@ export function buildDashboardModel(
     .slice(0, 5).map(({ label, value }) => ({ name: label, count: value }));
 
   const agentsToWatch = agents.map((agent) => {
-    const agentKey = usageAgentKey(agent.agentId, agent.environmentId);
-    const related = agentKey ? usageByAgent.get(agentKey) : undefined;
+    const related = usageByAgent.get(agent.id) ?? usageByAgent.get(agent.agentId);
+    const users = related?.users ?? 0;
     const billed = related?.billed ?? 0;
     return {
       id: agent.id,
@@ -213,6 +211,7 @@ export function buildDashboardModel(
       environment: agent.environmentName || 'Unknown environment',
       poweredBy: agent.poweredBy?.trim() || 'Unknown',
       billedCredits: billed,
+      creditsPerUser: users > 0 ? billed / users : undefined,
       lastUsage: related?.lastUsage ?? agent.lastUsageDate,
       riskSignal: riskSignal(agent, related?.lastUsage),
     };
@@ -255,7 +254,7 @@ export function buildDashboardModel(
       ['Dormant for 90+ days', 'No recorded usage', 'dormant'],
       ['Evaluation not configured', 'Quality validation is not enabled', 'test-not-configured'],
       ['Unmanaged agents', 'Agents outside managed solutions', 'unmanaged'],
-      ['Web search enabled', 'Agents with web search enabled', 'web-search-enabled'],
+      ['Missing owner', 'No agent owner assigned', 'missing-owner'],
     ] as Array<[string, string, AgentInventoryView]>).map(([label, description, view]) => ({
       label,
       description,
@@ -269,7 +268,7 @@ export function buildDashboardModel(
   };
 }
 
-function governance(agent: AgentInventoryRecord): GovernancePostureItem[] {
+function governance(agent: AgentInventoryRecord, skillSecurity: SkillSecuritySummary): GovernancePostureItem[] {
   const authCategory = classifyAuthentication(agent.authenticationType);
   const authHealthy = authCategory === 'microsoft' || authCategory === 'manual';
   const usesEvaluations = isYesChoice(agent.capabilities.usesEvaluations);
@@ -291,6 +290,7 @@ function governance(agent: AgentInventoryRecord): GovernancePostureItem[] {
       state: agent.capabilities.usesConnectorMakerAuthContext === 'yes' ? 'review' : 'healthy',
       badge: agent.capabilities.usesConnectorMakerAuthContext === 'yes' ? 'Review' : 'Healthy',
     },
+    skillSecurityGovernanceItem(skillSecurity),
     {
       label: 'Evaluation coverage',
       description: usesEvaluations
@@ -609,6 +609,7 @@ function usageSummary(usage: AgentUsageRecord[], fallbackLastUsage?: string) {
   const totals = (rows: AgentUsageRecord[]) => ({
     billed: rows.reduce((sum, row) => sum + row.billedCredits, 0),
     nonBilled: rows.reduce((sum, row) => sum + row.nonBilledCredits, 0),
+    users: rows.reduce((sum, row) => sum + row.users, 0),
   });
   const all = totals(usage);
   const recent = totals(usage.filter((row) => inRange(row, recentStart, now + DAY_MS)));
@@ -637,13 +638,22 @@ function usageSummary(usage: AgentUsageRecord[], fallbackLastUsage?: string) {
   const currentTotal = recent.billed + recent.nonBilled;
   const previousTotal = previous.billed + previous.nonBilled;
   const allTotal = all.billed + all.nonBilled;
+  const creditsPerUser = all.users > 0 ? allTotal / all.users : 0;
+  const previousCreditsPerUser = previous.users > 0 ? previousTotal / previous.users : 0;
   return {
     totalActions: allTotal,
     billedCredits: all.billed,
     nonBilledCredits: all.nonBilled,
+    reportedUsers: all.users,
+    creditsPerUser,
     totalActionsChange: percentChange(currentTotal, previousTotal),
     billedCreditsChange: percentChange(recent.billed, previous.billed),
     nonBilledCreditsChange: percentChange(recent.nonBilled, previous.nonBilled),
+    usersChange: recent.users - previous.users,
+    creditsPerUserChange: percentChange(
+      recent.users > 0 ? currentTotal / recent.users : 0,
+      previousCreditsPerUser,
+    ),
     lastUsage: sorted[0]?.usageDate ?? fallbackLastUsage,
     trend: [...trendMap.values()].sort((a, b) => a.date.getTime() - b.date.getTime()),
     byFeature,
@@ -702,12 +712,15 @@ export function buildAgentOverview(
   const getFeatureChoice = (key: keyof AgentInventoryRecord['capabilities'] | 'autonomousAgent') =>
     key === 'autonomousAgent' ? agent[key] : agent.capabilities[key];
   const detailUsage = usageSummary(usage, agent.lastUsageDate);
+  const skillSecurity = analyzeSkillSecurity({ poweredBy: agent.poweredBy, skillsPayload: agent.components.skills });
 
   return {
     agent,
-    governance: governance(agent),
+    governance: governance(agent, skillSecurity),
+    skillSecurity,
     billedCredits: usage.reduce((sum, row) => sum + row.billedCredits, 0),
     nonBilledCredits: usage.reduce((sum, row) => sum + row.nonBilledCredits, 0),
+    reportedUsers: usage.reduce((sum, row) => sum + row.users, 0),
     lastUsage: usage.map((row) => row.usageDate).filter((value): value is string => Boolean(value)).sort().at(-1) ?? agent.lastUsageDate,
     usageTrend: [...trend.values()].sort((a, b) => a.date.getTime() - b.date.getTime()),
     enabledCapabilities,
