@@ -34,11 +34,20 @@ export interface ConversationAnalysisRunState {
   notificationShown?: boolean;
   /** Tab the run was started from (see utils/resultsOrigin), kept for the "View results" link. */
   origin?: string;
+  /** Host context carried into the "View results" link when the analyzer is embedded. */
+  agentName?: string;
+  returnTo?: string;
+  /** False when failures are not written to the Copilot Studio Kit logs table. */
+  logsErrors: boolean;
 }
 
 export interface ConversationAnalysisStartInput extends ConversationBatchAnalysisInput {
   environmentName: string;
   origin?: string;
+  agentName?: string;
+  returnTo?: string;
+  /** Write failures to the Copilot Studio Kit logs table; defaults to true. */
+  logRunErrors?: boolean;
 }
 
 const runKey = queryKeys.conversationAnalysisRun();
@@ -99,15 +108,17 @@ async function runAnalysis(client: QueryClient, input: ConversationAnalysisStart
     patchRun(client, { status: 'failed', error: runError });
   } finally {
     activeController = undefined;
-    void logAnalysisRunErrors({
-      environmentName: input.environmentName,
-      environmentUrl: input.environmentUrl,
-      promptName: input.prompt.displayName ?? input.prompt.name,
-      startedAt,
-      endedAt: new Date(),
-      outcomes: latestOutcomes,
-      runError,
-    });
+    if (input.logRunErrors !== false) {
+      void logAnalysisRunErrors({
+        environmentName: input.environmentName,
+        environmentUrl: input.environmentUrl,
+        promptName: input.prompt.displayName ?? input.prompt.name,
+        startedAt,
+        endedAt: new Date(),
+        outcomes: latestOutcomes,
+        runError,
+      });
+    }
     void client.invalidateQueries({
       queryKey: queryKeys.all,
       predicate: (query) => !['conversation-browser', 'conversation-batch-analysis', 'conversation-analysis-index', 'analyzer-base']
@@ -164,6 +175,9 @@ export function useConversationAnalysis() {
       rowStatus: {},
       outcomes: [],
       origin: snapshot.origin,
+      agentName: snapshot.agentName,
+      returnTo: snapshot.returnTo,
+      logsErrors: snapshot.logRunErrors !== false,
     });
     activeController = new AbortController();
     void runAnalysis(queryClient, snapshot, activeController.signal);

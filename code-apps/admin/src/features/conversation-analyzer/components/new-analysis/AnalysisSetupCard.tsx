@@ -33,6 +33,8 @@ interface AnalysisSetupCardProps {
   onRetry: () => void;
   selectedCount: number;
   disabled?: boolean;
+  /** Overrides the Manage prompts route, e.g. to keep an embedding host's return path. */
+  managePromptsPath?: string;
 }
 
 /** Prompt choice, preview and selection meter for a single-agent analysis (NA-1, NA-2). */
@@ -45,6 +47,7 @@ export function AnalysisSetupCard({
   onRetry,
   selectedCount,
   disabled,
+  managePromptsPath = '/conversation-analyzer/prompts',
 }: AnalysisSetupCardProps) {
   const styles = useStyles();
   const navigate = useNavigate();
@@ -72,7 +75,7 @@ export function AnalysisSetupCard({
                   />
                 )}
               </Field>
-              <Link className={styles.link} onClick={() => navigate('/conversation-analyzer/prompts')}>Manage prompts</Link>
+              <Link className={styles.link} onClick={() => navigate(managePromptsPath)}>Manage prompts</Link>
             </div>
           )}
           {prompt && <PromptPreview prompt={prompt} maxLines={2} />}

@@ -9,7 +9,7 @@ import { useAnalysisResults } from '../../hooks/useAnalysisResults';
 import { DEFAULT_RESULTS_SORT, toAnalysisResultRow } from '../../hooks/useAnalysisResultRows';
 import { sortConversationRows } from '../shared/conversation-grid/conversationGridSort';
 import { formatShortDateTime } from '../../utils/format';
-import { getOriginCrumb, originQuery, RESULTS_ENV_PARAM, RESULTS_ORIGIN_PARAM } from '../../utils/resultsOrigin';
+import { originQuery, readHostLinkContext, RESULTS_ENV_PARAM, RESULTS_ORIGIN_PARAM, rootCrumbs } from '../../utils/resultsOrigin';
 import { parseTranscriptToMessages } from '../../utils/transcriptMessages';
 import { AnalysisScreenHeader } from '../analysis-results/AnalysisScreenHeader';
 import { CopyIdButton } from '../shared/CopyIdButton';
@@ -90,14 +90,15 @@ export default function AnalysisResultDetailsScreen() {
   const navState = location.state as ResultNavState | null;
   const [searchParams] = useSearchParams();
   const envParam = searchParams.get(RESULTS_ENV_PARAM) ?? undefined;
-  const agentMeta = useAgentMeta(agentId, envParam);
+  const host = readHostLinkContext(searchParams);
+  const agentMeta = useAgentMeta(agentId, envParam, host.agentName);
   const environmentUrl = agentMeta.data?.environmentUrl ?? envParam;
   const detailQuery = useAnalysisResultDetail(conversationId);
   const resultsQuery = useAnalysisResults(agentId, environmentUrl, agentMeta.isSuccess);
   const detail = detailQuery.data;
   const resultsPath = `/conversation-analyzer/agents/${agentId}/conversations`;
   const origin = searchParams.get(RESULTS_ORIGIN_PARAM);
-  const originSuffix = originQuery(origin, environmentUrl);
+  const originSuffix = originQuery(origin, environmentUrl, host);
   const agentName = agentMeta.data?.name ?? 'Agent';
 
   const parsed = useMemo(() => parseJson(detail?.cat_promptresult), [detail?.cat_promptresult]);
@@ -141,8 +142,7 @@ export default function AnalysisResultDetailsScreen() {
       <div className={styles.leftPane}>
         <AnalysisScreenHeader
           crumbs={[
-            { label: 'Conversation Analyzer', to: '/conversation-analyzer' },
-            getOriginCrumb(origin),
+            ...rootCrumbs(origin, host.returnTo),
             { label: agentName, to: `${resultsPath}${originSuffix}` },
             { label: 'Conversation result' },
           ]}

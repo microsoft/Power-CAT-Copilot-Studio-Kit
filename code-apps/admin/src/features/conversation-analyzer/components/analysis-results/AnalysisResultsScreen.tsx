@@ -11,7 +11,7 @@ import { useDeleteAnalysisResults } from '../../hooks/useDeleteAnalysisResults';
 import { usePromptLabelMap } from '../../hooks/usePromptLabelMap';
 import { getFlagLabel } from '../../utils/analysisOutcome';
 import { exportToCsv } from '../../utils/csvExport';
-import { getOriginCrumb, originQuery, RESULTS_ENV_PARAM, RESULTS_ORIGIN_PARAM } from '../../utils/resultsOrigin';
+import { originQuery, readHostLinkContext, RESULTS_ENV_PARAM, RESULTS_ORIGIN_PARAM, rootCrumbs } from '../../utils/resultsOrigin';
 import { AnalysisRunBanner } from '../conversations/AnalysisRunBanner';
 import { ConversationGrid } from '../shared/conversation-grid/ConversationGrid';
 import { sortConversationRows } from '../shared/conversation-grid/conversationGridSort';
@@ -45,7 +45,8 @@ export default function AnalysisResultsScreen() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const envParam = params.get(RESULTS_ENV_PARAM) ?? undefined;
-  const agentMeta = useAgentMeta(agentId, envParam);
+  const host = useMemo(() => readHostLinkContext(params), [params]);
+  const agentMeta = useAgentMeta(agentId, envParam, host.agentName);
   const environmentUrl = agentMeta.data?.environmentUrl ?? envParam;
   const agentName = agentMeta.data?.name ?? 'Agent';
   const analysis = useConversationAnalysis();
@@ -106,11 +107,11 @@ export default function AnalysisResultsScreen() {
       size="small"
       appearance="subtle"
       aria-label={`View result for transcript ${row.transcriptId}`}
-      onClick={() => navigate(`/conversation-analyzer/agents/${agentId}/conversations/${row.id}${originQuery(origin, environmentUrl)}`, { state: promptNameState })}
+      onClick={() => navigate(`/conversation-analyzer/agents/${agentId}/conversations/${row.id}${originQuery(origin, environmentUrl, host)}`, { state: promptNameState })}
     >
       View result
     </Button>
-  ), [agentId, environmentUrl, navigate, origin, promptNameState]);
+  ), [agentId, environmentUrl, navigate, origin, promptNameState, host]);
 
   const handleExport = () => {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -130,8 +131,7 @@ export default function AnalysisResultsScreen() {
     <main className={styles.root}>
       <AnalysisScreenHeader
         crumbs={[
-          { label: 'Conversation Analyzer', to: '/conversation-analyzer' },
-          getOriginCrumb(origin),
+          ...rootCrumbs(origin, host.returnTo),
           { label: agentMeta.isLoading ? 'Loading…' : agentName },
         ]}
         title={agentMeta.isLoading ? 'Loading agent…' : agentName}
@@ -141,7 +141,7 @@ export default function AnalysisResultsScreen() {
             appearance="primary"
             icon={<AddRegular />}
             disabled={analysis.isRunning}
-            onClick={() => navigate(`/conversation-analyzer/agents/${agentId}/new-analysis${originQuery(origin, environmentUrl)}`)}
+            onClick={() => navigate(`/conversation-analyzer/agents/${agentId}/new-analysis${originQuery(origin, environmentUrl, host)}`)}
           >
             New Analysis
           </Button>

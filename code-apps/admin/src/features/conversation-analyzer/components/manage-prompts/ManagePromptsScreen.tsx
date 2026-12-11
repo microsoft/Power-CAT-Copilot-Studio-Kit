@@ -11,6 +11,7 @@ import {
 import { AnalyzerBreadcrumb } from '../shared/AnalyzerBreadcrumb';
 import { Add16Regular } from '@fluentui/react-icons';
 import { useSearchParams } from 'react-router-dom';
+import { RETURN_TO_PARAM, safeReturnTo } from '../../utils/resultsOrigin';
 import { usePromptsTable, type PromptTableRow } from '../../hooks/usePromptsTable';
 import { useDeletePrompt } from '../../hooks/useDeletePrompt';
 import { getPromptLabel } from '../../utils/format';
@@ -51,6 +52,7 @@ export default function ManagePromptsScreen() {
   const viewId = searchParams.get('view') ?? undefined;
   const editId = searchParams.get('edit') ?? undefined;
   const isCreate = searchParams.get('create') === '1';
+  const returnTo = safeReturnTo(searchParams.get(RETURN_TO_PARAM));
   const mode: PromptDrawerMode | undefined = isCreate ? 'create' : editId ? 'edit' : viewId ? 'view' : undefined;
   const activeId = mode === 'create' ? undefined : editId ?? viewId;
 
@@ -98,8 +100,12 @@ export default function ManagePromptsScreen() {
       <Toaster toasterId={toasterId} position="top-end" />
       <AnalyzerBreadcrumb
         crumbs={[
-          { label: 'Conversation Analyzer', to: '/conversation-analyzer' },
-          { label: 'Prompt insights', to: '/conversation-analyzer?tab=prompt-insights' },
+          ...(returnTo
+            ? []
+            : [
+              { label: 'Conversation Analyzer', to: '/conversation-analyzer' },
+              { label: 'Prompt insights', to: '/conversation-analyzer?tab=prompt-insights' },
+            ]),
           { label: 'Manage prompts' },
         ]}
       />

@@ -15,7 +15,7 @@ import {
 import { Dismiss20Regular, Play20Filled } from '@fluentui/react-icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MAX_CONVERSATIONS_PER_ANALYSIS } from '../../contracts/constants';
-import { agentResultsPath, getOriginCrumb, normalizeOrigin, RESULTS_ENV_PARAM, RESULTS_ORIGIN_PARAM } from '../../utils/resultsOrigin';
+import { agentResultsPath, normalizeOrigin, readHostLinkContext, RESULTS_ENV_PARAM, RESULTS_ORIGIN_PARAM, RETURN_TO_PARAM, rootCrumbs } from '../../utils/resultsOrigin';
 import { loadErrorTitle } from '../../utils/accessErrors';
 import { useAgentMeta } from '../../hooks/useAgentMeta';
 import { useConversationAnalysis } from '../../hooks/useConversationAnalysis';
@@ -48,14 +48,20 @@ const useStyles = makeStyles({
   gridCard: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
 });
 
+interface NewAnalysisScreenProps {
+  /** Write run failures to the Copilot Studio Kit logs table; hosts without that table pass false. */
+  logRunErrors?: boolean;
+}
+
 /** Single-agent analysis: pick a prompt and up to 300 conversations (NA-1…NA-4). */
-export default function NewAnalysisScreen() {
+export default function NewAnalysisScreen({ logRunErrors = true }: NewAnalysisScreenProps = {}) {
   const styles = useStyles();
   const { agentId } = useParams<{ agentId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const origin = normalizeOrigin(searchParams.get(RESULTS_ORIGIN_PARAM));
-  const agentMeta = useAgentMeta(agentId, searchParams.get(RESULTS_ENV_PARAM) ?? undefined);
+  const host = readHostLinkContext(searchParams);
+  const agentMeta = useAgentMeta(agentId, searchParams.get(RESULTS_ENV_PARAM) ?? undefined, host.agentName);
   const environmentUrl = agentMeta.data?.environmentUrl;
   const botId = agentMeta.data?.agentId ?? agentId;
   const { query: promptsQuery, prompts: allPrompts, labels } = usePromptLabelMap();
@@ -118,21 +124,26 @@ export default function NewAnalysisScreen() {
       prompt,
       transcripts: selection.selectedRows,
       origin,
+      agentName: host.agentName,
+      returnTo: host.returnTo,
+      logRunErrors,
     });
     if (started) {
-      navigate(agentResultsPath(agentId ?? '', { promptId: prompt.id, origin, environmentUrl }));
+      navigate(agentResultsPath(agentId ?? '', { promptId: prompt.id, origin, environmentUrl, ...host }));
     }
   };
 
   const agentName = agentMeta.data?.name ?? 'Agent';
   const total = list.matchingLoadedCount;
+  const managePromptsPath = host.returnTo
+    ? `/conversation-analyzer/prompts?${new URLSearchParams({ [RETURN_TO_PARAM]: host.returnTo }).toString()}`
+    : undefined;
 
   return (
     <main className={styles.root}>
       <AnalysisScreenHeader
         crumbs={[
-          { label: 'Conversation Analyzer', to: '/conversation-analyzer' },
-          getOriginCrumb(origin),
+          ...rootCrumbs(origin, host.returnTo),
           { label: 'New Analysis' },
         ]}
         title={agentMeta.isLoading ? 'Loading agent…' : agentName}
@@ -142,7 +153,7 @@ export default function NewAnalysisScreen() {
             <Button appearance="primary" icon={<Play20Filled />} disabled={!canStart} onClick={handleStart}>
               Start analysis{selectedCount > 0 ? ` (${selectedCount.toLocaleString()})` : ''}
             </Button>
-            <Button icon={<Dismiss20Regular />} onClick={() => navigate(-1)}>Cancel</Button>
+            <Button icon={<Dismiss20Regular />} onClick={() => (host.returnTo ? navigate(host.returnTo) : navigate(-1))}>Cancel</Button>
           </>
         )}
       />
@@ -167,6 +178,7 @@ export default function NewAnalysisScreen() {
         onRetry={() => void promptsQuery.refetch()}
         selectedCount={selectedCount}
         disabled={analysis.isRunning}
+        managePromptsPath={managePromptsPath}
       />
 
       {overLimit && (
