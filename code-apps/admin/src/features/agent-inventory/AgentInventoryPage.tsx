@@ -7,7 +7,6 @@ const InventoryDashboardScreen = lazy(() => import('./screens/InventoryDashboard
 const AllAgentsScreen = lazy(() => import('./screens/AllAgentsScreen'));
 const AgentOverviewScreen = lazy(() => import('./screens/AgentOverviewScreen'));
 const AgentInventorySettingsScreen = lazy(() => import('./settings/AgentInventorySettingsScreen'));
-const ModelRetirementsScreen = lazy(() => import('./retirements/screens/ModelRetirementsScreen'));
 
 export default function AgentInventoryPage() {
   useFeatureTelemetry('agent-inventory', 'Agent Inventory');
@@ -18,7 +17,6 @@ export default function AgentInventoryPage() {
         <Route path="agents" element={<AllAgentsScreen />} />
         <Route path="agents/:agentDetailsId" element={<AgentOverviewScreen />} />
         <Route path="settings" element={<AgentInventorySettingsScreen />} />
-         <Route path="retirements" element={<ModelRetirementsScreen />} />
         <Route path="*" element={<Navigate to="/agent-inventory" replace />} />
       </Routes>
     </Suspense>
