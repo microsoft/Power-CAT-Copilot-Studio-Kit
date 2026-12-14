@@ -32,6 +32,11 @@ import {
 } from '../retirementConfig';
 
 /** Kept for callers and tests; equals URGENT_DAYS. */
+/** Key that identifies one agent across inventory syncs: agent (bot) id + environment id, lower-case. */
+export function agentKeyOf(agentId?: string, environmentId?: string): string {
+  return `${(agentId ?? '').trim().toLowerCase()}|${(environmentId ?? '').trim().toLowerCase()}`;
+}
+
 export const DEFAULT_URGENT_DAYS = URGENT_DAYS;
 
 const DAY_MS = 86_400_000;
@@ -147,13 +152,17 @@ export function buildImpactRows(
   urgentDays = URGENT_DAYS,
 ): ImpactRow[] {
   const catalogById = new Map(catalog.map((entry) => [entry.id.toLowerCase(), entry]));
-  const agentsById = new Map(agents.map((agent) => [agent.id.toLowerCase(), agent]));
+  // Impacts identify their agent by agent id + environment id (no Agent Details lookup: those rows are
+  // recreated on every inventory sync, so a lookup would break).
+  const agentsByKey = new Map(agents
+    .filter((agent) => agent.agentId)
+    .map((agent) => [agentKeyOf(agent.agentId, agent.environmentId), agent]));
 
   const rows: ImpactRow[] = [];
   for (const impact of impacts) {
     const entry = impact.retirementId ? catalogById.get(impact.retirementId.toLowerCase()) : undefined;
     if (entry && entry.status === 'Dismissed') continue;
-    const agent = impact.agentDetailsId ? agentsById.get(impact.agentDetailsId.toLowerCase()) : undefined;
+    const agent = impact.agentId ? agentsByKey.get(agentKeyOf(impact.agentId, impact.environmentId)) : undefined;
     if (agent?.published === false) continue; // published configuration only
     const currentModel = impact.currentModel || entry?.retiringModel || 'Unknown model';
     if (EXCLUDED_AGENT_MODELS.includes(normalizeModel(currentModel))) continue;
@@ -183,9 +192,9 @@ export function buildImpactRows(
     rows.push({
       id: impact.id,
       retirementId: lower(impact.retirementId),
-      agentDetailsId: lower(impact.agentDetailsId),
-      copilotAgentId: agent?.agentId,
-      environmentId: agent?.environmentId,
+      agentDetailsId: lower(agent?.id),
+      copilotAgentId: lower(impact.agentId) ?? agent?.agentId,
+      environmentId: lower(impact.environmentId) ?? agent?.environmentId,
       location,
       agentName: agent?.name || impact.name.split(' · ')[0] || 'Unknown agent',
       environment: agent?.environmentName || impact.environment || 'Unknown environment',
@@ -272,7 +281,7 @@ export function summarize(rows: ImpactRow[], catalog: CatalogRow[]): RetirementS
   let next: { date: string; days: number } | undefined;
 
   for (const row of active) {
-    const agentKey = row.agentDetailsId ?? row.id;
+    const agentKey = row.copilotAgentId ? agentKeyOf(row.copilotAgentId, row.environmentId) : row.id;
     agents.add(agentKey);
     models.add(row.currentModel);
     environments.add(row.environment);

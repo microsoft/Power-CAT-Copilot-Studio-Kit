@@ -47,7 +47,8 @@ function impact(overrides: Partial<RetirementImpact>): RetirementImpact {
     id: 'I1',
     name: 'HR Policy Guide · GPT-5 Auto',
     retirementId: 'R1',
-    agentDetailsId: 'A1',
+    agentId: 'A1',
+    environmentId: 'E1',
     ownerUnknown: false,
     currentModel: 'GPT-5 Auto',
     notificationStatus: 'New',
@@ -58,9 +59,9 @@ function impact(overrides: Partial<RetirementImpact>): RetirementImpact {
 }
 
 const agents: RetirementAgentInfo[] = [
-  { id: 'a1', name: 'HR Policy Guide', environmentName: 'Innovation Sandbox', owner: 'Finance Ops', ownerEmail: 'fin@contoso.com', credits: 36, location: 'United States' },
-  { id: 'a2', name: 'Travel Planner', environmentName: 'Corporate Production' },
-  { id: 'a3', name: 'Draft Bot', environmentName: 'Dev', ownerEmail: 'dev@contoso.com', published: false },
+  { id: 'a1', agentId: 'a1', environmentId: 'e1', name: 'HR Policy Guide', environmentName: 'Innovation Sandbox', owner: 'Finance Ops', ownerEmail: 'fin@contoso.com', credits: 36, location: 'United States' },
+  { id: 'a2', agentId: 'a2', environmentId: 'e1', name: 'Travel Planner', environmentName: 'Corporate Production' },
+  { id: 'a3', agentId: 'a3', environmentId: 'e1', name: 'Draft Bot', environmentName: 'Dev', ownerEmail: 'dev@contoso.com', published: false },
 ];
 
 describe('dates and timing', () => {
@@ -80,6 +81,14 @@ describe('dates and timing', () => {
 });
 
 describe('buildImpactRows', () => {
+  it('finds the agent by agent id + environment id, even after a sync recreated its Agent Details row', () => {
+    const resynced: RetirementAgentInfo[] = [{ ...agents[0], id: 'new-row-after-sync' }];
+    const [row] = buildImpactRows([impact({ agentId: 'A1', environmentId: 'E1' })], [entry({})], resynced, AS_OF);
+    expect(row).toMatchObject({ agentName: 'HR Policy Guide', agentDetailsId: 'new-row-after-sync', copilotAgentId: 'a1', environmentId: 'e1' });
+    const [other] = buildImpactRows([impact({ agentId: 'A1', environmentId: 'OTHER' })], [entry({})], resynced, AS_OF);
+    expect(other.agentDetailsId).toBeUndefined();
+  });
+
   it('joins the catalog and the live inventory, and marks an eligible urgent impact', () => {
     const rows = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
     expect(rows[0]).toMatchObject({
@@ -97,7 +106,7 @@ describe('buildImpactRows', () => {
 
   it('closes past impacts and gates owner-unknown ones', () => {
     const rows = buildImpactRows(
-      [impact({ id: 'I1', agentDetailsId: 'A1', retirementId: 'R1' }), impact({ id: 'I2', agentDetailsId: 'A2', retirementId: 'R2' })],
+      [impact({ id: 'I1', agentId: 'A1', environmentId: 'E1', retirementId: 'R1' }), impact({ id: 'I2', agentId: 'A2', environmentId: 'E1', retirementId: 'R2' })],
       [entry({ id: 'R1', migrationDate: '2026-11-12' }), entry({ id: 'R2', migrationDate: '2027-02-01' })],
       agents,
       AS_OF,
@@ -111,9 +120,9 @@ describe('buildImpactRows', () => {
   it('flags exceptions outside the United States and skips unpublished or default-model agents', () => {
     const rows = buildImpactRows(
       [
-        impact({ id: 'I1', agentDetailsId: 'A1' }),
-        impact({ id: 'I3', agentDetailsId: 'A3' }),
-        impact({ id: 'I4', agentDetailsId: 'A1', currentModel: 'Default' }),
+        impact({ id: 'I1', agentId: 'A1', environmentId: 'E1' }),
+        impact({ id: 'I3', agentId: 'A3', environmentId: 'E1' }),
+        impact({ id: 'I4', agentId: 'A1', environmentId: 'E1', currentModel: 'Default' }),
       ],
       [entry({ exceptions: 'EU may have a later date.', harness: 'GitHub Copilot' })],
       agents,
@@ -138,7 +147,7 @@ describe('summarize', () => {
       AS_OF,
     );
     const rows = buildImpactRows(
-      [impact({ id: 'I1' }), impact({ id: 'I5', retirementId: 'R5', agentDetailsId: 'A2' })],
+      [impact({ id: 'I1' }), impact({ id: 'I5', retirementId: 'R5', agentId: 'A2', environmentId: 'E1' })],
       catalog,
       agents,
       AS_OF,
@@ -164,7 +173,7 @@ describe('notifications and assessment', () => {
       [
         impact({ id: 'I1' }),
         impact({ id: 'I2', retirementId: 'R2', currentModel: 'GPT-4.1' }),
-        impact({ id: 'I3', agentDetailsId: 'A2' }),
+        impact({ id: 'I3', agentId: 'A2', environmentId: 'E1' }),
       ],
       [entry({ id: 'R1' }), entry({ id: 'R2', retiringModel: 'GPT-4.1' })],
       agents,

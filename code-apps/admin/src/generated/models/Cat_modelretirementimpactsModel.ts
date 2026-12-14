@@ -37,11 +37,11 @@ export const Cat_modelretirementimpactsstatuscode = {
 export type Cat_modelretirementimpactsstatuscode = keyof typeof Cat_modelretirementimpactsstatuscode;
 
 export interface Cat_modelretirementimpactsBase {
-  "cat_AgentDetails@odata.bind"?: string;
-  cat_agentdetailspid?: string;
+  cat_agentid?: string;
   cat_agentstate?: string;
   cat_currentmodel?: string;
   cat_environment?: string;
+  cat_environmentid?: string;
   cat_exceptionrequired?: Cat_modelretirementimpactscat_exceptionrequired;
   cat_impactstatus?: Cat_modelretirementimpactscat_impactstatus;
   cat_lastmatchedon?: string;
@@ -67,7 +67,6 @@ export interface Cat_modelretirementimpactsBase {
 }
 
 export interface Cat_modelretirementimpacts extends Cat_modelretirementimpactsBase {
-  cat_agentdetailsname?: string;
   cat_exceptionrequiredname?: string;
   cat_impactstatusname?: string;
   cat_notificationstatusname?: string;
@@ -89,8 +88,6 @@ export interface Cat_modelretirementimpacts extends Cat_modelretirementimpactsBa
   statecodename?: string;
   statuscodename?: string;
   versionnumber?: string;
-  cat_agentdetails?: object;
-  _cat_agentdetails_value?: string;
   cat_retirement?: object;
   _cat_retirement_value?: string;
   createdby?: object;

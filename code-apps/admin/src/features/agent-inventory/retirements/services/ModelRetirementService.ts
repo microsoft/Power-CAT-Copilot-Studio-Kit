@@ -137,7 +137,7 @@ export const CATALOG_SELECT = [
 ];
 
 export const IMPACT_SELECT = [
-  'cat_modelretirementimpactid', 'cat_name', '_cat_retirement_value', '_cat_agentdetails_value',
+  'cat_modelretirementimpactid', 'cat_name', '_cat_retirement_value', 'cat_agentid', 'cat_environmentid',
   'cat_environment', 'cat_agentstate', 'cat_owner', 'cat_owneremail', 'cat_ownerunknown', 'cat_currentmodel',
   'cat_replacementmodel', 'cat_migrationdate', 'cat_usagecredits180d', 'cat_lastusedon',
   'cat_notificationstatus', 'cat_exceptionrequired', 'cat_impactstatus', 'cat_lastmatchedon',
@@ -218,7 +218,8 @@ function mapImpact(row: Row): RetirementImpact {
     id: String(row.cat_modelretirementimpactid ?? ''),
     name: text(row.cat_name) ?? '',
     retirementId: lookupId(row, '_cat_retirement_value', /retire?ment|retirment/i, /impact/i),
-    agentDetailsId: lookupId(row, '_cat_agentdetails_value', /agent/i),
+    agentId: text(row.cat_agentid),
+    environmentId: text(row.cat_environmentid),
     environment: firstText(row, 'cat_environment', 'cat_enivronment', 'cat_environmentname'),
     agentState: firstText(row, 'cat_agentstate', 'cat_agentstatus'),
     owner: firstText(row, 'cat_owner', 'cat_agentowner'),

@@ -65,7 +65,10 @@ export interface RetirementImpact {
   id: string;
   name: string;
   retirementId?: string;
-  agentDetailsId?: string;
+  /** Copilot Studio agent (bot) id: cat_agentid. With environmentId it identifies the agent. */
+  agentId?: string;
+  /** Power Platform environment id: cat_environmentid. */
+  environmentId?: string;
   environment?: string;
   agentState?: string;
   owner?: string;
@@ -141,6 +144,7 @@ export type ImpactDisplayStatus = 'New' | 'Notified' | 'Closed' | 'Resolved';
 export interface ImpactRow {
   id: string;
   retirementId?: string;
+  /** Current Agent Details row id, found live by agent id + environment id (only used to open the agent). */
   agentDetailsId?: string;
   copilotAgentId?: string;
   environmentId?: string;
