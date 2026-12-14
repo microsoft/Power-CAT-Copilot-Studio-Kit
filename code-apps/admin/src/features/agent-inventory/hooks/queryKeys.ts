@@ -19,4 +19,9 @@ export const agentInventoryKeys = {
   settingsGroups: () => [...agentInventoryKeys.settingsRoot(), 'groups'] as const,
   settingsEnvironments: () => [...agentInventoryKeys.settingsRoot(), 'environments'] as const,
   settingsProcesses: () => [...agentInventoryKeys.settingsRoot(), 'processes'] as const,
+    retirementsRoot: () => [...agentInventoryKeys.all, 'retirements'] as const,
+  retirementCatalog: () => [...agentInventoryKeys.retirementsRoot(), 'catalog'] as const,
+  retirementImpacts: () => [...agentInventoryKeys.retirementsRoot(), 'impacts'] as const,
+  retirementNotifications: () => [...agentInventoryKeys.retirementsRoot(), 'notifications'] as const,
+  retirementScans: () => [...agentInventoryKeys.retirementsRoot(), 'scans'] as const,
 };

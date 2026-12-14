@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react(), offlineViewerPlugin()],
   test: {
     include: [
+      'src/features/agent-inventory/retirements/__tests__/*.test.ts',
       'src/features/agent-debugger/utils/__tests__/deep-link.test.ts',
       'src/features/agent-debugger/services/__tests__/snapshot-service.test.ts',
       'src/features/agent-debugger/utils/analysis-report.test.ts',
