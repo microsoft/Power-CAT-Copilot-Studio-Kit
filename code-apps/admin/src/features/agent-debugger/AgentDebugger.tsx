@@ -1322,7 +1322,11 @@ function ConversationDebugger() {
                     exportActionTarget={exportActionTarget}
                     agentId={analysisProps.agentId}
                     environmentUrl={analysisProps.environmentUrl}
-                    environmentId={analysisProps.environmentId}
+                    environmentId={
+                      analysisProps.environmentId
+                      || filteredAgents.find((a) => a.id === analysisProps.agentId)?.environmentId
+                      || ""
+                    }
                     botId={analysisProps.botId}
                     agentName={analysisProps.agentName}
                     transcriptId={analysisProps.transcriptId}

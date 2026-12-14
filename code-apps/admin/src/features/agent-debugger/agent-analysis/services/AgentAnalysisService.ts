@@ -72,7 +72,11 @@ async function list(env: EnvironmentSummary, entity: string, what: string, q: Qu
     q.select, q.filter, q.orderby, undefined, q.fetchXml, q.top, q.skipToken,
   );
   if (!r.success || !Array.isArray(r.data?.value)) throw failure(r.error, what, env.name);
-  return { rows: r.data.value as Row[], next: skipTokenFrom(str(r.data["@odata.nextLink"])) };
+  return {
+    rows: r.data.value as Row[],
+    next: skipTokenFrom(str(r.data["@odata.nextLink"])),
+    moreRecords: r.data["@Microsoft.Dynamics.CRM.morerecords"] as boolean | undefined,
+  };
 }
 
 async function readAll(env: EnvironmentSummary, entity: string, what: string, q: Query, maxPages: number) {
@@ -125,7 +129,10 @@ function loadAgents(env: Env, envId: string, force = false): Promise<Map<string,
 }
 
 async function fetchAgents(env: Env, envId: string): Promise<Map<string, Agent>> {
-  const { rows: bots } = await list(env, "bots", "agents", { fetchXml: BOTS_WITH_TRANSCRIPTS });
+  const { rows: bots, next, moreRecords } = await list(env, "bots", "agents", {
+    fetchXml: BOTS_WITH_TRANSCRIPTS,
+    prefer: 'odata.include-annotations="Microsoft.Dynamics.CRM.morerecords"',
+  });
   const bots2 = bots.map((b) => ({
     id: String(b.botid), name: str(b.name) ?? str(b.schemaname) ?? String(b.botid), schema: str(b.schemaname), icon: str(b.iconbase64),
     copilotHarness: /^cliagent-/i.test(str(b.template) ?? ""),
@@ -138,20 +145,24 @@ async function fetchAgents(env: Env, envId: string): Promise<Map<string, Agent>>
     map.set(name, { id: b.id, name, schema: b.schema, icon: b.icon, copilotHarness: b.copilotHarness });
   }
   agentsByEnv.set(envId, map);
-  // Seed the Conversation Debugger's live-agent cache so clicking Debug resolves immediately without re-querying bots.
-  rememberLiveAgents(
-    env.url,
-    [...map.values()].map((a) => ({
-      id: `${env.url}|${a.id.toLowerCase()}`,
-      botId: a.id,
-      name: a.name,
-      environmentUrl: env.url,
-      environmentName: env.name,
-      environmentId: env.id,
-      isTranscriptAvailable: true,
-    })),
-    env.isCurrent,
-  );
+  // Seed the Conversation Debugger's live-agent cache only when the catalog is known to be complete,
+  // so multi-page environments still run getLiveAgents()'s full paging loop.
+  const isCompleteCatalog = !next && (moreRecords === false || (moreRecords !== true && bots.length < 500));
+  if (isCompleteCatalog) {
+    rememberLiveAgents(
+      env.url,
+      [...map.values()].map((a) => ({
+        id: `${env.url}|${a.id.toLowerCase()}`,
+        botId: a.id,
+        name: a.name,
+        environmentUrl: env.url,
+        environmentName: env.name,
+        environmentId: env.id,
+        isTranscriptAvailable: true,
+      })),
+      env.isCurrent,
+    );
+  }
   return map;
 }
 
@@ -618,23 +629,37 @@ export class AgentAnalysisService implements IAgentAnalysisService {
   async loadAnalyzed(envId: string, agent: string, analysis: SavedAnalysis, run: string, since?: string, onPage?: (rows: DigestRow[]) => void) {
     const env = await envById(envId);
     const a = await agentFor(env, envId, agent);
-    // Start tool-name lookup and digest loading in parallel instead of waiting for botcomponents first.
+    // Start tool-name lookup and digest loading in parallel, buffering any early pages until names resolve
+    // so onPage consumers (e.g. live runs) always receive the same maker-assigned tool names as the return value.
     let resolvedNames: Map<string, string> | null = null;
-    const namesPromise = toolNames(env, envId, a).then((n) => { resolvedNames = n; return n; });
-    const emptyNames = new Map<string, string>();
+    const pendingPages: DigestRow[][] = [];
     // The Microsoft 365 Copilot harness logs every session as unengaged: Copilot Studio classifies sessions only on the
     // standard harness. Its sessions have no outcome here rather than a wrong one.
     const fix = (rows: DigestRow[], names: Map<string, string>) =>
       rows.map((r) => ({ ...r, digest: named({ ...r.digest, session: a.copilotHarness ? null : r.digest.session }, names) }));
+    const flushPending = (names: Map<string, string>) => {
+      if (!onPage || !pendingPages.length) return;
+      const queued = pendingPages.splice(0, pendingPages.length);
+      for (const chunk of queued) onPage(fix(chunk, names));
+    };
+    const namesPromise = toolNames(env, envId, a).then((n) => {
+      resolvedNames = n;
+      flushPending(n);
+      return n;
+    });
     const rawRows = await loadDigests(
       await home(),
       analysis,
       run,
       agent,
       since,
-      onPage && ((rows) => onPage(fix(rows, resolvedNames ?? emptyNames))),
+      onPage && ((rows) => {
+        if (resolvedNames) onPage(fix(rows, resolvedNames));
+        else pendingPages.push(rows);
+      }),
     );
     const names = await namesPromise;
+    flushPending(names);
     return fix(rawRows, names);
   }
 

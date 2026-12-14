@@ -9,7 +9,7 @@ import {
   agentDiscoveryErrorCacheTime, agentDiscoveryRetryDelay, classifyAgentDiscoveryError, shouldRetryAgentDiscovery,
 } from "../utils/agent-discovery-errors";
 import { createAgentDiscoveryPriorityCache } from "../utils/agent-discovery-priority";
-import { normalizeRecordId } from "../utils/deep-link";
+import { normalizeEnvironmentUrl, normalizeRecordId } from "../utils/deep-link";
 
 const staleTime = 5 * 60 * 1000;
 const queryOptions = { staleTime, retry: false, refetchOnWindowFocus: false } as const;
@@ -21,6 +21,37 @@ const currentAlias: AgentEnvironment = { url: "current", name: "Current environm
 type EnvironmentResult = { agents: AgentDetailsOption[]; error?: Error };
 
 const sameId = (a?: string, b?: string) => !!a && !!b && normalizeRecordId(a) === normalizeRecordId(b);
+
+/**
+ * Deduplicates live-agent entries by resolved environment URL and normalized bot ID so that
+ * `current|<botId>` (from currentAgents) and `https://<org>|<botId>` (from directRequestedAgents)
+ * merge into a single picker item while preserving a stable selection `id` as directory metadata arrives.
+ */
+export function mergeLiveAgentOptions(lists: AgentDetailsOption[][]): AgentDetailsOption[] {
+  const byIdentity = new Map<string, AgentDetailsOption>();
+  for (const list of lists) {
+    for (const agent of list) {
+      const envKey = normalizeEnvironmentUrl(agent.environmentUrl ?? "") || "current";
+      const botKey = agent.botId ? normalizeRecordId(agent.botId) : "";
+      const identity = botKey ? `${envKey}|${botKey}` : agent.id;
+      const existing = byIdentity.get(identity);
+      if (!existing) {
+        byIdentity.set(identity, agent);
+      } else {
+        // Keep existing.id stable for selection while enriching metadata (environmentId / environmentName).
+        const hasFriendlyName = (v?: string) => !!v && v !== "Current environment" && !/^https?:\/\//i.test(v);
+        byIdentity.set(identity, {
+          ...existing,
+          environmentId: existing.environmentId || agent.environmentId,
+          environmentName: hasFriendlyName(existing.environmentName)
+            ? existing.environmentName
+            : (hasFriendlyName(agent.environmentName) ? agent.environmentName : existing.environmentName || agent.environmentName),
+        });
+      }
+    }
+  }
+  return [...byIdentity.values()];
+}
 
 export function useLiveAgents(enabled = true, requestedUrl = "", requestedEnvironmentId = "") {
   const client = useQueryClient();
@@ -137,34 +168,29 @@ export function useLiveAgents(enabled = true, requestedUrl = "", requestedEnviro
   }, [context.error, makers.error, organizations.error, currentAgents.error]);
 
   const data = useMemo(() => {
-    const byId = new Map<string, AgentDetailsOption>();
-    const add = (agent: AgentDetailsOption) => {
-      if (!byId.has(agent.id)) byId.set(agent.id, agent);
-    };
-    for (const agent of currentAgents.data ?? []) {
-      add({
+    const directList = directRequestedEnv && directRequestedAgents.data
+      ? directRequestedAgents.data.map(agent => ({
         ...agent,
-        environmentUrl: current?.url ?? agent.environmentUrl ?? "current",
-        environmentName: current?.name ?? agent.environmentName ?? "Current environment",
-        environmentId: current?.id ?? context.data?.environmentId ?? agent.environmentId,
-      });
-    }
-    if (directRequestedEnv && directRequestedAgents.data) {
-      for (const agent of directRequestedAgents.data) {
-        add({
-          ...agent,
-          environmentUrl: directRequestedEnv.url,
-          environmentName: directRequestedEnv.name || agent.environmentName,
-          environmentId: directRequestedEnv.id ?? agent.environmentId,
-        });
-      }
-    }
-    for (const env of remaining) {
-      for (const agent of results[env.url]?.agents ?? []) {
-        add({ ...agent, environmentId: env.id, environmentName: env.name });
-      }
-    }
-    return [...byId.values()];
+        environmentUrl: directRequestedEnv.url,
+        environmentName: directRequestedEnv.name || agent.environmentName,
+        environmentId: directRequestedEnv.id ?? agent.environmentId,
+      }))
+      : [];
+    const currentList = (currentAgents.data ?? []).map(agent => ({
+      ...agent,
+      environmentUrl: current?.url ?? agent.environmentUrl ?? "current",
+      environmentName: current?.name ?? agent.environmentName ?? "Current environment",
+      environmentId: current?.id ?? context.data?.environmentId ?? agent.environmentId,
+    }));
+    const remainingList = remaining.flatMap(env => (results[env.url]?.agents ?? []).map(agent => ({
+      ...agent,
+      environmentUrl: env.url,
+      environmentId: env.id,
+      environmentName: env.name,
+    })));
+    // Place directRequestedAgents ahead of currentAgents so a cold deep link's canonical `https://...|<botId>`
+    // selection ID remains stable once `current` resolves to the same environment URL.
+    return mergeLiveAgentOptions([directList, currentList, remainingList]);
   }, [
     currentAgents.data, current?.url, current?.name, current?.id, context.data,
     directRequestedEnv, directRequestedAgents.data, remaining, results,
