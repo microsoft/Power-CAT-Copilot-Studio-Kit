@@ -1,6 +1,6 @@
 import { tokens } from "@fluentui/react-components";
 import { isEngaged, type ConversationDigest, type Turn } from "../models/AgentAnalysis";
-import { DAY, channelName, percentile } from "./format";
+import { DAY, channelName, percentile, percentileSorted } from "./format";
 
 export type Outcome = "fail" | "consent" | "slow" | "engaged" | "greeting";
 
@@ -200,21 +200,24 @@ export function toolStats(cs: ConversationDigest[]): ToolStat[] {
       }
     }
   return [...m.values()]
-    .map((t) => ({
-      name: t.name,
-      kind: t.kind,
-      source: sourceOf(t.kind),
-      calls: t.calls,
-      failed: t.failed,
-      slow: t.slow,
-      open: t.open,
-      hidden: Math.min(t.hidden, t.failed),
-      convs: t.convs.size,
-      rate: t.calls ? t.failed / t.calls : 0,
-      p50: percentile(t.dur, 50),
-      p95: percentile(t.dur, 95),
-      errors: Object.entries(t.errors).sort((a, b) => b[1] - a[1]),
-    }))
+    .map((t) => {
+      const sorted = t.dur.length ? [...t.dur].sort((a, b) => a - b) : [];
+      return {
+        name: t.name,
+        kind: t.kind,
+        source: sourceOf(t.kind),
+        calls: t.calls,
+        failed: t.failed,
+        slow: t.slow,
+        open: t.open,
+        hidden: Math.min(t.hidden, t.failed),
+        convs: t.convs.size,
+        rate: t.calls ? t.failed / t.calls : 0,
+        p50: percentileSorted(sorted, 50),
+        p95: percentileSorted(sorted, 95),
+        errors: Object.entries(t.errors).sort((a, b) => b[1] - a[1]),
+      };
+    })
     .sort((a, b) => b.failed - a.failed || b.calls - a.calls);
 }
 
@@ -233,8 +236,15 @@ export interface Bin {
 
 export function bins(cs: ConversationDigest[]): { list: Bin[]; size: number; unit: string } {
   if (!cs.length) return { list: [], size: 0, unit: "" };
-  const t = cs.map((c) => Date.parse(c.start));
-  const lo = Math.min(...t), hi = Math.max(...t);
+  const t = new Array<number>(cs.length);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < cs.length; i++) {
+    const v = Date.parse(cs[i].start);
+    t[i] = v;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
   const sizes: [number, string][] = [[60e3, "minute"], [300e3, "5 minutes"], [900e3, "15 minutes"], [3600e3, "hour"], [6 * 3600e3, "6 hours"], [DAY, "day"], [7 * DAY, "week"]];
   const [size, unit] = sizes.find(([s]) => (hi - lo) / s <= 36) ?? sizes[sizes.length - 1];
   // Bins line up with local clock time, and days and weeks step by calendar, so labels match the local day.
@@ -247,18 +257,18 @@ export function bins(cs: ConversationDigest[]): { list: Bin[]; size: number; uni
   } else {
     const off = new Date(lo).getTimezoneOffset() * 60e3;
     const start = Math.floor((lo - off) / size) * size + off;
-    for (let t = start; t <= hi + size; t += size) { edges.push(t); if (t > hi) break; }
+    for (let edge = start; edge <= hi + size; edge += size) { edges.push(edge); if (edge > hi) break; }
   }
   const list: Bin[] = edges.slice(0, -1).map((t0, i) => ({ t0, t1: edges[i + 1], counts: { fail: 0, consent: 0, slow: 0, engaged: 0, greeting: 0 }, n: 0 }));
-  cs.forEach((c) => {
-    const t0 = Date.parse(c.start);
+  for (let idx = 0; idx < cs.length; idx++) {
+    const t0 = t[idx];
     let i = Math.min(list.length - 1, Math.max(0, Math.floor((t0 - list[0].t0) / size)));
     while (i > 0 && t0 < list[i].t0) i--;
     while (i < list.length - 1 && t0 >= list[i].t1) i++;
     const b = list[i];
-    b.counts[outcomeOf(c)]++;
+    b.counts[outcomeOf(cs[idx])]++;
     b.n++;
-  });
+  }
   return { list, size, unit };
 }
 

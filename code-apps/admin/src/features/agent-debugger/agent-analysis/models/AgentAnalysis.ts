@@ -213,7 +213,11 @@ export interface IAgentAnalysisService {
   listEnvironments(): Promise<EnvironmentSummary[]>;
   /** Every environment, before the access check. Fast; use for names and the default pick. */
   listAllEnvironments(): Promise<EnvironmentSummary[]>;
+  /** Triggers the deferred background environment access check immediately (e.g. when the picker opens). */
+  checkAllEnvironments?: () => void;
   listAgents(environment: string): Promise<AgentList>;
+  /** Lazy base64 PNG icons keyed by bot id, loaded after the agents list renders. */
+  listAgentIcons?: (environment: string) => Promise<Map<string, string>>;
   /** Records in this range, before starting an analysis. */
   preview(environment: string, agent: string, since: string, until: string): Promise<{ recordsInRange: RecordCount; lastActivity: string | null }>;
   /** Recent conversations for today's single-conversation picker. */

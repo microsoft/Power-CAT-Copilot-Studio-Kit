@@ -503,22 +503,32 @@ async function fetchBotComponents(orgUrl: string, botId: string): Promise<Compon
   const raw = res.data as Record<string, unknown> | undefined;
   const components: ComponentRecord[] = ((raw?.["value"] ?? []) as ComponentRecord[]);
 
-  // Individual fetch for components with empty content/data (mirrors BotService)
-  await Promise.all(components.map(async (comp) => {
-    const needsFull = comp.componenttype === CT.CustomGPT ? !comp.data : !comp.content;
-    if (!needsFull || !comp.botcomponentid) return;
-    try {
-      const full = await MicrosoftDataverseService.GetItemWithOrganization(
-        "", "application/json", orgUrl, "botcomponents", comp.botcomponentid,
-        undefined, undefined, "content,data",
-      );
-      if (full.success && full.data) {
-        const d = full.data as Record<string, unknown>;
-        comp.content = d["content"] as string | undefined;
-        comp.data = d["data"] as string | undefined;
+  // Only fall back to individual fetches when BOTH content and data are missing.
+  // Modern Copilot Studio components (TopicV2, KnowledgeSource, etc.) store YAML in `data` with `content = null`,
+  // and BotFileAttachment (type 14) intentionally has no YAML body.
+  const missing = components.filter((comp) =>
+    String(comp.componenttype ?? "") !== CT.BotFileAttachment && !comp.data && !comp.content && !!comp.botcomponentid,
+  );
+  if (missing.length) {
+    let next = 0;
+    const worker = async () => {
+      while (next < missing.length) {
+        const comp = missing[next++];
+        try {
+          const full = await MicrosoftDataverseService.GetItemWithOrganization(
+            "", "application/json", orgUrl, "botcomponents", comp.botcomponentid!,
+            undefined, undefined, "content,data",
+          );
+          if (full.success && full.data) {
+            const d = full.data as Record<string, unknown>;
+            comp.content = d["content"] as string | undefined;
+            comp.data = d["data"] as string | undefined;
+          }
+        } catch { /* silently skip — component will show without parsed YAML detail */ }
       }
-    } catch { /* silently skip — component will show without parsed YAML detail */ }
-  }));
+    };
+    await Promise.all(Array.from({ length: Math.min(6, missing.length) }, worker));
+  }
 
   return components;
 }

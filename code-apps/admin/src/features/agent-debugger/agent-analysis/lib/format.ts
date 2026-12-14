@@ -10,12 +10,17 @@ export const plural = (n: number, word: string, many?: string): string =>
 
 export const pctOf = (part: number, whole: number): number => (whole ? Math.round((100 * part) / whole) : 0);
 
+/** The p-th percentile from an already-sorted ascending array (as Excel's PERCENTILE.INC). */
+export function percentileSorted(sorted: number[], p: number): number | null {
+  if (!sorted.length) return null;
+  const i = (p / 100) * (sorted.length - 1), lo = Math.floor(i), hi = Math.ceil(i);
+  return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo));
+}
+
 /** The p-th percentile, interpolated between the two nearest values (as Excel's PERCENTILE.INC), so the median of an even count is the middle two's mean. */
 export function percentile(vals: number[], p: number): number | null {
   if (!vals.length) return null;
-  const s = [...vals].sort((a, b) => a - b);
-  const i = (p / 100) * (s.length - 1), lo = Math.floor(i), hi = Math.ceil(i);
-  return Math.round(s[lo] + (s[hi] - s[lo]) * (i - lo));
+  return percentileSorted([...vals].sort((a, b) => a - b), p);
 }
 
 /** The year only when it isn't this year, so a period spanning New Year still reads unambiguously. */

@@ -1,8 +1,9 @@
 import { createContext, useContext } from "react";
-import type { ConversationDigest } from "../models/AgentAnalysis";
+import type { ConversationDigest, SavedAnalysis } from "../models/AgentAnalysis";
 import type { Filter, ToolStat } from "../lib/analysis";
 import type { Issue, Stage } from "../lib/diagnose";
 import type { GridCounts } from "../lib/counts";
+import type { Review } from "../lib/review";
 import type { AgentScan, Period } from "../hooks/useAgentAnalysis";
 import type { Crumb, DateRange, Place, Scope, Screen, TabKey } from "../lib/navigation";
 
@@ -23,6 +24,8 @@ export interface AnalysisView extends Place {
   /** Analyzed conversations minus greeting-only ones when hidden. */
   visible: ConversationDigest[];
   tools: ToolStat[];
+  /** Shared review computation for the ReviewScreen and SummaryCard. */
+  review: Review;
   issues: Issue[];
   /** The agents grid's counts for this analysis (see gridCounts). */
   counts: GridCounts;
@@ -44,7 +47,7 @@ export interface AnalysisView extends Place {
   setEnvironment: (id: string) => void;
   setAgent: (a: string | null) => void;
   setScreen: (s: Screen) => void;
-  openAnalysis: (agent: string, range: DateRange) => void;
+  openAnalysis: (agent: string, range: DateRange, saved?: SavedAnalysis) => void;
   /** Picks the agent and period, opens its analysis and starts reading. */
   analyze: (agent: string, range: DateRange) => void;
   setHideGreeting: (v: boolean) => void;

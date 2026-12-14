@@ -1,7 +1,7 @@
 // Aggregations for the focus areas: errors, latency, feedback, session outcomes, prompts, ambiguous and unrecognized utterances.
 import type { ConversationDigest, Turn, Unrecognized } from "../models/AgentAnalysis";
 import { SLOW_COLOR, SLOW_MS, promptKey, sessionOf, type SessionKind } from "./analysis";
-import { percentile } from "./format";
+import { percentile, percentileSorted } from "./format";
 
 export { promptKey, sessionOf, type SessionKind } from "./analysis";
 
@@ -208,17 +208,26 @@ export interface SlowTurn { conv: string; start: string; text: string; ms: numbe
 export function latency(cs: ConversationDigest[]) {
   const all: number[] = [];
   const slow: SlowTurn[] = [];
+  const bucketCounts = new Array<number>(LATENCY_BUCKETS.length).fill(0);
+  let over = 0;
   for (const c of cs) {
-    all.push(...c.replyMs);
+    for (const x of c.replyMs) {
+      all.push(x);
+      if (x >= SLOW_MS) over++;
+      for (let i = 0; i < LATENCY_BUCKETS.length; i++) {
+        if (x < LATENCY_BUCKETS[i].max) { bucketCounts[i]++; break; }
+      }
+    }
     for (const t of c.turns ?? []) if (t.ms != null && !isTrivialTopic(t.topic)) slow.push({ conv: c.id, start: c.start, text: t.text || "(no text)", ms: t.ms, topic: t.topic });
   }
-  const buckets = LATENCY_BUCKETS.map((b, i) => ({ ...b, n: all.filter((x) => x >= (LATENCY_BUCKETS[i - 1]?.max ?? 0) && x < b.max).length }));
+  all.sort((a, b) => a - b);
+  const buckets = LATENCY_BUCKETS.map((b, i) => ({ ...b, n: bucketCounts[i] }));
   return {
     replies: all.length,
-    p50: percentile(all, 50),
-    p90: percentile(all, 90),
-    p95: percentile(all, 95),
-    over: all.filter((x) => x >= SLOW_MS).length,
+    p50: percentileSorted(all, 50),
+    p90: percentileSorted(all, 90),
+    p95: percentileSorted(all, 95),
+    over,
     buckets,
     slowest: slow.sort((a, b) => b.ms - a.ms).slice(0, 15),
   };

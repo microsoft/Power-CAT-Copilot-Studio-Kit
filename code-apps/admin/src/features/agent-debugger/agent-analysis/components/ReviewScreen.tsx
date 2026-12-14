@@ -6,7 +6,7 @@ import {
 } from "@fluentui/react-components";
 import { BookSearch20Regular, CheckmarkCircle20Regular, ChevronDown16Regular, ChevronRight16Regular, MoreHorizontal20Regular, QuestionCircle20Regular, ThumbLike20Regular, Timer20Regular } from "@fluentui/react-icons";
 import type { ConversationDigest } from "../models/AgentAnalysis";
-import { LENSES, buildReview, type Review, type ReviewLens, type ReviewRow } from "../lib/review";
+import { LENSES, type Review, type ReviewLens, type ReviewRow } from "../lib/review";
 import { SLOW_MS, conversationIdOf } from "../lib/analysis";
 import { outcomeOf } from "../lib/analysis";
 import { analyzedWhen, dateTime, ms, n0, plural, shortDate } from "../lib/format";
@@ -123,7 +123,7 @@ export function ReviewScreen({ lens: initial, children }: { lens?: ReviewLens; c
   const s = useStyles();
   const tabId = useId("analysis-view");
   const v = useAnalysis();
-  const review = useMemo(() => buildReview(v.all, v.visible, v.tools), [v.all, v.visible, v.tools]);
+  const review = v.review;
   const shown = LENSES.filter((l) => review.lenses[l].length > 0);
   const withData = useViewsWithData();
   const lens = initial && shown.includes(initial) ? initial : shown[0] ?? "errors";
@@ -200,7 +200,7 @@ function leftOut(v: ReturnType<typeof useAnalysis>): string {
 function SummaryCard() {
   const s = useStyles();
   const v = useAnalysis();
-  const m = useMemo(() => buildReview(v.all, v.visible, v.tools).metrics, [v.all, v.visible, v.tools]);
+  const m = v.review.metrics;
   const saved = useSavedAnalyses(v.environment).data?.get(v.agent ?? "");
   const pct = (n: number) => (v.visible.length && n ? `${(100 * n) / v.visible.length < 1 ? "Under 1" : Math.round((100 * n) / v.visible.length)}% of conversations` : "None");
   return (

@@ -129,6 +129,24 @@ export type ComponentInfo = {
   rawData?: string;
 };
 
+const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_CONCURRENT_LOOKUPS = 6;
+
+async function runPool<T>(items: T[], concurrency: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      await fn(items[next++]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+}
+
+function buildComponentIdFilter(ids: string[]): string {
+  const terms = ids.map((id) => `botcomponentid eq ${id}`);
+  return terms.length === 1 ? terms[0] : `(${terms.join(" or ")})`;
+}
+
 export async function lookupBotComponentNames(options: {
   organizationUrl: string;
   schemaNames: string[];
@@ -142,9 +160,11 @@ export async function lookupBotComponentNames(options: {
 
   const client = getDataverseClient();
   const mapping: Record<string, ComponentInfo> = {};
+  let failedResult: IOperationResult<Record<string, ComponentInfo>> | null = null;
 
-  // Keep URL lengths sane; 10–20 per chunk tends to be safe.
-  for (const group of chunk(unique, 15)) {
+  // Keep URL lengths sane (15 per chunk) while running chunks concurrently.
+  await runPool(chunk(unique, 15), MAX_CONCURRENT_LOOKUPS, async (group) => {
+    if (failedResult) return;
     const params: ListRecordsWithOrganizationParams = {
       organization: options.organizationUrl,
       entityName: "botcomponents",
@@ -163,12 +183,14 @@ export async function lookupBotComponentNames(options: {
       },
     });
 
-    if (!result.success) return result as unknown as IOperationResult<Record<string, ComponentInfo>>;
+    if (!result.success) {
+      failedResult ??= result as unknown as IOperationResult<Record<string, ComponentInfo>>;
+      return;
+    }
 
     for (const entity of result.data?.value ?? []) {
       if (!entity.schemaname || !entity.name) continue;
 
-      // Parse the OBI data field to extract additional metadata
       const parsed = parseObiData(entity.data);
 
       mapping[entity.schemaname] = {
@@ -181,8 +203,9 @@ export async function lookupBotComponentNames(options: {
         rawData: entity.data,
       };
     }
-  }
+  });
 
+  if (failedResult) return failedResult;
   return { success: true, data: mapping };
 }
 
@@ -210,46 +233,115 @@ export async function lookupBotComponentNamesById(options: {
   // Keep this bounded; we only need a few redirect targets.
   const ids = unique.slice(0, 25);
   const mapping: Record<string, ComponentInfo> = {};
-
   const client = getDataverseClient();
 
-  for (const id of ids) {
-    const params: GetItemWithOrganizationParams = {
-      prefer: "",
-      accept: "application/json",
-      organization: organizationUrl,
-      entityName: "botcomponents",
-      recordId: id,
-      x_ms_odata_metadata_full: false,
-      "MSCRM.IncludeMipSensitivityLabel": false,
-      $select: "name,description,data",
-    };
-
-    const result = await client.executeAsync<GetItemWithOrganizationParams, Record<string, unknown>>({
-      connectorOperation: {
-        tableName: "commondataserviceforapps",
-        operationName: "GetItemWithOrganization",
-        parameters: params,
-      },
-    });
-
-    if (!result.success) return result as unknown as IOperationResult<Record<string, ComponentInfo>>;
-
-    const name = result.data?.["name"];
-    if (isNonEmptyString(name)) {
-      const dataField = typeof result.data?.["data"] === "string" ? result.data.data : undefined;
-      const parsed = parseObiData(dataField);
-
-      mapping[id] = {
-        name,
-        description: typeof result.data?.["description"] === "string" ? result.data.description : undefined,
-        modelDisplayName: parsed.modelDisplayName,
-        modelDescription: parsed.modelDescription,
-        triggerQueries: parsed.triggerQueries,
-        rawData: dataField,
-      };
+  const guidByLower = new Map<string, string[]>();
+  const normalizedGuids: string[] = [];
+  const otherIds: string[] = [];
+  for (const rawId of ids) {
+    const clean = rawId.replace(/[{}]/g, "");
+    if (GUID_PATTERN.test(clean)) {
+      const lower = clean.toLowerCase();
+      const existing = guidByLower.get(lower);
+      if (existing) existing.push(rawId);
+      else {
+        guidByLower.set(lower, [rawId]);
+        normalizedGuids.push(lower);
+      }
+    } else {
+      otherIds.push(rawId);
     }
   }
 
+  let failedResult: IOperationResult<Record<string, ComponentInfo>> | null = null;
+
+  // Batch GUID lookups into ListRecordsWithOrganization queries instead of N sequential GetItem calls.
+  if (normalizedGuids.length) {
+    await runPool(chunk(normalizedGuids, 15), MAX_CONCURRENT_LOOKUPS, async (group) => {
+      if (failedResult) return;
+      const params: ListRecordsWithOrganizationParams = {
+        organization: organizationUrl,
+        entityName: "botcomponents",
+        accept: "application/json",
+        prefer: "odata.maxpagesize=500",
+        $select: "botcomponentid,name,description,data",
+        $filter: buildComponentIdFilter(group),
+        $top: 500,
+      };
+      const result = await client.executeAsync<ListRecordsWithOrganizationParams, BotComponentListResponse>({
+        connectorOperation: {
+          tableName: "commondataserviceforapps",
+          operationName: "ListRecordsWithOrganization",
+          parameters: params,
+        },
+      });
+      if (!result.success) {
+        failedResult ??= result as unknown as IOperationResult<Record<string, ComponentInfo>>;
+        return;
+      }
+      for (const entity of result.data?.value ?? []) {
+        if (!entity.botcomponentid || !isNonEmptyString(entity.name)) continue;
+        const parsed = parseObiData(entity.data);
+        const info: ComponentInfo = {
+          name: entity.name,
+          description: typeof entity.description === "string" ? entity.description : undefined,
+          modelDisplayName: parsed.modelDisplayName,
+          modelDescription: parsed.modelDescription,
+          triggerQueries: parsed.triggerQueries,
+          rawData: entity.data,
+        };
+        const keys = guidByLower.get(entity.botcomponentid.toLowerCase()) ?? [entity.botcomponentid];
+        for (const key of keys) mapping[key] = info;
+      }
+    });
+  }
+
+  if (failedResult) return failedResult;
+
+  if (otherIds.length) {
+    await runPool(otherIds, MAX_CONCURRENT_LOOKUPS, async (id) => {
+      if (failedResult) return;
+      const params: GetItemWithOrganizationParams = {
+        prefer: "",
+        accept: "application/json",
+        organization: organizationUrl,
+        entityName: "botcomponents",
+        recordId: id,
+        x_ms_odata_metadata_full: false,
+        "MSCRM.IncludeMipSensitivityLabel": false,
+        $select: "name,description,data",
+      };
+
+      const result = await client.executeAsync<GetItemWithOrganizationParams, Record<string, unknown>>({
+        connectorOperation: {
+          tableName: "commondataserviceforapps",
+          operationName: "GetItemWithOrganization",
+          parameters: params,
+        },
+      });
+
+      if (!result.success) {
+        failedResult ??= result as unknown as IOperationResult<Record<string, ComponentInfo>>;
+        return;
+      }
+
+      const name = result.data?.["name"];
+      if (isNonEmptyString(name)) {
+        const dataField = typeof result.data?.["data"] === "string" ? result.data.data : undefined;
+        const parsed = parseObiData(dataField);
+
+        mapping[id] = {
+          name,
+          description: typeof result.data?.["description"] === "string" ? result.data.description : undefined,
+          modelDisplayName: parsed.modelDisplayName,
+          modelDescription: parsed.modelDescription,
+          triggerQueries: parsed.triggerQueries,
+          rawData: dataField,
+        };
+      }
+    });
+  }
+
+  if (failedResult) return failedResult;
   return { success: true, data: mapping };
 }

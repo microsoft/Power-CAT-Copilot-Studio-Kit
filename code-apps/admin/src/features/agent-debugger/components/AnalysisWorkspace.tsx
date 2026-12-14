@@ -1116,22 +1116,22 @@ export default function AnalysisWorkspace(props: AnalysisWorkspaceProps) {
         }
       }
 
-      if (schemaNames.length) {
-        const lookup = await lookupBotComponentNames({ organizationUrl, schemaNames });
-        if (generation !== analyzeGenerationRef.current) return;
-        if (lookup.success && lookup.data) dispatch({ type: "MERGE_COMPONENT_NAMES", payload: lookup.data });
-      }
-
       const searchResultSourceIds = collectSearchResultSourceIds(processed);
-      if (searchResultSourceIds.length) {
-        const lookup = await lookupBotComponentNamesById({
-          organizationUrl,
-          botComponentIds: searchResultSourceIds,
-        });
-        if (generation !== analyzeGenerationRef.current) return;
-        if (lookup.success && lookup.data) {
-          dispatch({ type: "MERGE_COMPONENT_NAMES", payload: lookup.data });
-        }
+      const [schemaLookup, sourceLookup] = await Promise.all([
+        schemaNames.length
+          ? lookupBotComponentNames({ organizationUrl, schemaNames })
+          : Promise.resolve(null),
+        searchResultSourceIds.length
+          ? lookupBotComponentNamesById({ organizationUrl, botComponentIds: searchResultSourceIds })
+          : Promise.resolve(null),
+      ]);
+      if (generation !== analyzeGenerationRef.current) return;
+      const mergedNames: Record<string, ComponentInfo> = {
+        ...(schemaLookup?.success && schemaLookup.data ? schemaLookup.data : {}),
+        ...(sourceLookup?.success && sourceLookup.data ? sourceLookup.data : {}),
+      };
+      if (Object.keys(mergedNames).length) {
+        dispatch({ type: "MERGE_COMPONENT_NAMES", payload: mergedNames });
       }
 
     } catch {
