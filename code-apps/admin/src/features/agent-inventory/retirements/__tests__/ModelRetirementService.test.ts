@@ -69,7 +69,7 @@ describe('ModelRetirementService connector access', () => {
     await ModelRetirementService.startScan();
     expect(create).toHaveBeenCalledWith(
       'return=minimal', 'application/json', 'current', 'cat_modelretirementscans',
-      expect.objectContaining({ cat_trigger: expect.any(Number) }),
+      expect.objectContaining({ cat_triggercode: expect.any(Number) }),
     );
 
     await expect(ModelRetirementService.recordNotifications([{
@@ -87,7 +87,7 @@ describe('ModelRetirementService connector access', () => {
     );
     expect(update).toHaveBeenCalledWith(
       'return=minimal', 'application/json', 'current', 'cat_modelretirementimpacts', 'impact',
-      expect.objectContaining({ cat_notificationstatus: expect.any(Number) }),
+      expect.objectContaining({ cat_notificationstatuscode: expect.any(Number) }),
     );
   });
 

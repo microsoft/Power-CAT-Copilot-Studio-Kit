@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   assessmentLink,
+  buildAssessmentBase,
+  buildOwnerEmail,
   buildCatalogRows,
   buildImpactRows,
   cleanAgentState,
@@ -8,6 +10,9 @@ import {
   formatCredits,
   isScanRunning,
   latestScan,
+  notificationsForImpact,
+  notifyBlockReason,
+  pickAssessmentApp,
   planNotifications,
   summarize,
   timingLabel,
@@ -124,7 +129,7 @@ describe('buildImpactRows', () => {
         impact({ id: 'I3', agentId: 'A3', environmentId: 'E1' }),
         impact({ id: 'I4', agentId: 'A1', environmentId: 'E1', currentModel: 'Default' }),
       ],
-      [entry({ exceptions: 'EU may have a later date.', harness: 'GitHub Copilot' })],
+      [entry({ exceptions: 'EU may have a later date.', harness: 'Microsoft Copilot' })],
       agents,
       AS_OF,
     );
@@ -194,6 +199,40 @@ describe('notifications and assessment', () => {
       'https://apps.example/play/e/E/app/A?tenantId=T&deeplink=%2Fadvanced-testing%2Fmodel-assessment&environmentId=env-1&agentId=bot-1',
     );
     expect(assessmentLink(row, 'https://kit.example/model-assessment').startsWith('https://kit.example/model-assessment?environmentId=')).toBe(true);
+    // No base link found at runtime, or missing ids: no link (nothing hardcoded to fall back to).
+    expect(assessmentLink(row, '')).toBe('');
+    expect(assessmentLink({ ...row, copilotAgentId: undefined }, 'https://kit.example/x')).toBe('');
+  });
+
+  it('picks the Kit app that hosts Model Assessment at runtime, by display name, never the current app', () => {
+    const apps = [
+      { id: 'admin-app', displayName: 'Copilot Studio Kit', openUri: 'https://apps.example/play/e/E/app/admin-app' },
+      { id: 'other', displayName: 'Something else', openUri: 'https://apps.example/play/e/E/app/other' },
+      { id: 'kit-app', displayName: 'copilot studio kit makers', openUri: 'https://apps.example/play/e/E/app/kit-app' },
+      { id: 'no-uri', displayName: 'Copilot Agent Kit', openUri: '' },
+    ];
+    expect(pickAssessmentApp(apps, ['Copilot Studio Kit', 'Copilot Studio Kit Makers'], 'ADMIN-APP')?.id).toBe('kit-app');
+    expect(pickAssessmentApp(apps, ['Copilot Agent Kit'])).toBeUndefined();
+  });
+
+  it('builds the base link from the app play URL, adding tenantId and the deeplink route', () => {
+    expect(buildAssessmentBase('https://apps.example/play/e/E/app/A', 'T', '/advanced-testing/model-assessment')).toBe(
+      'https://apps.example/play/e/E/app/A?tenantId=T&deeplink=%2Fadvanced-testing%2Fmodel-assessment',
+    );
+    expect(buildAssessmentBase('https://apps.example/play/e/E/app/A?tenantId=X', 'T', '/r')).toBe(
+      'https://apps.example/play/e/E/app/A?tenantId=X&deeplink=%2Fr',
+    );
+    expect(buildAssessmentBase('', 'T', '/r')).toBe('');
+    expect(buildAssessmentBase('not a url', 'T', '/r')).toBe('');
+  });
+
+  it('owner email uses the runtime link, or tells the owner to open Model Assessment when none is found', () => {
+    const [built] = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
+    const row = { ...built, environmentId: 'env-1', copilotAgentId: 'bot-1' };
+    expect(buildOwnerEmail([row], 'https://apps.example/play/e/E/app/A?deeplink=%2Fx')).toContain('agentId=bot-1');
+    const noLink = buildOwnerEmail([row], '');
+    expect(noLink).toContain('Open Model Assessment in the Copilot Studio Kit app');
+    expect(noLink).not.toContain('https://apps.example');
   });
 });
 
@@ -218,5 +257,37 @@ describe('scans', () => {
     expect(cleanAgentState('NA')).toBeUndefined();
     expect(cleanAgentState(' n/a ')).toBeUndefined();
     expect(cleanAgentState('Quarantined')).toBe('Quarantined');
+  });
+});
+
+describe('Copilot review fixes', () => {
+  it('a queued email is not Notified yet, and cannot be queued twice', () => {
+    const [row] = buildImpactRows([impact({ notificationStatus: 'Ready to notify' })], [entry({})], agents, AS_OF);
+    expect(row.displayStatus).toBe('Queued');
+    expect(row.eligible).toBe(false);
+    expect(notifyBlockReason(row)).toBe('Email queued: waiting for delivery');
+    const [sent] = buildImpactRows([impact({ notificationStatus: 'Notified' })], [entry({})], agents, AS_OF);
+    expect(sent.displayStatus).toBe('Notified');
+  });
+
+  it('shows a digest email in the history of every agent it covered', () => {
+    const rows = buildImpactRows(
+      [impact({ id: 'I1', agentId: 'A1', environmentId: 'E1' }), impact({ id: 'I2', agentId: 'A2', environmentId: 'E1' })],
+      [entry({})],
+      [agents[0], { ...agents[1], ownerEmail: 'fin@contoso.com' }],
+      AS_OF,
+    );
+    const body = buildOwnerEmail(rows);
+    const digest = { id: 'N1', name: 'n', impactId: 'I1', recipient: 'FIN@contoso.com', body } as never;
+    const other = { id: 'N2', name: 'n', impactId: 'X', recipient: 'someone@else.com', body } as never;
+    expect(notificationsForImpact(rows[0], [digest, other])).toHaveLength(1);
+    expect(notificationsForImpact(rows[1], [digest, other])).toHaveLength(1);
+  });
+
+  it('owner email does not claim the models are already filled in', () => {
+    const [row] = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
+    const body = buildOwnerEmail([row]);
+    expect(body).not.toContain('already filled in');
+    expect(body).toContain('as the baseline');
   });
 });

@@ -17,6 +17,7 @@ import type {
   RetirementAgentInfo,
   RetirementCatalogEntry,
   RetirementHarness,
+  RetirementNotification,
   RetirementImpact,
   RetirementScan,
   RetirementSummary,
@@ -25,7 +26,6 @@ import type {
 import {
   EMAIL_TEMPLATE_VERSION,
   EXCLUDED_AGENT_MODELS,
-  MODEL_ASSESSMENT_URL,
   MODEL_LIFECYCLE_GUIDANCE_URL,
   OWNER_EMAIL_TEMPLATE,
   URGENT_DAYS,
@@ -127,6 +127,7 @@ export function notifyBlockReason(row: ImpactRow): string | undefined {
   if (row.ownerUnknown) return 'No owner email: assign an owner in the inventory first';
   if (row.exception) return 'Check the exception before contacting the owner';
   if (row.displayStatus === 'Notified') return 'Owner already notified';
+  if (row.displayStatus === 'Queued') return 'Email queued: waiting for delivery';
   return 'Not ready to notify';
 }
 
@@ -140,7 +141,7 @@ function lower(id: string | undefined): string | undefined {
 
 function isExceptionCandidate(exceptions: string | undefined, location: string | undefined, harness: RetirementHarness) {
   if (!exceptions) return false;
-  return (location ?? '').trim().toLowerCase() !== 'united states' || harness === 'GitHub Copilot';
+  return (location ?? '').trim().toLowerCase() !== 'united states' || harness === 'Microsoft Copilot';
 }
 
 /** Joins impacts with the catalog (harness, source, dates) and the inventory (live owner/usage). */
@@ -183,6 +184,7 @@ export function buildImpactRows(
     if (resolved) displayStatus = 'Resolved';
     else if (closed) displayStatus = 'Closed';
     else if (impact.notificationStatus === 'Notified') displayStatus = 'Notified';
+    else if (impact.notificationStatus === 'Ready to notify') displayStatus = 'Queued';
 
     let gate: ImpactGate = '';
     if (closed) gate = 'Past migration';
@@ -223,7 +225,7 @@ export function buildImpactRows(
       exception,
       gate,
       displayStatus,
-      eligible: !resolved && !closed && !ownerUnknown && !exception && displayStatus !== 'Notified',
+      eligible: !resolved && !closed && !ownerUnknown && !exception && displayStatus !== 'Notified' && displayStatus !== 'Queued',
     });
   }
   return rows.sort((a, b) => compareByUrgency(a, b) || a.agentName.localeCompare(b.agentName));
@@ -364,13 +366,54 @@ export function assessmentFields(row: ImpactRow): AssessmentField[] {
  * agentId is the Copilot Studio agent (bot) GUID, not the Kit's Agent Details row id.
  * Works whether or not the base URL already has a query string.
  */
-export function assessmentLink(row: ImpactRow, baseUrl = MODEL_ASSESSMENT_URL): string {
+export function assessmentLink(row: ImpactRow, baseUrl: string): string {
+  if (!baseUrl || !row.environmentId || !row.copilotAgentId) return '';
   const params = new URLSearchParams();
-  params.set('environmentId', row.environmentId ?? '');
-  params.set('agentId', row.copilotAgentId ?? '');
-  const base = baseUrl || 'model-assessment';
-  const joiner = base.includes('?') ? (base.endsWith('?') || base.endsWith('&') ? '' : '&') : '?';
-  return `${base}${joiner}${params.toString()}`;
+  params.set('environmentId', row.environmentId);
+  params.set('agentId', row.copilotAgentId);
+  const joiner = baseUrl.includes('?') ? (baseUrl.endsWith('?') || baseUrl.endsWith('&') ? '' : '&') : '?';
+  return `${baseUrl}${joiner}${params.toString()}`;
+}
+
+export interface AssessmentAppCandidate {
+  id: string;
+  displayName: string;
+  openUri: string;
+}
+
+/**
+ * The Kit app that hosts Model Assessment: the first app whose display name matches one of `names`
+ * (in that order of preference), that has a play URL and is not the app that is running now.
+ */
+export function pickAssessmentApp(
+  apps: AssessmentAppCandidate[],
+  names: readonly string[],
+  currentAppId?: string,
+): AssessmentAppCandidate | undefined {
+  const norm = (v: string) => v.trim().toLowerCase();
+  const usable = apps.filter((app) => app.openUri && norm(app.id) !== norm(currentAppId ?? ''));
+  for (const name of names) {
+    const found = usable.find((app) => norm(app.displayName) === norm(name));
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Model Assessment base link from the app's play URL: keeps the URL's host, environment and app id,
+ * makes sure tenantId is set (from the signed-in context) and adds `deeplink=<route>`.
+ */
+export function buildAssessmentBase(openUri: string, tenantId: string | undefined, route: string): string {
+  if (!openUri) return '';
+  let url: URL;
+  try {
+    url = new URL(openUri);
+  } catch {
+    return '';
+  }
+  if (tenantId && !url.searchParams.get('tenantId')) url.searchParams.set('tenantId', tenantId);
+  url.searchParams.set('deeplink', route);
+  return url.toString();
 }
 
 // ---------------------------------------------------------------------------
@@ -407,10 +450,28 @@ function exclusionReason(row: ImpactRow): string {
   if (row.ownerUnknown) return 'Owner unknown';
   if (row.exception) return 'Check exception first';
   if (row.displayStatus === 'Notified') return 'Already notified';
+  if (row.displayStatus === 'Queued') return 'Email already queued';
   return 'Not eligible';
 }
 
-export function buildOwnerEmail(rows: ImpactRow[]): string {
+
+
+/**
+ * Notifications that covered this impact. One email can cover several of an owner's agents, but the
+ * notification row links only one impact, so the others are matched by recipient plus the
+ * "Agent: … / Environment: …" lines that buildOwnerEmail writes for every agent in the email.
+ */
+export function notificationsForImpact(row: ImpactRow, notifications: RetirementNotification[]): RetirementNotification[] {
+  const id = row.id.toLowerCase();
+  const email = (row.ownerEmail ?? '').trim().toLowerCase();
+  const agentLine = `Agent: ${row.agentName}\nEnvironment: ${row.environment}`;
+  return notifications.filter((n) => {
+    if (n.impactId?.toLowerCase() === id) return true;
+    if (!email || (n.recipient ?? '').trim().toLowerCase() !== email) return false;
+    return (n.body ?? '').replace(/\r\n/g, '\n').includes(agentLine);
+  });
+}
+export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = ''): string {
   const first = rows[0];
   const intro = OWNER_EMAIL_TEMPLATE
     .split('{{owner}}').join(first.owner || 'agent owner')
@@ -428,11 +489,13 @@ export function buildOwnerEmail(rows: ImpactRow[]): string {
     '',
     'Your next step: test the replacement in Model Assessment before publishing the change',
     `  1. Confirm ${row.replacementModel} is selectable for this agent in Copilot Studio.`,
-    `  2. Open the assessment link below. ${row.agentName}, ${row.currentModel} (baseline) and ${row.replacementModel} (candidate) are already filled in.`,
+    `  2. Open the assessment link below. It opens Model Assessment with ${row.agentName} selected. Set ${row.currentModel} as the baseline and ${row.replacementModel} as the candidate.`,
     '  3. Test representative conversations: frequent tasks, business-critical flows, answers that depend on tools or knowledge, and known edge cases.',
     '  4. Review differences in answers, tool use and tone. Adjust instructions if needed.',
     `  5. Publish the intended model or configuration change before ${formatDateOnly(row.migrationDate)}.`,
-    `Open the prefilled assessment (Kit access required): ${assessmentLink(row)}`,
+    assessmentLink(row, assessmentBase)
+      ? `Open Model Assessment for this agent (Kit access required): ${assessmentLink(row, assessmentBase)}`
+      : 'Open Model Assessment in the Copilot Studio Kit app and select this agent (Kit access required).',
     "Model Retirements only notifies you and fills in the assessment. It does not run Model Assessment or change your agent's model.",
     `Official guidance (no Kit access needed): ${MODEL_LIFECYCLE_GUIDANCE_URL}`,
     `Source: ${row.sourceId ?? 'Not recorded'}${row.sourceUrl ? ` - ${row.sourceUrl}` : ''}`,
@@ -445,7 +508,7 @@ export function buildOwnerEmail(rows: ImpactRow[]): string {
  * Groups the selected impacts into one email per owner. Closed, owner-unknown, exception and
  * already-notified impacts are excluded with a reason.
  */
-export function planNotifications(selected: ImpactRow[]): NotificationPlan {
+export function planNotifications(selected: ImpactRow[], assessmentBase = ''): NotificationPlan {
   const excluded: NotificationPlan['excluded'] = [];
   const byOwner = new Map<string, ImpactRow[]>();
   for (const row of selected) {
@@ -461,7 +524,7 @@ export function planNotifications(selected: ImpactRow[]): NotificationPlan {
     owner: rows[0].owner || recipient,
     rows,
     subject: `Action requested: model retirement | ${rows.length === 1 ? rows[0].agentName : `${rows.length} agents`}`,
-    body: buildOwnerEmail(rows),
+    body: buildOwnerEmail(rows, assessmentBase),
     dedupeKey: `${recipient}|${EMAIL_TEMPLATE_VERSION}|${hashText(rows.map((r) => `${r.id}:${r.migrationDate}:${r.replacementModel}`).sort().join(';'))}`,
   }));
   return { groups, excluded };

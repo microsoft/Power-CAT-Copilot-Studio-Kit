@@ -20,7 +20,7 @@ import {
 } from '@fluentui/react-components';
 import { Mail20Regular } from '@fluentui/react-icons';
 import type { ImpactRow } from '../contracts/types';
-import { useSendRetirementNotifications } from '../hooks/useModelRetirements';
+import { useModelAssessmentBase, useSendRetirementNotifications } from '../hooks/useModelRetirements';
 import { planNotifications } from '../services/retirementLogic';
 
 const useStyles = makeStyles({
@@ -60,7 +60,8 @@ interface ReviewNotificationsDialogProps {
 /** Preview owner emails (one per owner) before recording them. */
 export function ReviewNotificationsDialog({ open, rows, onClose, onSent }: ReviewNotificationsDialogProps) {
   const styles = useStyles();
-  const plan = useMemo(() => planNotifications(rows), [rows]);
+  const assessmentBase = useModelAssessmentBase();
+  const plan = useMemo(() => planNotifications(rows, assessmentBase.data ?? ''), [rows, assessmentBase.data]);
   const [selectedGroup, setSelectedGroup] = useState(0);
   const send = useSendRetirementNotifications();
 

@@ -7,19 +7,19 @@ export const Cat_modelretirementimpactscat_exceptionrequired = {
   1: 'Yes'
 } as const;
 export type Cat_modelretirementimpactscat_exceptionrequired = keyof typeof Cat_modelretirementimpactscat_exceptionrequired;
-export const Cat_modelretirementimpactscat_impactstatus = {
+export const Cat_modelretirementimpactscat_impactstatuscode = {
   335350000: 'Active',
   335350001: 'Resolved'
 } as const;
-export type Cat_modelretirementimpactscat_impactstatus = keyof typeof Cat_modelretirementimpactscat_impactstatus;
-export const Cat_modelretirementimpactscat_notificationstatus = {
+export type Cat_modelretirementimpactscat_impactstatuscode = keyof typeof Cat_modelretirementimpactscat_impactstatuscode;
+export const Cat_modelretirementimpactscat_notificationstatuscode = {
   335350000: 'New',
   335350001: 'Readytonotify',
   335350002: 'Notified',
   335350003: 'OwnerUnknown',
   335350004: 'Checkexception'
 } as const;
-export type Cat_modelretirementimpactscat_notificationstatus = keyof typeof Cat_modelretirementimpactscat_notificationstatus;
+export type Cat_modelretirementimpactscat_notificationstatuscode = keyof typeof Cat_modelretirementimpactscat_notificationstatuscode;
 export const Cat_modelretirementimpactscat_ownerunknown = {
   0: 'No',
   1: 'Yes'
@@ -43,13 +43,13 @@ export interface Cat_modelretirementimpactsBase {
   cat_environment?: string;
   cat_environmentid?: string;
   cat_exceptionrequired?: Cat_modelretirementimpactscat_exceptionrequired;
-  cat_impactstatus?: Cat_modelretirementimpactscat_impactstatus;
+  cat_impactstatuscode?: Cat_modelretirementimpactscat_impactstatuscode;
   cat_lastmatchedon?: string;
   cat_lastusedon?: string;
   cat_migrationdate?: string;
   cat_modelretirementimpactid: string;
   cat_name: string;
-  cat_notificationstatus?: Cat_modelretirementimpactscat_notificationstatus;
+  cat_notificationstatuscode?: Cat_modelretirementimpactscat_notificationstatuscode;
   cat_owner?: string;
   cat_owneremail?: string;
   cat_ownerunknown?: Cat_modelretirementimpactscat_ownerunknown;
@@ -68,8 +68,8 @@ export interface Cat_modelretirementimpactsBase {
 
 export interface Cat_modelretirementimpacts extends Cat_modelretirementimpactsBase {
   cat_exceptionrequiredname?: string;
-  cat_impactstatusname?: string;
-  cat_notificationstatusname?: string;
+  cat_impactstatuscodename?: string;
+  cat_notificationstatuscodename?: string;
   cat_ownerunknownname?: string;
   cat_retirementname?: string;
   createdbyname?: string;

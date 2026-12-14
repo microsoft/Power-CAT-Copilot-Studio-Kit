@@ -7,7 +7,7 @@
 
 export type RetirementStatus = 'Proposed' | 'Confirmed' | 'Review required' | 'Dismissed' | 'Unknown';
 
-export type RetirementHarness = 'Standard' | 'GitHub Copilot' | 'Copilot Chat' | 'Not stated';
+export type RetirementHarness = 'Standard' | 'Microsoft Copilot' | 'Copilot Chat' | 'Not stated';
 
 export type RetirementModelType = 'Agent model' | 'Tool model' | 'Prompt model' | 'Unknown';
 
@@ -139,7 +139,8 @@ export interface RetirementAgentInfo {
 export type ImpactGate = 'Past migration' | 'Owner unknown' | 'Check exception' | '';
 
 /** Status shown for an impact. Past impacts are closed by schedule (not verified migration). */
-export type ImpactDisplayStatus = 'New' | 'Notified' | 'Closed' | 'Resolved';
+/** Queued: an owner email was recorded and Flow 4 has not confirmed delivery yet. */
+export type ImpactDisplayStatus = 'New' | 'Queued' | 'Notified' | 'Closed' | 'Resolved';
 
 export interface ImpactRow {
   id: string;
@@ -170,7 +171,7 @@ export interface ImpactRow {
   impactStatus: ImpactStatus;
   /** Past the migration date: closed by schedule. */
   closed: boolean;
-  /** Has an exceptions note that may not apply to this agent (region, cloud, GitHub Copilot). */
+  /** Has an exceptions note that may not apply to this agent (region, cloud, Microsoft Copilot). */
   exception: boolean;
   gate: ImpactGate;
   displayStatus: ImpactDisplayStatus;

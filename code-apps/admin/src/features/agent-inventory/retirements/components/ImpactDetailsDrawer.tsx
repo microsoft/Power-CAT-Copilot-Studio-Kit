@@ -31,11 +31,11 @@ import {
 } from '@fluentui/react-icons';
 import type { ImpactRow, RetirementNotification } from '../contracts/types';
 import {
-  MODEL_ASSESSMENT_URL,
   MODEL_LIFECYCLE_GUIDANCE_URL,
   SELECT_AGENT_MODEL_URL,
 } from '../retirementConfig';
-import { assessmentFields, assessmentLink, formatCredits, formatDateOnly, notifyBlockReason } from '../services/retirementLogic';
+import { useModelAssessmentBase } from '../hooks/useModelRetirements';
+import { assessmentFields, assessmentLink, formatCredits, formatDateOnly, notificationsForImpact, notifyBlockReason } from '../services/retirementLogic';
 
 const useStyles = makeStyles({
   drawer: { width: 'min(520px, 100vw)' },
@@ -144,6 +144,7 @@ const useStyles = makeStyles({
 
 function statusColor(row: ImpactRow) {
   if (row.displayStatus === 'Notified') return 'success' as const;
+  if (row.displayStatus === 'Queued') return 'informative' as const;
   if (row.displayStatus === 'Closed' || row.displayStatus === 'Resolved') return 'subtle' as const;
   return 'brand' as const;
 }
@@ -153,13 +154,16 @@ interface ImpactDetailsDrawerProps {
   notifications: RetirementNotification[];
   onClose: () => void;
   onReviewNotification: (row: ImpactRow) => void;
+  /** Set while previewing another date: sending is turned off and this is shown as the reason. */
+  notifyDisabledReason?: string;
 }
 
 type View = 'details' | 'assessment';
 
 /** Side panel for one impacted agent, with the Model Assessment hand-off view. */
-export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotification }: ImpactDetailsDrawerProps) {
+export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotification, notifyDisabledReason }: ImpactDetailsDrawerProps) {
   const styles = useStyles();
+  const assessmentBase = useModelAssessmentBase();
   const navigate = useNavigate();
   const [view, setView] = useState<View>('details');
   const [copied, setCopied] = useState(false);
@@ -167,7 +171,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
   useEffect(() => { setView('details'); setCopied(false); }, [row?.id]);
 
   const history = useMemo(
-    () => (row ? notifications.filter((n) => n.impactId?.toLowerCase() === row.id.toLowerCase()) : []),
+    () => (row ? notificationsForImpact(row, notifications) : []),
     [notifications, row],
   );
 
@@ -175,8 +179,8 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
     return <OverlayDrawer open={false} position="end" className={styles.drawer} />;
   }
 
-  const link = assessmentLink(row);
-  const canOpenAssessment = Boolean(MODEL_ASSESSMENT_URL);
+  const link = assessmentLink(row, assessmentBase.data ?? '');
+  const canOpenAssessment = Boolean(link);
 
   const copyLink = async () => {
     try {
@@ -189,7 +193,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
 
   const header = view === 'details'
     ? { title: row.agentName, meta: row.environment }
-    : { title: 'Test with Model Assessment', meta: 'Opens Model Assessment with this agent and both models filled in. The owner runs the test.' };
+    : { title: 'Test with Model Assessment', meta: 'Opens Model Assessment with this agent selected. The owner sets the baseline and candidate models and runs the test.' };
 
   return (
     <OverlayDrawer
@@ -228,8 +232,8 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
                 <Body1Strong>Owner next step: test in Model Assessment</Body1Strong>
                 <Body1>
                   Before publishing, the owner tests <strong>{row.replacementModel}</strong> with representative
-                  conversations. The link opens Model Assessment with this agent and both models filled in; it does
-                  not run the test.
+                  conversations. The link opens Model Assessment with this agent selected; the owner sets the
+                  baseline and candidate models. It does not run the test.
                 </Body1>
                 <Link as="button" onClick={() => setView('assessment')}>Review assessment link</Link>
               </div>
@@ -332,9 +336,11 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
               ))}
             </div>
             <div className={styles.linkBox}>
-              <span className={styles.linkText} title={link}>{link}</span>
+              <span className={styles.linkText} title={link}>
+                {link || (assessmentBase.isLoading ? 'Finding Model Assessment in this environment…' : 'No link: Model Assessment app not found')}
+              </span>
               <Tooltip content={copied ? 'Copied' : 'Copy link'} relationship="label">
-                <Button appearance="subtle" size="small" icon={<Copy16Regular />} onClick={() => void copyLink()} />
+                <Button appearance="subtle" size="small" icon={<Copy16Regular />} disabled={!link} onClick={() => void copyLink()} />
               </Tooltip>
             </div>
           </div>
@@ -344,7 +350,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
             <ol className={styles.steps}>
               <li className={styles.step}>
                 <span className={styles.stepNumber}>1</span>
-                <Body1>Open the link. <strong>{row.agentName}</strong> is preselected with <strong>{row.replacementModel}</strong> as the candidate.</Body1>
+                <Body1>Open the link. <strong>{row.agentName}</strong> is selected. Set <strong>{row.currentModel}</strong> as the baseline and <strong>{row.replacementModel}</strong> as the candidate.</Body1>
                 <Badge appearance="tint" color="brand" size="small">Model Assessment</Badge>
               </li>
               <li className={styles.step}>
@@ -372,7 +378,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
             </div>
           </div>
           {!canOpenAssessment && (
-            <Caption1 className={styles.muted}>Model Assessment is not configured in this app yet, so the link can be copied but not opened.</Caption1>
+            <Caption1 className={styles.muted}>The Copilot Studio Kit app with Model Assessment was not found in this environment, so it can't be opened from here. The values above can still be used in Model Assessment.</Caption1>
           )}
           <Caption1>
             No Kit access?{' '}
@@ -406,14 +412,14 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
                 Test in Model Assessment
               </Button>
               <Tooltip
-                content={notifyBlockReason(row) ?? 'Review the owner notification'}
+                content={notifyDisabledReason ?? notifyBlockReason(row) ?? 'Review the owner notification'}
                 relationship="description"
               >
                 <Button
                   className={styles.footerButton}
                   appearance="primary"
                   icon={<Mail20Regular />}
-                  disabledFocusable={!row.eligible}
+                  disabledFocusable={!row.eligible || Boolean(notifyDisabledReason)}
                   onClick={() => onReviewNotification(row)}
                 >
                   Notify owner
@@ -423,7 +429,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
           ) : (
             <>
               <Button onClick={() => setView('details')}>Back</Button>
-              <Button icon={<Copy16Regular />} onClick={() => void copyLink()}>{copied ? 'Copied' : 'Copy link'}</Button>
+              <Button icon={<Copy16Regular />} disabled={!link} onClick={() => void copyLink()}>{copied ? 'Copied' : 'Copy link'}</Button>
               <Button
                 appearance="primary"
                 icon={<Beaker20Regular />}

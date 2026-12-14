@@ -7,30 +7,30 @@ export const Cat_modelretirementscat_confirmedby = {
   335350001: 'AI'
 } as const;
 export type Cat_modelretirementscat_confirmedby = keyof typeof Cat_modelretirementscat_confirmedby;
-export const Cat_modelretirementscat_harness = {
+export const Cat_modelretirementscat_harnesscode = {
   0: 'Declarative',
   1: 'GithubCopilot',
   2: 'Standard',
   3: 'NotStated'
 } as const;
-export type Cat_modelretirementscat_harness = keyof typeof Cat_modelretirementscat_harness;
+export type Cat_modelretirementscat_harnesscode = keyof typeof Cat_modelretirementscat_harnesscode;
 export const Cat_modelretirementscat_manualcheckrequired = {
   0: 'No',
   1: 'Yes'
 } as const;
 export type Cat_modelretirementscat_manualcheckrequired = keyof typeof Cat_modelretirementscat_manualcheckrequired;
-export const Cat_modelretirementscat_modeltype = {
+export const Cat_modelretirementscat_modeltypecode = {
   335350000: 'AgentModel',
   335350001: 'ToolModel',
   335350002: 'PromptModel'
 } as const;
-export type Cat_modelretirementscat_modeltype = keyof typeof Cat_modelretirementscat_modeltype;
-export const Cat_modelretirementscat_products = {
+export type Cat_modelretirementscat_modeltypecode = keyof typeof Cat_modelretirementscat_modeltypecode;
+export const Cat_modelretirementscat_productscode = {
   335350000: 'CopilotStudio',
   335350001: 'PowerAutomate',
   335350002: 'PowerApps'
 } as const;
-export type Cat_modelretirementscat_products = keyof typeof Cat_modelretirementscat_products;
+export type Cat_modelretirementscat_productscode = keyof typeof Cat_modelretirementscat_productscode;
 export const Cat_modelretirementscat_status = {
   335350000: 'Proposed',
   335350001: 'Confirmed',
@@ -56,15 +56,15 @@ export interface Cat_modelretirementsBase {
   cat_dismissreason?: string;
   cat_exceptions?: string;
   cat_extension?: string;
-  cat_harness?: Cat_modelretirementscat_harness;
+  cat_harnesscode?: Cat_modelretirementscat_harnesscode;
   cat_manualcheckrequired?: Cat_modelretirementscat_manualcheckrequired;
   cat_migrationdate?: string;
   cat_modelretirementid: string;
-  cat_modeltype?: Cat_modelretirementscat_modeltype;
+  cat_modeltypecode?: Cat_modelretirementscat_modeltypecode;
   cat_name: string;
   cat_pendingmigrationdate?: string;
   cat_pendingreplacementmodel?: string;
-  cat_products?: Cat_modelretirementscat_products;
+  cat_productscode?: Cat_modelretirementscat_productscode;
   cat_replacementmodel?: string;
   cat_retiringmodel?: string;
   cat_sourcehash?: string;
@@ -84,10 +84,10 @@ export interface Cat_modelretirementsBase {
 
 export interface Cat_modelretirements extends Cat_modelretirementsBase {
   cat_confirmedbyname?: string;
-  cat_harnessname?: string;
+  cat_harnesscodename?: string;
   cat_manualcheckrequiredname?: string;
-  cat_modeltypename?: string;
-  cat_productsname?: string;
+  cat_modeltypecodename?: string;
+  cat_productscodename?: string;
   cat_statusname?: string;
   createdbyname?: string;
   createdbyyominame: string;

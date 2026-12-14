@@ -108,6 +108,7 @@ const cap = (width: number) => ({ maxWidth: `${width - 16}px` });
 
 function statusColor(row: ImpactRow) {
   if (row.displayStatus === 'Notified') return 'success' as const;
+  if (row.displayStatus === 'Queued') return 'informative' as const;
   if (row.displayStatus === 'Closed' || row.displayStatus === 'Resolved') return 'subtle' as const;
   return 'brand' as const;
 }
@@ -118,9 +119,11 @@ interface ImpactedAgentsTabProps {
   onFilterChange: (filter: ImpactFilter) => void;
   onOpen: (row: ImpactRow) => void;
   onReviewNotifications: (rows: ImpactRow[]) => void;
+  /** Set while previewing another date: sending is turned off and this is shown as the reason. */
+  notifyDisabledReason?: string;
 }
 
-export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onReviewNotifications }: ImpactedAgentsTabProps) {
+export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onReviewNotifications, notifyDisabledReason }: ImpactedAgentsTabProps) {
   const styles = useStyles();
   const surface = useAgentInventorySurfaceStyles();
   const [harness, setHarness] = useState<string>(ALL);
@@ -289,7 +292,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
         <div className={styles.stack} style={cap(COL.status)}>
           <Badge appearance="tint" size="medium" color={statusColor(row)}>{row.displayStatus}</Badge>
           <Caption1 className={styles.secondary}>
-            {row.eligible ? 'Ready to notify' : row.gate || (row.displayStatus === 'Notified' ? 'Notice sent' : '')}
+            {row.eligible ? 'Ready to notify' : row.gate || (row.displayStatus === 'Notified' ? 'Notice sent' : row.displayStatus === 'Queued' ? 'Email queued' : '')}
           </Caption1>
         </div>
       ),
@@ -319,7 +322,14 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
         <div className={styles.selectionBar} role="status">
           <strong>{selected.size} selected</strong>
           <span>{selectedReady} ready to notify · {selected.size - selectedReady} excluded from sending</span>
-          <Button size="small" appearance="primary" icon={<Mail20Regular />} onClick={() => onReviewNotifications(selectedRows)}>
+          <Button
+            size="small"
+            appearance="primary"
+            icon={<Mail20Regular />}
+            disabled={Boolean(notifyDisabledReason)}
+            title={notifyDisabledReason}
+            onClick={() => onReviewNotifications(selectedRows)}
+          >
             Review notifications
           </Button>
           <Button size="small" appearance="subtle" onClick={() => setSelected(new Set())}>Clear selection</Button>

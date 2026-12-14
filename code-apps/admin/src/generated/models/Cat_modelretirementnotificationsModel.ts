@@ -7,12 +7,12 @@ export const Cat_modelretirementnotificationscat_audience = {
   335350001: 'Owner'
 } as const;
 export type Cat_modelretirementnotificationscat_audience = keyof typeof Cat_modelretirementnotificationscat_audience;
-export const Cat_modelretirementnotificationscat_result = {
+export const Cat_modelretirementnotificationscat_resultcode = {
   335350000: 'Simulated',
   335350001: 'Sent',
   335350002: 'Failed'
 } as const;
-export type Cat_modelretirementnotificationscat_result = keyof typeof Cat_modelretirementnotificationscat_result;
+export type Cat_modelretirementnotificationscat_resultcode = keyof typeof Cat_modelretirementnotificationscat_resultcode;
 export const Cat_modelretirementnotificationsstatecode = {
   0: 'Active',
   1: 'Inactive'
@@ -34,7 +34,7 @@ export interface Cat_modelretirementnotificationsBase {
   cat_modelretirementnotificationid: string;
   cat_name: string;
   cat_recipient?: string;
-  cat_result?: Cat_modelretirementnotificationscat_result;
+  cat_resultcode?: Cat_modelretirementnotificationscat_resultcode;
   cat_senton?: string;
   cat_subject?: string;
   cat_templateversion?: string;
@@ -51,7 +51,7 @@ export interface Cat_modelretirementnotificationsBase {
 export interface Cat_modelretirementnotifications extends Cat_modelretirementnotificationsBase {
   cat_audiencename?: string;
   cat_impactname?: string;
-  cat_resultname?: string;
+  cat_resultcodename?: string;
   createdbyname?: string;
   createdbyyominame: string;
   createdon?: string;

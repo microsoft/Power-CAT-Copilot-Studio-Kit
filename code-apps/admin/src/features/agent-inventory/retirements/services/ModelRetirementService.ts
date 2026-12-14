@@ -10,21 +10,21 @@ import { MicrosoftDataverseService } from '../../../../generated/services/Micros
 import { extractSkiptokenFromNextLink } from '../../../conversation-analyzer/utils/dataversePagination';
 import {
   Cat_modelretirementscat_confirmedby,
-  Cat_modelretirementscat_harness,
-  Cat_modelretirementscat_modeltype,
+  Cat_modelretirementscat_harnesscode,
+  Cat_modelretirementscat_modeltypecode,
   Cat_modelretirementscat_status,
 } from '../../../../generated/models/Cat_modelretirementsModel';
 import {
-  Cat_modelretirementimpactscat_impactstatus,
-  Cat_modelretirementimpactscat_notificationstatus,
+  Cat_modelretirementimpactscat_impactstatuscode,
+  Cat_modelretirementimpactscat_notificationstatuscode,
 } from '../../../../generated/models/Cat_modelretirementimpactsModel';
 import {
   Cat_modelretirementnotificationscat_audience,
-  Cat_modelretirementnotificationscat_result,
+  Cat_modelretirementnotificationscat_resultcode,
 } from '../../../../generated/models/Cat_modelretirementnotificationsModel';
 import {
-  Cat_modelretirementscanscat_status,
-  Cat_modelretirementscanscat_trigger,
+  Cat_modelretirementscanscat_statuscode,
+  Cat_modelretirementscanscat_triggercode,
 } from '../../../../generated/models/Cat_modelretirementscansModel';
 import { paginatedFetchAll } from '../../../../shared/services/paginatedFetchAll';
 import type {
@@ -96,7 +96,8 @@ const STATUS_LABELS = [
 
 const HARNESS_LABELS = [
   ['Standard', 'Standard'],
-  ['GitHub Copilot', 'GitHub Copilot'],
+  // Shown as "Microsoft Copilot". The Dataverse label can still be "GitHub Copilot".
+  ['Microsoft Copilot', 'Microsoft Copilot', 'GitHub Copilot', 'GithubCopilot'],
   ['Copilot Chat', 'Copilot Chat', 'Declarative'],
   ['Not stated', 'Not stated'],
 ] as const;
@@ -129,7 +130,7 @@ const RESULT_LABELS = [['Simulated', 'Simulated'], ['Sent', 'Sent'], ['Failed', 
 // ---------------------------------------------------------------------------
 
 export const CATALOG_SELECT = [
-  'cat_modelretirementid', 'cat_name', 'cat_retiringmodel', 'cat_modeltype', 'cat_harness',
+  'cat_modelretirementid', 'cat_name', 'cat_retiringmodel', 'cat_modeltypecode', 'cat_harnesscode',
   'cat_replacementmodel', 'cat_migrationdate', 'cat_status', 'cat_manualcheckrequired',
   'cat_catalogversion', 'cat_changecount', 'cat_sourceid', 'cat_sourcetitle', 'cat_sourceurl',
   'cat_pendingreplacementmodel', 'cat_pendingmigrationdate', 'cat_dismissreason', 'modifiedon',
@@ -140,16 +141,16 @@ export const IMPACT_SELECT = [
   'cat_modelretirementimpactid', 'cat_name', '_cat_retirement_value', 'cat_agentid', 'cat_environmentid',
   'cat_environment', 'cat_agentstate', 'cat_owner', 'cat_owneremail', 'cat_ownerunknown', 'cat_currentmodel',
   'cat_replacementmodel', 'cat_migrationdate', 'cat_usagecredits180d', 'cat_lastusedon',
-  'cat_notificationstatus', 'cat_exceptionrequired', 'cat_impactstatus', 'cat_lastmatchedon',
+  'cat_notificationstatuscode', 'cat_exceptionrequired', 'cat_impactstatuscode', 'cat_lastmatchedon',
 ];
 
 export const NOTIFICATION_SELECT = [
   'cat_modelretirementnotificationid', 'cat_name', 'cat_recipient', 'cat_audience', 'cat_subject',
-  'cat_templateversion', 'cat_senton', 'cat_result', 'cat_impactcount', 'createdon',
+  'cat_templateversion', 'cat_senton', 'cat_resultcode', 'cat_impactcount', 'createdon',
 ];
 
 export const SCAN_SELECT = [
-  'cat_modelretirementscanid', 'cat_name', 'cat_trigger', 'cat_status', 'cat_startedon', 'cat_completedon',
+  'cat_modelretirementscanid', 'cat_name', 'cat_triggercode', 'cat_statuscode', 'cat_startedon', 'cat_completedon',
   'cat_agentsscanned', 'cat_impactsfound', 'cat_error', 'createdon',
 ];
 
@@ -172,8 +173,8 @@ function mapCatalog(row: Row): RetirementCatalogEntry {
     id: String(row.cat_modelretirementid ?? ''),
     name: text(row.cat_name) ?? '',
     retiringModel: text(row.cat_retiringmodel) ?? 'Unknown model',
-    modelType: readChoice<RetirementModelType>(Cat_modelretirementscat_modeltype, row.cat_modeltype, MODEL_TYPE_LABELS, 'Unknown'),
-    harness: readChoice<RetirementHarness>(Cat_modelretirementscat_harness, row.cat_harness, HARNESS_LABELS, 'Not stated'),
+    modelType: readChoice<RetirementModelType>(Cat_modelretirementscat_modeltypecode, row.cat_modeltypecode, MODEL_TYPE_LABELS, 'Unknown'),
+    harness: readChoice<RetirementHarness>(Cat_modelretirementscat_harnesscode, row.cat_harnesscode, HARNESS_LABELS, 'Not stated'),
     replacementModel: text(row.cat_replacementmodel),
     migrationDate: toDateOnly(text(row.cat_migrationdate)),
     status: readChoice<RetirementStatus>(Cat_modelretirementscat_status, row.cat_status, STATUS_LABELS, 'Unknown'),
@@ -231,10 +232,10 @@ function mapImpact(row: Row): RetirementImpact {
     usageCredits180d: num(row.cat_usagecredits180d),
     lastUsedOn: toDateOnly(text(row.cat_lastusedon)),
     notificationStatus: readChoice<ImpactNotificationStatus>(
-      Cat_modelretirementimpactscat_notificationstatus, row.cat_notificationstatus, NOTIFICATION_STATUS_LABELS, 'Unknown'),
+      Cat_modelretirementimpactscat_notificationstatuscode, row.cat_notificationstatuscode, NOTIFICATION_STATUS_LABELS, 'Unknown'),
     exceptionRequired: bool(row.cat_exceptionrequired),
     impactStatus: readChoice<ImpactStatus>(
-      Cat_modelretirementimpactscat_impactstatus, row.cat_impactstatus, IMPACT_STATUS_LABELS, 'Unknown'),
+      Cat_modelretirementimpactscat_impactstatuscode, row.cat_impactstatuscode, IMPACT_STATUS_LABELS, 'Unknown'),
     lastMatchedOn: text(row.cat_lastmatchedon),
   };
 }
@@ -249,7 +250,7 @@ function mapNotification(row: Row): RetirementNotification {
     subject: text(row.cat_subject),
     templateVersion: text(row.cat_templateversion),
     sentOn: text(row.cat_senton) ?? text(row.createdon),
-    result: readChoice<NotificationResult>(Cat_modelretirementnotificationscat_result, row.cat_result, RESULT_LABELS, 'Queued'),
+    result: readChoice<NotificationResult>(Cat_modelretirementnotificationscat_resultcode, row.cat_resultcode, RESULT_LABELS, 'Queued'),
     impactCount: num(row.cat_impactcount) ?? 0,
     body: text(row.cat_body),
   };
@@ -259,8 +260,8 @@ function mapScan(row: Row): RetirementScan {
   return {
     id: String(row.cat_modelretirementscanid ?? ''),
     name: text(row.cat_name) ?? '',
-    trigger: readChoice<ScanTrigger>(Cat_modelretirementscanscat_trigger, row.cat_trigger, SCAN_TRIGGER_LABELS, 'Unknown'),
-    status: readChoice<ScanStatus>(Cat_modelretirementscanscat_status, row.cat_status, SCAN_STATUS_LABELS, 'Unknown'),
+    trigger: readChoice<ScanTrigger>(Cat_modelretirementscanscat_triggercode, row.cat_triggercode, SCAN_TRIGGER_LABELS, 'Unknown'),
+    status: readChoice<ScanStatus>(Cat_modelretirementscanscat_statuscode, row.cat_statuscode, SCAN_STATUS_LABELS, 'Unknown'),
     startedOn: text(row.cat_startedon),
     completedOn: text(row.cat_completedon),
     createdOn: text(row.createdon),
@@ -273,7 +274,7 @@ function mapScan(row: Row): RetirementScan {
 /** Agent Details columns present in older and newer Kit versions alike. */
 const FALLBACK_AGENT_SELECT = [
   'cat_agentdetailsid', 'cat_agentid', 'cat_name', 'cat_environmentid', 'cat_environmentname',
-  'cat_location', 'cat_agentcreatedby', 'cat_agentcreatedbyupn', 'cat_lastusagedate', 'cat_model',
+  'cat_location', 'cat_lastusagedate', 'cat_model',
 ];
 
 function ensureSuccess<T>(result: IOperationResult<T>, action: string): T | undefined {
@@ -376,8 +377,8 @@ export class ModelRetirementService {
         location: text(row.cat_location),
         name: text(row.cat_name) ?? 'Unnamed agent',
         environmentName: text(row.cat_environmentname),
-        owner: text(row.cat_agentcreatedby),
-        ownerEmail: text(row.cat_agentcreatedbyupn),
+        // No owner here: older Kits only have the creator fields, which are not the current owner.
+        // The owner the scan stored on the impact (cat_agentowner / cat_agentowneremail) is used instead.
         lastUsageDate: text(row.cat_lastusagedate),
       }))
       .filter((agent) => agent.id);
@@ -416,7 +417,7 @@ export class ModelRetirementService {
   static async startScan(): Promise<void> {
     const payload: Row = {
       cat_name: `Manual ${new Date().toISOString()}`,
-      cat_trigger: choiceValue(Cat_modelretirementscanscat_trigger, 'Manual'),
+      cat_triggercode: choiceValue(Cat_modelretirementscanscat_triggercode, 'Manual'),
     };
     ensureSuccess(
       await createRow('cat_modelretirementscans', payload),
@@ -461,7 +462,8 @@ export class ModelRetirementService {
     impactIds: string[];
   }[]): Promise<number> {
     const ownerAudience = choiceValue(Cat_modelretirementnotificationscat_audience, 'Owner');
-    const notifiedValue = choiceValue(Cat_modelretirementimpactscat_notificationstatus, 'Notified');
+    // Queued, not Notified: Flow 4 sets Notified after a successful send (and New again if it fails).
+    const queuedValue = choiceValue(Cat_modelretirementimpactscat_notificationstatuscode, 'Ready to notify', 'Readytonotify');
     let created = 0;
     for (const group of groups) {
       const payload: Row = {
@@ -487,8 +489,8 @@ export class ModelRetirementService {
 
       for (const impactId of group.impactIds) {
         ensureSuccess(
-          await updateRow('cat_modelretirementimpacts', impactId, { cat_notificationstatus: notifiedValue }),
-          'mark the impact as notified',
+          await updateRow('cat_modelretirementimpacts', impactId, { cat_notificationstatuscode: queuedValue }),
+          'mark the impact as queued for notification',
         );
       }
     }

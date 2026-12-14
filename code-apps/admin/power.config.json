@@ -361,6 +361,22 @@
         "agentinventoryactionaudits": {
           "entitySetName": "cat_agentinventoryactionaudits",
           "logicalName": "cat_agentinventoryactionaudit"
+        },
+        "modelretirements": {
+          "entitySetName": "cat_modelretirements",
+          "logicalName": "cat_modelretirement"
+        },
+        "modelretirementimpacts": {
+          "entitySetName": "cat_modelretirementimpacts",
+          "logicalName": "cat_modelretirementimpact"
+        },
+        "modelretirementnotifications": {
+          "entitySetName": "cat_modelretirementnotifications",
+          "logicalName": "cat_modelretirementnotification"
+        },
+        "modelretirementscans": {
+          "entitySetName": "cat_modelretirementscans",
+          "logicalName": "cat_modelretirementscan"
         }
       },
       "actions": null

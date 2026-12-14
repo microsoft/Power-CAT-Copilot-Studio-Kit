@@ -143,6 +143,10 @@ export default function ModelRetirementsScreen() {
   const openRow = openRowId ? impactRows.find((row) => row.id === openRowId) : undefined;
   const scanBusy = scanRunning || scanMutation.isPending;
   const previewing = asOfDate !== today;
+  // Eligibility is computed for the preview date, so sending is only allowed for today.
+  const notifyDisabledReason = previewing
+    ? 'Notifications are turned off while previewing another date. Select Today to send.'
+    : undefined;
 
   const lastScanText = scanRunning
     ? 'Scan in progress…'
@@ -307,7 +311,7 @@ export default function ModelRetirementsScreen() {
       {previewing && (
         <MessageBar intent="info">
           <MessageBarBody>
-            Previewing impacts as of {formatDateOnly(asOfDate)}. Urgency, closed impacts and the cards use this date; data and scans are not changed.
+            Previewing impacts as of {formatDateOnly(asOfDate)}. Urgency, closed impacts and the cards use this date; data and scans are not changed. Sending notifications is turned off while previewing.
           </MessageBarBody>
         </MessageBar>
       )}
@@ -380,7 +384,8 @@ export default function ModelRetirementsScreen() {
             filter={impactFilter}
             onFilterChange={setImpactFilter}
             onOpen={(row) => setOpenRowId(row.id)}
-            onReviewNotifications={(rows) => setReviewRows(rows)}
+            onReviewNotifications={(rows) => { if (!previewing) setReviewRows(rows); }}
+            notifyDisabledReason={notifyDisabledReason}
           />
         )}
         {tab === 'catalog' && <RetirementCatalogTab rows={catalogRows} />}
@@ -391,7 +396,8 @@ export default function ModelRetirementsScreen() {
         row={openRow}
         notifications={notificationsQuery.data ?? []}
         onClose={() => setOpenRowId(null)}
-        onReviewNotification={(row) => setReviewRows([row])}
+        onReviewNotification={(row) => { if (!previewing) setReviewRows([row]); }}
+        notifyDisabledReason={notifyDisabledReason}
       />
       <ReviewNotificationsDialog
         open={reviewRows !== null}

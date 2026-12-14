@@ -14,6 +14,7 @@ import {
 import type { RetirementAgentInfo, RetirementCatalogEntry } from '../contracts/types';
 import type { NotificationGroup } from '../services/retirementLogic';
 import { EMAIL_TEMPLATE_VERSION } from '../retirementConfig';
+import { resolveModelAssessmentBase } from '../services/modelAssessmentLinkService';
 
 const SCAN_POLL_MS = 5_000;
 
@@ -182,5 +183,18 @@ export function useSendRetirementNotifications() {
       impactIds: group.rows.map((row) => row.id),
     }))),
     onSuccess: () => invalidate(),
+  });
+}
+
+/**
+ * Model Assessment base link for this environment, found at runtime (no hardcoded ids).
+ * Empty string when the Kit app hosting Model Assessment is not found.
+ */
+export function useModelAssessmentBase() {
+  return useQuery({
+    queryKey: ['agent-inventory', 'retirements', 'model-assessment-base'],
+    queryFn: resolveModelAssessmentBase,
+    staleTime: Infinity,
+    retry: false,
   });
 }
