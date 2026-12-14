@@ -140,7 +140,7 @@ The build uses Vite 8.2.0 with Rolldown and `@vitejs/plugin-react` 6.0.5. The ty
 
 `npm test` runs the tests of the Agent Review Tool, Model Assessment, Advanced Testing, and Request Center features. For the test files, see `vitest.config.ts`.
 
-The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5271 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
+The checks for this release used Node.js 26.13.0 and npm 11.20.0. All 5275 tests pass. Lint reports 0 errors and 61 warnings. See [Known gaps](#known-gaps).
 
 ## Deploy a development copy
 

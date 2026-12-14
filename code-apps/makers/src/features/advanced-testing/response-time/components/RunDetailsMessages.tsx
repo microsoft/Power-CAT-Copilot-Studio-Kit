@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Body1, Button, Caption1, Link, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Tooltip, makeStyles, tokens, typographyStyles } from "@fluentui/react-components";
 import { CoinStack16Regular, Open16Regular } from "@fluentui/react-icons";
 import { formatCredits } from "../utils/responseTimeStats";
+import { MarkdownText } from "./MarkdownText";
 import { RunCard, RunCardNote } from "./RunCard";
 import { useRunDetailsStyles } from "./runDetailsStyles";
 import { ClampedText, ErrorDetails } from "./shared";
@@ -49,7 +50,7 @@ export function AgentReply({ reply, uniform = false }: { reply?: string | null; 
   if (!text) return null;
   return (
     <div className={styles.reply}>
-      <Body1><ClampedText text={text} uniform={uniform} /></Body1>
+      <Body1><ClampedText text={text} uniform={uniform} content={<MarkdownText text={text} />} /></Body1>
     </div>
   );
 }

@@ -310,8 +310,10 @@ export function ErrorDetails({ error }: { error: unknown }) {
  * `uniform`: always takes `lines` lines plus the Show more row, so boxes side by side have the same size whatever their
  * text (Compare runs). `renderText` wraps the cut text (e.g. a button that opens the editor); Show more stays below it.
  */
-export function ClampedText({ text, lines = 3, uniform = false, lineHeight = tokens.lineHeightBase300, renderText }: {
+export function ClampedText({ text, lines = 3, uniform = false, lineHeight = tokens.lineHeightBase300, renderText, content }: {
   text: string; lines?: number; uniform?: boolean; lineHeight?: string; renderText?: (clamped: ReactNode) => ReactNode;
+  /** Shown instead of the plain text, e.g. the text formatted (`text` is what it's made from). */
+  content?: ReactNode;
 }) {
   const styles = useStyles();
   const textId = useId("clamped-text");
@@ -332,7 +334,7 @@ export function ClampedText({ text, lines = 3, uniform = false, lineHeight = tok
   const clamped = (
     <span ref={ref} id={textId} className={expanded ? styles.unclamped : styles.clamped}
       style={{ lineHeight, ...(expanded ? {} : { WebkitLineClamp: lines, maxHeight: height }), ...(uniform && !expanded ? { minHeight: height } : {}) }}>
-      {text}
+      {content ?? text}
     </span>
   );
   return (

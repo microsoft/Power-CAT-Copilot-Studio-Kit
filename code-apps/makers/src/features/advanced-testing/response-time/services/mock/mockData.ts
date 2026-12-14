@@ -155,9 +155,9 @@ export function simulateRun(text: string, runIndex: number, profile: Profile, op
   if (profile === "tool" && spike) { agent *= 2.1; }
   if (profile === "flaky" && spike) { agent *= 1.9; }
   const agentMs = Math.round(agent);
-  // Sample reply: the store hours answer, longer when the run searched more (to show Show more on long replies).
+  // Sample reply: the store hours answer, longer when the run searched more (to show Show more and Markdown formatting).
   const reply = spike
-    ? "Most stores are open Monday to Saturday from 9 AM to 9 PM and on Sunday from 10 AM to 6 PM. Flagship stores stay open until 10 PM on Fridays and Saturdays. Holiday hours can differ; check the store page before you visit."
+    ? "Most stores are open **Monday to Saturday** from 9 AM to 9 PM.\n\n| Store type | Friday and Saturday | Sunday |\n|---|---|---|\n| Standard | 9 AM to 9 PM | 10 AM to 6 PM |\n| Flagship | 9 AM to **10 PM** | 10 AM to 6 PM |\n\n**Before you visit:**\n- Holiday hours can differ.\n- Check the store page for today's hours."
     : "Most stores are open Monday to Saturday from 9 AM to 9 PM and on Sunday from 10 AM to 6 PM.";
   // Agent time comes from the run's data source (the Enrich Agent Time flow has no fallback).
   return {
