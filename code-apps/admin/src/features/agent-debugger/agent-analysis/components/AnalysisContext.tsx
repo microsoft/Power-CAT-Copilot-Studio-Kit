@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MIN_TURNS, filterLabel, toolStats, turnsOf, type Filter } from "../lib/analysis";
 import { caveats, diagnose } from "../lib/diagnose";
-import { gridCounts } from "../lib/counts";
+import { gridCounts, gridCountsFromReview } from "../lib/counts";
+import { buildReview } from "../lib/review";
 import { HOME, TAB_LABEL, defaultRange, pageKeyOf, periodOf, rangeOf, type Crumb, type DateRange, type Place, type Screen } from "../lib/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { agentKeys, countedAgentScan, reopenAgentScan, startAgentScan, useAgentScan, useAllEnvironments, useEnvironments } from "../hooks/useAgentAnalysis";
+import type { SavedAnalysis } from "../models/AgentAnalysis";
 import { agentAnalysisService } from "../services/AgentAnalysisService";
 import { lastEnvironment, preferredEnvironment, rememberEnvironment } from "../services/AgentAnalysisService";
 import { AnalysisCtx, type AnalysisView } from "./useAnalysis";
@@ -65,9 +67,14 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   }, [scan.conversations, prodOnly]);
   const visible = useMemo(() => (hideGreeting ? all.filter((c) => c.userMsgs > 0) : all), [all, hideGreeting]);
   const tools = useMemo(() => toolStats(visible), [visible]);
-  const issues = useMemo(() => diagnose(all), [all]);
+  const review = useMemo(() => buildReview(all, visible, tools), [all, visible, tools]);
+  const issues = useMemo(() => diagnose(all, visible.length === all.length ? tools : undefined), [all, visible.length, tools]);
   const notes = useMemo(() => caveats(all), [all]);
-  const counts = useMemo(() => gridCounts(scan.conversations), [scan.conversations]);
+  // In the default production + hide-greeting view, `all` and `visible` match gridCounts' exact inputs so we reuse `review`.
+  const counts = useMemo(
+    () => (prodOnly && hideGreeting ? gridCountsFromReview(all, review) : gridCounts(scan.conversations)),
+    [prodOnly, hideGreeting, all, review, scan.conversations],
+  );
 
   // The grid shows each agent's failure and problem counts; a published run clears them, so record them once it's open.
   // (The grid also fills them in for analyses nobody has opened: useMissingCounts.)
@@ -232,7 +239,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   // Picking an agent locks in the environment it came from, so a later access-check result can't switch it.
   const setAgent = useCallback((a: string | null) => { if (a) { setEnv((p) => p ?? (environment || null)); reopenAgentScan(environment, a); } setAgentState(a); reset(); if (a) openScreen("analysis"); }, [environment, reset, openScreen]);
   /** Opens an agent's analysis for a period without starting a new read. */
-  const openAnalysis = useCallback((a: string, r: DateRange) => { setEnv((p) => p ?? (environment || null)); reopenAgentScan(environment, a); setAgentState(a); setRange(r); reset(); openScreen("analysis"); }, [environment, reset, openScreen]);
+  const openAnalysis = useCallback((a: string, r: DateRange, saved?: SavedAnalysis) => { setEnv((p) => p ?? (environment || null)); reopenAgentScan(environment, a, saved); setAgentState(a); setRange(r); reset(); openScreen("analysis"); }, [environment, reset, openScreen]);
   const setEnvironment = useCallback((id: string) => { setEnv(id); rememberEnvironment(id); setAgentState(null); reset(); }, [reset]);
   const analyze = useCallback((a: string, r: DateRange) => {
     setEnv((p) => p ?? (environment || null));
@@ -251,7 +258,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
 
   const pageKey = pageKeyOf(place);
   const value: AnalysisView = {
-    ...place, environment, agent, screen, range, period, counts, hideGreeting, prodOnly, setProdOnly, skipped, scan, all, visible, tools, issues, caveats: notes, done, trail, pageKey, here: labelOf({ ...place, conversationId: null, toolName: null }),
+    ...place, environment, agent, screen, range, period, counts, hideGreeting, prodOnly, setProdOnly, skipped, scan, all, visible, tools, review, issues, caveats: notes, done, trail, pageKey, here: labelOf({ ...place, conversationId: null, toolName: null }),
     back: () => back(1), toggleStep, setEnvironment, setAgent, setScreen: openScreen, analyze, openAnalysis, setHideGreeting, showConversations,
     setStage: (stage) => setPlace((p) => ({ ...p, stage, issueId: null })),
     setIssueId: (issueId) => setPlace((p) => ({ ...p, issueId })),

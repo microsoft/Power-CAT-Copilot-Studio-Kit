@@ -52,6 +52,19 @@ export function useLiveAgents(enabled = true, requestedUrl = "", requestedEnviro
     for (const env of makers.data ?? []) byUrl.set(env.url, env);
     return [...byUrl.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [makers.data, organizations.data]);
+  const directRequestedEnv = useMemo<AgentEnvironment | undefined>(() => {
+    if (!requestedUrl || requestedUrl === "current") return undefined;
+    const match = environments.find(env => env.url === requestedUrl);
+    return match ?? { url: requestedUrl, name: requestedUrl, id: requestedEnvironmentId || undefined };
+  }, [requestedUrl, requestedEnvironmentId, environments]);
+  // Resolve an explicit ?environmentUrl= deep link immediately (and hit the shared Analyzer cache when present)
+  // instead of waiting for Get_Environments + GetOrganizations to finish first.
+  const directRequestedAgents = useQuery({
+    queryKey: agentsKey(directRequestedEnv?.url ?? "__none__"),
+    queryFn: () => getLiveAgents(directRequestedEnv!),
+    enabled: enabled && !!directRequestedEnv,
+    ...agentQueryOptions,
+  });
   const remaining = useMemo(() => environments.filter(env => env.url !== current?.url), [environments, current?.url]);
   /** Maps an environment URL or ID to its directory URL, or "" when unknown. */
   const resolveEnvironmentUrl = useCallback((url: string, id?: string) => {
@@ -123,16 +136,39 @@ export function useLiveAgents(enabled = true, requestedUrl = "", requestedEnviro
     }
   }, [context.error, makers.error, organizations.error, currentAgents.error]);
 
-  const data = useMemo(() => [
-    ...(currentAgents.data ?? []).map(agent => ({
-      ...agent, environmentUrl: current?.url ?? "current",
-      environmentName: current?.name ?? "Current environment",
-      environmentId: current?.id ?? context.data?.environmentId,
-    })),
-    ...remaining.flatMap(env => (results[env.url]?.agents ?? []).map(agent => ({
-      ...agent, environmentId: env.id, environmentName: env.name,
-    }))),
-  ], [currentAgents.data, current?.url, current?.name, current?.id, context.data, remaining, results]);
+  const data = useMemo(() => {
+    const byId = new Map<string, AgentDetailsOption>();
+    const add = (agent: AgentDetailsOption) => {
+      if (!byId.has(agent.id)) byId.set(agent.id, agent);
+    };
+    for (const agent of currentAgents.data ?? []) {
+      add({
+        ...agent,
+        environmentUrl: current?.url ?? agent.environmentUrl ?? "current",
+        environmentName: current?.name ?? agent.environmentName ?? "Current environment",
+        environmentId: current?.id ?? context.data?.environmentId ?? agent.environmentId,
+      });
+    }
+    if (directRequestedEnv && directRequestedAgents.data) {
+      for (const agent of directRequestedAgents.data) {
+        add({
+          ...agent,
+          environmentUrl: directRequestedEnv.url,
+          environmentName: directRequestedEnv.name || agent.environmentName,
+          environmentId: directRequestedEnv.id ?? agent.environmentId,
+        });
+      }
+    }
+    for (const env of remaining) {
+      for (const agent of results[env.url]?.agents ?? []) {
+        add({ ...agent, environmentId: env.id, environmentName: env.name });
+      }
+    }
+    return [...byId.values()];
+  }, [
+    currentAgents.data, current?.url, current?.name, current?.id, context.data,
+    directRequestedEnv, directRequestedAgents.data, remaining, results,
+  ]);
   const directoryLoading = context.isPending || makers.isPending || organizations.isPending;
   const loading = enabled && (
     ((loadRequested || !!requestedEnvironmentUrl) && directoryLoading)
@@ -141,6 +177,9 @@ export function useLiveAgents(enabled = true, requestedUrl = "", requestedEnviro
   const errors = [
     context.error?.message, makers.error?.message, organizations.error?.message,
     currentAgents.error ? `${current?.name ?? "Current environment"}: ${currentAgents.error.message}` : undefined,
+    directRequestedEnv && directRequestedAgents.error && !results[directRequestedEnv.url]
+      ? `${directRequestedEnv.name}: ${directRequestedAgents.error.message}`
+      : undefined,
     ...remaining.flatMap(env => results[env.url]?.error ? [`${env.name}: ${results[env.url].error!.message}`] : []),
     !context.isPending && !makers.isPending && !context.error && !makers.error && !current
       ? "Current environment details are unavailable. Agents can still be read using the current connection."
@@ -148,10 +187,15 @@ export function useLiveAgents(enabled = true, requestedUrl = "", requestedEnviro
   ].filter((message): message is string => !!message);
   const isEnvironmentLoading = useCallback((requested: string, id?: string) => {
     const url = resolveEnvironmentUrl(requested, id);
+    if (directRequestedEnv && url === directRequestedEnv.url) return directRequestedAgents.isPending;
     if (url === "current" || (url && current?.url === url)) return currentAgents.isPending;
     if (remaining.some(env => env.url === url)) return !results[url];
     return context.isPending || makers.isPending || organizations.isPending;
-  }, [resolveEnvironmentUrl, current?.url, currentAgents.isPending, remaining, results, context.isPending, makers.isPending, organizations.isPending]);
+  }, [
+    resolveEnvironmentUrl, directRequestedEnv, directRequestedAgents.isPending,
+    current?.url, currentAgents.isPending, remaining, results,
+    context.isPending, makers.isPending, organizations.isPending,
+  ]);
 
   return {
     data, isLoading: enabled && currentAgents.isPending && data.length === 0, isDiscovering: loading,

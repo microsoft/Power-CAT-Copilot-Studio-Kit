@@ -37,6 +37,16 @@ export function useAgents(env: string) {
   return useQuery({ queryKey: agentKeys.agents(env), queryFn: () => service.listAgents(env), enabled: !!env, staleTime: Infinity });
 }
 
+export function useAgentIcons(env: string, enabled = true) {
+  return useQuery({
+    queryKey: [...agentKeys.agents(env), "icons"],
+    queryFn: () => (service.listAgentIcons ? service.listAgentIcons(env) : Promise.resolve(new Map<string, string>())),
+    enabled: enabled && !!env && !!service.listAgentIcons,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
 export function useSavedAnalyses(env: string) {
   return useQuery({
     queryKey: agentKeys.saved(env), queryFn: () => service.savedAnalyses(env), enabled: !!env, staleTime: 60_000,
@@ -243,7 +253,14 @@ const runs = (() => {
   /** Each refresh or start takes a number; a reply that arrives after a newer one began is dropped, so a slow read can't undo a start. */
   const seqs = new Map<string, number>();
   const next = (id: string) => { const n = (seqs.get(id) ?? 0) + 1; seqs.set(id, n); return n; };
-  const byNewest = (list: ConversationDigest[]) => list.sort((x, y) => (Date.parse(y.start) || 0) - (Date.parse(x.start) || 0));
+  /** Pre-parses start timestamps once in O(N) instead of calling Date.parse O(N log N) times during sort. */
+  const byNewest = (list: ConversationDigest[]) => {
+    if (list.length < 2) return list;
+    const keyed = list.map((item) => ({ item, ts: Date.parse(item.start) || 0 }));
+    keyed.sort((x, y) => y.ts - x.ts);
+    for (let i = 0; i < keyed.length; i++) list[i] = keyed[i].item;
+    return list;
+  };
   /** Digests are read again from a little before the newest one seen, since parallel batches finish out of order. */
   const OVERLAP_MS = 60_000;
 
@@ -252,12 +269,26 @@ const runs = (() => {
   const reading = new Map<string, number>();
   /** Starts per agent whose request hasn't returned yet: a read now would find the row before the new run is on it. */
   const starting = new Map<string, number>();
-  async function refresh(env: string, agent: string) {
+  async function refresh(env: string, agent: string, hint?: SavedAnalysis) {
     const id = key(env, agent);
     reading.set(id, (reading.get(id) ?? 0) + 1);
     const seq = next(id);
     const current = () => seqs.get(id) === seq;
     try {
+      const e0 = get(id);
+      const hintPublished = hint?.run && hint.status !== "Running" ? `${hint.run}|${hint.savedOn}` : null;
+      const canPrefetch = !!hintPublished && hintPublished !== e0.loaded && e0.status !== "running";
+      let prefetched: Promise<{ digest: ConversationDigest }[]> | null = null;
+      if (canPrefetch && hint?.run) {
+        set(id, { status: "loading", analysis: hint, fetched: 0 });
+        let fetched = 0;
+        prefetched = service.loadAnalyzed(env, agent, hint, hint.run, undefined, (rows) => {
+          fetched += rows.length;
+          if (current() && get(id).status === "loading") set(id, { fetched });
+        });
+        // Prevent unhandled rejection if the fresh analysis supersedes or fails first.
+        prefetched.catch(() => undefined);
+      }
       const a = await service.analysis(env, agent);
       if (!current()) return;
       if (!a) { set(id, { status: "idle", analysis: null }); return; }
@@ -271,7 +302,10 @@ const runs = (() => {
       if (published && published !== loaded && !(running && read > 0)) {
         // A run just published: what was followed live is complete when the counts agree.
         if (a.run === e.liveRun && e.live && e.live.size >= a.conversations) items = byNewest([...e.live.values()]);
-        else {
+        else if (prefetched && published === hintPublished) {
+          items = byNewest((await prefetched).map((r) => r.digest));
+          if (!current()) return;
+        } else {
           if (e.status !== "running") set(id, { status: "loading", analysis: a, fetched: 0 });
           let fetched = 0;
           items = byNewest((await service.loadAnalyzed(env, agent, a, a.run!, undefined, (rows) => {
@@ -346,7 +380,7 @@ const runs = (() => {
      * Opening an agent reads its analysis again, so a run published since shows; not while it's polled, already being
      * read, or being started: that read would supersede the start and show the agent as not analyzed.
      */
-    open: (env: string, agent: string) => { const id = key(env, agent); if (!timers.has(id) && !reading.get(id) && !starting.get(id)) void refresh(env, agent); },
+    open: (env: string, agent: string, hint?: SavedAnalysis) => { const id = key(env, agent); if (!timers.has(id) && !reading.get(id) && !starting.get(id)) void refresh(env, agent, hint); },
     start: (env: string, agent: string, p: Period) => begin(env, agent, { period: p }, () => service.startAnalysis(env, agent, p.since, p.until)),
     /** Notes the grid counts saved on an analysis, if it's still the one shown. */
     counted: (env: string, agent: string, a: SavedAnalysis, failed: number, issues: number | undefined) => {
@@ -387,9 +421,9 @@ export function useAgentScan(env: string, agent: string | null): AgentScan {
 }
 const IDLE_ENTRY: Entry = { ...BLANK, status: "idle" };
 
-/** Reads an agent's analysis again, as when it's opened. */
-export function reopenAgentScan(env: string, agent: string): void {
-  if (env && agent) runs.open(env, agent);
+/** Reads an agent's analysis again, as when it's opened. Pass a known SavedAnalysis to overlap digest loading with the fresh check. */
+export function reopenAgentScan(env: string, agent: string, hint?: SavedAnalysis): void {
+  if (env && agent) runs.open(env, agent, hint);
 }
 
 /** Starts analyzing an agent's conversations of a period. */

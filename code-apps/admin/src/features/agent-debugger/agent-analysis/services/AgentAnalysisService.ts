@@ -24,6 +24,7 @@ import { skipTokenFrom } from "../lib/pagination";
 import { foldConnected } from "../lib/connected";
 import { continueRun, countDigests, getAnalysis, listAnalyses, listOthersRunning, loadDigests, loadFailures, saveCounts, startRun, stopRun, type DigestRow } from "./AnalysisStore";
 import { withAnalysisOrigin } from "../../utils/deep-link";
+import { rememberLiveAgents } from "../../services/live-agent-service";
 
 const DAY = 864e5;
 const sinceIso = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -90,17 +91,31 @@ async function readAll(env: EnvironmentSummary, entity: string, what: string, q:
 
 type Env = Awaited<ReturnType<typeof envById>>;
 
-/** Active agents that have at least one transcript; the exists join runs server-side. */
+/** Active agents that have at least one transcript; icons load lazily so the grid isn't blocked on megabytes of base64 PNGs. */
 const BOTS_WITH_TRANSCRIPTS = `<fetch><entity name="bot">
-<attribute name="name"/><attribute name="botid"/><attribute name="schemaname"/><attribute name="iconbase64"/><attribute name="template"/>
+<attribute name="name"/><attribute name="botid"/><attribute name="schemaname"/><attribute name="template"/>
 <order attribute="name"/><order attribute="botid"/>
 <filter><condition attribute="statecode" operator="eq" value="0"/></filter>
 <link-entity name="conversationtranscript" from="bot_conversationtranscriptid" to="botid" link-type="exists"/>
 </entity></fetch>`;
 
-/** Agent names are unique per environment; duplicates get an id suffix. Concurrent callers share one request. */
+/** Lazy icon query: fetches only non-null icons after the agents grid has already rendered. */
+const BOT_ICONS_WITH_TRANSCRIPTS = `<fetch><entity name="bot">
+<attribute name="botid"/><attribute name="iconbase64"/>
+<filter type="and">
+<condition attribute="statecode" operator="eq" value="0"/>
+<condition attribute="iconbase64" operator="not-null"/>
+</filter>
+<link-entity name="conversationtranscript" from="bot_conversationtranscriptid" to="botid" link-type="exists"/>
+</entity></fetch>`;
+
+/** Agent names are unique per environment; duplicates get an id suffix. Cached per environment and deduplicated in flight. */
 const agentsLoading = new Map<string, Promise<Map<string, Agent>>>();
-function loadAgents(env: Env, envId: string): Promise<Map<string, Agent>> {
+function loadAgents(env: Env, envId: string, force = false): Promise<Map<string, Agent>> {
+  if (!force) {
+    const cached = agentsByEnv.get(envId);
+    if (cached) return Promise.resolve(cached);
+  }
   let p = agentsLoading.get(envId);
   if (!p) {
     p = fetchAgents(env, envId).finally(() => agentsLoading.delete(envId));
@@ -123,6 +138,20 @@ async function fetchAgents(env: Env, envId: string): Promise<Map<string, Agent>>
     map.set(name, { id: b.id, name, schema: b.schema, icon: b.icon, copilotHarness: b.copilotHarness });
   }
   agentsByEnv.set(envId, map);
+  // Seed the Conversation Debugger's live-agent cache so clicking Debug resolves immediately without re-querying bots.
+  rememberLiveAgents(
+    env.url,
+    [...map.values()].map((a) => ({
+      id: `${env.url}|${a.id.toLowerCase()}`,
+      botId: a.id,
+      name: a.name,
+      environmentUrl: env.url,
+      environmentName: env.name,
+      environmentId: env.id,
+      isTranscriptAvailable: true,
+    })),
+    env.isCurrent,
+  );
   return map;
 }
 
@@ -143,16 +172,28 @@ async function readSetup(env: Env, a: Agent): Promise<SetupItem[]> {
   return rows.map((r) => setupItem(r as ComponentRow)).filter((x): x is SetupItem => !!x);
 }
 
+/** Shared per-agent setup cache so toolNames() and agentSetup() never query botcomponents twice. */
+const setupByAgent = new Map<string, Promise<SetupItem[]>>();
+function cachedSetup(env: Env, envId: string, a: Agent): Promise<SetupItem[]> {
+  const key = `${envId}|${a.id}`;
+  let p = setupByAgent.get(key);
+  if (!p) {
+    p = readSetup(env, a).catch((err) => { setupByAgent.delete(key); throw err; });
+    setupByAgent.set(key, p);
+  }
+  return p;
+}
+
 /**
  * The name the agent's maker gave each tool, agent and skill, by every id a transcript may call it (schema name, operation
- * id, …). Read once per agent; when the components can't be read, transcripts keep their own names.
+ * id, …). Derived from the shared setup cache; when components can't be read, transcripts keep their own names.
  */
 const toolNamesByAgent = new Map<string, Promise<Map<string, string>>>();
 function toolNames(env: Env, envId: string, a: Agent): Promise<Map<string, string>> {
   const key = `${envId}|${a.id}`;
   let p = toolNamesByAgent.get(key);
   if (!p) {
-    p = readSetup(env, a).then((items) => {
+    p = cachedSetup(env, envId, a).then((items) => {
       const names = new Map<string, string>();
       for (const it of items) if (it.source !== "knowledge") for (const k of it.keys) if (!names.has(k)) names.set(k, it.name);
       return names;
@@ -248,7 +289,9 @@ const READABLE_KEY = "agentAnalysis.readableEnvironments";
 const RECHECK_MS = 24 * 60 * 60 * 1000;
 /** Starts after the first screen's queries so the probes don't compete with them. */
 const RECHECK_DELAY_MS = 15_000;
+const FIRST_PROBE_DELAY_MS = 3_000;
 const RECHECK_PARALLEL = 4;
+let pendingEnvScan: (() => void) | null = null;
 function remembered(): { ids: string[]; at: number } {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(READABLE_KEY) ?? "[]");
@@ -277,6 +320,23 @@ function swapIn(fresh: EnvironmentSummary[], shown: EnvironmentSummary[]) {
   setProgress({ found: fresh.length ? fresh : shown, done: true });
 }
 
+/** Orders environments that Dataverse already lists for this user ahead of inaccessible orgs. */
+async function prioritizeDataverseOrgs(envs: EnvironmentSummary[]): Promise<EnvironmentSummary[]> {
+  if (envs.length <= 8) return envs;
+  try {
+    const r = await MicrosoftDataverseService.GetOrganizations();
+    const urls = new Set(
+      (r.success && Array.isArray(r.data?.value) ? r.data.value : [])
+        .map((o) => { try { return o.Url && o.Url.toLowerCase() !== "current" ? new URL(o.Url).origin.toLowerCase() : ""; } catch { return ""; } })
+        .filter(Boolean),
+    );
+    if (!urls.size) return envs;
+    return [...envs.filter((e) => urls.has(e.url)), ...envs.filter((e) => !urls.has(e.url))];
+  } catch {
+    return envs;
+  }
+}
+
 async function loadEnvironments(): Promise<EnvironmentSummary[]> {
   const envs = await allEnvs();
   const saved = remembered();
@@ -286,7 +346,9 @@ async function loadEnvironments(): Promise<EnvironmentSummary[]> {
     setProgress({ found: known, done: true });
     if (Date.now() - saved.at > RECHECK_MS) {
       setTimeout(() => {
-        void keepReadable(envs, undefined, RECHECK_PARALLEL).then((r) => { remember(r); swapIn(r, known); }, () => undefined);
+        void prioritizeDataverseOrgs(envs)
+          .then((ordered) => keepReadable(ordered, undefined, RECHECK_PARALLEL))
+          .then((r) => { const ordered = envs.filter((e) => r.includes(e)); remember(ordered); swapIn(ordered, known); }, () => undefined);
       }, RECHECK_DELAY_MS);
     }
     return known;
@@ -298,20 +360,32 @@ async function loadEnvironments(): Promise<EnvironmentSummary[]> {
   const rest = envs.filter((e) => !likely.includes(e));
   const first = await keepReadable(likely);
   const all = (found: EnvironmentSummary[]) => envs.filter((e) => first.includes(e) || found.includes(e));
+  const runRest = () => prioritizeDataverseOrgs(rest).then((ordered) =>
+    keepReadable(ordered, (found) => {
+      const sofar = all(found);
+      remember(sofar, false);
+      setProgress({ found: sofar, done: false });
+    }, PROBE_PARALLEL),
+  ).then((r) => { const full = all(r); remember(full); return full; });
+
   if (first.length) {
     remember(first, false);
-    setProgress({ found: first, done: false });
-  }
-  const check = keepReadable(rest, (found) => {
-    const sofar = all(found);
-    remember(sofar, false);
-    setProgress({ found: sofar, done: false });
-  }).then((r) => { const full = all(r); remember(full); return full; });
-  if (first.length) {
-    void check.then((r) => swapIn(r, first), () => setProgress({ found: first, done: true }));
+    setProgress({ found: first, done: rest.length === 0 });
+    if (rest.length) {
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        pendingEnvScan = null;
+        clearTimeout(timer);
+        void runRest().then((r) => swapIn(r, first), () => setProgress({ found: first, done: true }));
+      };
+      const timer = setTimeout(start, FIRST_PROBE_DELAY_MS);
+      pendingEnvScan = start;
+    }
     return first;
   }
-  const readable = await check;
+  const readable = await runRest();
   setProgress({ found: readable, done: true });
   if (!readable.length) throw new AgentAnalysisError("You can't read agents in any environment. Ask an admin for the Bot Transcript Viewer role.");
   return readable;
@@ -336,9 +410,9 @@ async function loadAllEnvironments(): Promise<EnvironmentSummary[]> {
   return envs.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || a.name.localeCompare(b.name));
 }
 
-/** Read one bot row; environments that refuse or time out are dropped. */
-const PROBE_MS = 10_000;
-const PROBE_PARALLEL = 16;
+/** Read one bot row; environments that refuse or time out are dropped. Bounded concurrency keeps connector bandwidth free for the active screen. */
+const PROBE_MS = 6_000;
+const PROBE_PARALLEL = 6;
 async function canReadBots(env: EnvironmentSummary): Promise<"ok" | "denied" | "timeout"> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<"timeout">((r) => { timer = setTimeout(() => r("timeout"), PROBE_MS); });
@@ -428,6 +502,22 @@ export class AgentAnalysisService implements IAgentAnalysisService {
   listEnvironments(): Promise<EnvironmentSummary[]> {
     environments ??= loadEnvironments().catch((e) => { environments = null; throw e; });
     return environments;
+  }
+
+  checkAllEnvironments(): void {
+    pendingEnvScan?.();
+  }
+
+  async listAgentIcons(envId: string): Promise<Map<string, string>> {
+    const env = await envById(envId);
+    const { rows } = await list(env, "bots", "agent icons", { fetchXml: BOT_ICONS_WITH_TRANSCRIPTS });
+    const icons = new Map<string, string>();
+    for (const r of rows) {
+      const id = str(r.botid);
+      const icon = str(r.iconbase64);
+      if (id && icon) icons.set(id, icon);
+    }
+    return icons;
   }
 
   async listAgents(envId: string): Promise<AgentList> {
@@ -528,11 +618,24 @@ export class AgentAnalysisService implements IAgentAnalysisService {
   async loadAnalyzed(envId: string, agent: string, analysis: SavedAnalysis, run: string, since?: string, onPage?: (rows: DigestRow[]) => void) {
     const env = await envById(envId);
     const a = await agentFor(env, envId, agent);
-    const names = await toolNames(env, envId, a);
+    // Start tool-name lookup and digest loading in parallel instead of waiting for botcomponents first.
+    let resolvedNames: Map<string, string> | null = null;
+    const namesPromise = toolNames(env, envId, a).then((n) => { resolvedNames = n; return n; });
+    const emptyNames = new Map<string, string>();
     // The Microsoft 365 Copilot harness logs every session as unengaged: Copilot Studio classifies sessions only on the
     // standard harness. Its sessions have no outcome here rather than a wrong one.
-    const fix = (rows: DigestRow[]) => rows.map((r) => ({ ...r, digest: named({ ...r.digest, session: a.copilotHarness ? null : r.digest.session }, names) }));
-    return fix(await loadDigests(await home(), analysis, run, agent, since, onPage && ((rows) => onPage(fix(rows)))));
+    const fix = (rows: DigestRow[], names: Map<string, string>) =>
+      rows.map((r) => ({ ...r, digest: named({ ...r.digest, session: a.copilotHarness ? null : r.digest.session }, names) }));
+    const rawRows = await loadDigests(
+      await home(),
+      analysis,
+      run,
+      agent,
+      since,
+      onPage && ((rows) => onPage(fix(rows, resolvedNames ?? emptyNames))),
+    );
+    const names = await namesPromise;
+    return fix(rawRows, names);
   }
 
   async saveCounts(analysis: SavedAnalysis, failed: number | null, issues: number | null): Promise<void> {
@@ -545,7 +648,7 @@ export class AgentAnalysisService implements IAgentAnalysisService {
   /** Tools, agents, skills and knowledge sources the agent is set up with; topics are left out. */
   async agentSetup(envId: string, agent: string): Promise<SetupItem[]> {
     const env = await envById(envId);
-    return readSetup(env, await agentFor(env, envId, agent));
+    return cachedSetup(env, envId, await agentFor(env, envId, agent));
   }
 
   async setupStatus(): Promise<SetupStatus> {

@@ -1,6 +1,6 @@
 import type { ConversationDigest } from "../models/AgentAnalysis";
-import { SLOW_MS, isAgentBound, isAutonomous, isSlowMedian, isUnfinished, sourceOf, toolStats, type Filter } from "./analysis";
-import { ms, percentile, plural } from "./format";
+import { SLOW_MS, isAgentBound, isAutonomous, isSlowMedian, isUnfinished, sourceOf, toolStats, type Filter, type ToolStat } from "./analysis";
+import { ms, percentileSorted, plural } from "./format";
 
 export type Stage = "open" | "understand" | "act" | "knowledge" | "agent" | "answer";
 export type Severity = "danger" | "warning" | "info";
@@ -283,12 +283,13 @@ const stageOfKind = (kind: string | null): Stage => {
   return src === "knowledge" ? "knowledge" : src === "agent" ? "agent" : "act";
 };
 
-export function diagnose(all: ConversationDigest[]): Issue[] {
+export function diagnose(all: ConversationDigest[], precomputedTools?: ToolStat[]): Issue[] {
   const out: Issue[] = [];
   const talked = all.filter((c) => c.userMsgs > 0);
   const base = Math.max(1, talked.length);
   const sev = (n: number, severe = false): Severity => (severe || n >= 10 || n / base >= 0.1 ? "danger" : "warning");
-  const kinds = new Map(toolStats(all).map((t) => [t.name, t.kind]));
+  const allTools = precomputedTools ?? toolStats(all);
+  const kinds = new Map(allTools.map((t) => [t.name, t.kind]));
   const byId = new Map(all.map((c) => [c.id, c]));
 
   // One issue per tool; agent-level errors stay split by code because their fixes differ.
@@ -375,7 +376,7 @@ export function diagnose(all: ConversationDigest[]): Issue[] {
       docs: [D.system, D.improve],
     });
 
-  toolStats(all).filter((t) => (t.p50 ?? 0) > 30_000 && t.calls >= 2).slice(0, 2).forEach((t) => out.push({
+  allTools.filter((t) => (t.p50 ?? 0) > 30_000 && t.calls >= 2).slice(0, 2).forEach((t) => out.push({
     id: `slow:${t.name}`, stage: stageOfKind(t.kind), severity: "warning", title: `${label(t.name)} keeps users waiting`,
     what: `Half of its calls take longer than ${ms(t.p50)}.`, evidence: [`${ms(t.p50)} typical`, plural(t.calls, "call")],
     ids: all.filter((c) => c.path.some((p) => p.name === t.name && (p.ms ?? 0) >= SLOW_MS)).map((c) => c.id), filter: `slowstep:${t.name}`, failAt: t.name,
@@ -384,15 +385,17 @@ export function diagnose(all: ConversationDigest[]): Issue[] {
   }));
 
   const people = talked.filter((c) => !isAutonomous(c));
-  const lat = people.flatMap((c) => c.replyMs);
-  const p50 = percentile(lat, 50) ?? 0;
+  const lat: number[] = [];
+  for (const c of people) for (const x of c.replyMs) lat.push(x);
+  lat.sort((a, b) => a - b);
+  const p50 = percentileSorted(lat, 50) ?? 0;
   if (lat.length >= 10 && p50 > 10_000) {
     const timed = people.flatMap((c) => c.turns ?? []).filter((t) => t.ms != null && t.ms >= SLOW_MS && t.stepMs != null);
     const own = timed.length > 0 && timed.filter(isAgentBound).length > timed.length / 2;
     out.push({
       id: "slow-replies", stage: "answer", severity: "warning", title: "Replies are slow",
       what: `A typical reply takes ${ms(p50)}.${own ? " Most of the wait is the agent planning and writing, not its tools." : ""}`,
-      evidence: [`${ms(percentile(lat, 95))} for the slowest 5%`],
+      evidence: [`${ms(percentileSorted(lat, 95))} for the slowest 5%`],
       ids: people.filter(isSlowMedian).map((c) => c.id), filter: "slowmedian",
       steps: own
         ? ["Ask for shorter answers and tighten the instructions.", "Cut extra planning rounds, for example one search instead of two.", "Try a faster model, and send a progress message before long answers."]

@@ -1,6 +1,6 @@
 import type { ConversationDigest } from "../models/AgentAnalysis";
 import { MIN_TURNS, toolStats, turnsOf } from "./analysis";
-import { buildReview } from "./review";
+import { buildReview, type Review } from "./review";
 
 /** What the agents grid shows for an analysis: conversations with a failure, and problems to fix. */
 export interface GridCounts {
@@ -8,6 +8,16 @@ export interface GridCounts {
   failed: number;
   /** Problems the Issues tab lists (every lens, ratings people liked left out); null when no conversation was long enough to count. */
   issues: number | null;
+}
+
+/** Computes grid counts from an already-built review of production conversations. */
+export function gridCountsFromReview(counted: ConversationDigest[], review: Review): GridCounts {
+  if (!counted.length) return { failed: 0, issues: null };
+  const issues = (["errors", "latency", "knowledge", "feedback"] as const)
+    .reduce((n, lens) => n + review.lenses[lens].filter((x) => x.tone !== "success").length, 0);
+  let failed = 0;
+  for (const c of counted) if (c.toolFailure) failed++;
+  return { failed, issues };
 }
 
 /**
@@ -19,8 +29,5 @@ export function gridCounts(conversations: ConversationDigest[]): GridCounts {
   const counted = conversations.filter((c) => turnsOf(c) >= MIN_TURNS && !c.design);
   if (!counted.length) return { failed: 0, issues: null };
   const withMessage = counted.filter((c) => c.userMsgs > 0);
-  const review = buildReview(counted, withMessage, toolStats(withMessage));
-  const issues = (["errors", "latency", "knowledge", "feedback"] as const)
-    .reduce((n, lens) => n + review.lenses[lens].filter((x) => x.tone !== "success").length, 0);
-  return { failed: counted.filter((c) => c.toolFailure).length, issues };
+  return gridCountsFromReview(counted, buildReview(counted, withMessage, toolStats(withMessage)));
 }

@@ -24,7 +24,7 @@ import {
 import { ConversationDetail, DebuggerButton } from "./components/Drawers";
 import { AGENTS_HREF, CrumbButton, EmptyState, OutcomeDot, SectionCard } from "./components/common";
 import { scrollParent } from "./lib/dom";
-import { busyText, expired, useAgents, useConversationList, useOthersRunning, useScanPreview } from "./hooks/useAgentAnalysis";
+import { busyText, expired, useAgentIcons, useAgents, useConversationList, useOthersRunning, useScanPreview } from "./hooks/useAgentAnalysis";
 import { MIN_TURNS, OUTCOME, OUTCOMES, outcomeOf, type Outcome } from "./lib/analysis";
 import { dateTime, n0, plural, shortDate } from "./lib/format";
 import { ANALYSIS } from "./models/AgentAnalysis";
@@ -141,7 +141,9 @@ function AnalysisHeader({ onAnalyze }: { onAnalyze: () => void }) {
   const s = useStyles();
   const v = useAnalysis();
   const agents = useAgents(v.environment).data;
-  const icon = agents?.items.find((a) => a.agent === v.agent)?.icon;
+  const icons = useAgentIcons(v.environment, !!agents);
+  const currentAgent = agents?.items.find((a) => a.agent === v.agent);
+  const icon = currentAgent?.icon ?? (currentAgent ? icons.data?.get(currentAgent.id) : undefined);
   const running = v.scan.status === "running";
   const busy = useOthersRunning(v.environment).data?.get(v.agent ?? "");
   const home = (e: React.MouseEvent) => { e.preventDefault(); v.setScreen("agents"); };
@@ -178,8 +180,9 @@ function AnalysisHeader({ onAnalyze }: { onAnalyze: () => void }) {
 function AgentView({ onAnalyze }: { onAnalyze: () => void }) {
   const s = useStyles();
   const v = useAnalysis();
-  const preview = useScanPreview(v.environment, v.agent, v.period);
   const { status } = v.scan;
+  // Preview counts transcripts in the range only when the agent hasn't been analyzed yet.
+  const preview = useScanPreview(v.environment, v.agent, status === "idle" ? v.period : null);
   const busy = useOthersRunning(v.environment).data?.get(v.agent ?? "");
   const between = `between ${shortDate(v.period.since)} and ${shortDate(v.period.until)}`;
 

@@ -14,7 +14,9 @@ type Row = Record<string, unknown>;
 
 const ANALYSES = "cat_agentdebuggeranalysises";
 const DIGESTS = "cat_agentdebuggerdigests";
-const DIGEST_PAGE = 1000;
+export const DIGEST_PAGE = 5000;
+const DIGEST_MAX_SHARDS = 6;
+const MIN_SHARD_SPAN_MS = 60_000;
 const STATUS: Record<RunStatus, number> = { Running: 335350000, Succeeded: 335350001, Failed: 335350002, Interrupted: 335350003, Cancelled: 335350004 };
 const statusName = (v: unknown): RunStatus => (Object.keys(STATUS) as RunStatus[]).find((k) => STATUS[k] === Number(v)) ?? "Succeeded";
 const COLUMNS = "cat_name,cat_agentid,cat_activerunidentifier,cat_rangestart,cat_rangeend,cat_completedon,cat_conversations,"
@@ -240,6 +242,28 @@ function unpack(r: Row, agent: string): ConversationDigest {
 /** A digest row: its id (to merge repeated reads), when it was last written, and the conversation. */
 export interface DigestRow { id: string; createdOn: string; digest: ConversationDigest }
 
+export interface DigestTimeShard {
+  from: string;
+  to: string;
+  inclusiveEnd: boolean;
+}
+
+/** Splits a large published date range into disjoint parallel slices so Dataverse elastic paging runs concurrently. */
+export function buildDigestTimeShards(fromIso: string, toIso: string, estimatedCount: number): DigestTimeShard[] | null {
+  if (estimatedCount <= DIGEST_PAGE) return null;
+  const start = Date.parse(fromIso);
+  const end = Date.parse(toIso);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end - start < MIN_SHARD_SPAN_MS) return null;
+  const count = Math.min(DIGEST_MAX_SHARDS, Math.max(2, Math.ceil(estimatedCount / DIGEST_PAGE)));
+  const shards: DigestTimeShard[] = [];
+  for (let i = 0; i < count; i++) {
+    const from = i === 0 ? fromIso : new Date(Math.round(start + ((end - start) * i) / count)).toISOString();
+    const to = i === count - 1 ? toIso : new Date(Math.round(start + ((end - start) * (i + 1)) / count)).toISOString();
+    shards.push({ from, to, inclusiveEnd: i === count - 1 });
+  }
+  return shards;
+}
+
 /**
  * A run's conversations. With `since`, the run in progress: digests it wrote at or after that time (an upsert keeps the
  * row's createdon, so this follows modifiedon). Otherwise the published run: the agent's digests whose conversation
@@ -249,26 +273,54 @@ export interface DigestRow { id: string; createdOn: string; digest: Conversation
 export async function loadDigests(org: Org, a: SavedAnalysis, run: string, agent: string, since?: string, onPage?: (rows: DigestRow[]) => void): Promise<DigestRow[]> {
   const live = since !== undefined || run !== a.run;
   const analyzed = ` and cat_analysisstatuscode eq ${ANALYZED}`;
-  const filter = (live ? `cat_runidentifier eq '${run}'${since ? ` and modifiedon ge ${since}` : ""}`
-    : `cat_conversationstart ge ${a.from} and cat_conversationstart le ${a.to}`
-      + ` and (cat_runidentifier eq '${run}'${a.savedOn ? ` or modifiedon gt ${a.savedOn}` : ""})`) + analyzed;
+  const partitionId = partitionOf(a);
   const out: DigestRow[] = [];
-  const seen = new Set<string>();
-  let skipToken: string | undefined;
-  for (;;) {
-    const page = await list(org, DIGESTS, {
-      select: "cat_agentdebuggerdigestid,modifiedon,cat_name,cat_conversationstart,cat_digest",
-      filter, pageSize: DIGEST_PAGE, skipToken, partitionId: partitionOf(a),
-    });
-    const got: DigestRow[] = [];
-    for (const r of page.rows) {
-      try { got.push({ id: String(r.cat_agentdebuggerdigestid), createdOn: str(r.modifiedon) ?? "", digest: unpack(r, agent) }); } catch { /* an unreadable digest is skipped, not fatal */ }
+  const seenIds = new Set<string>();
+
+  const readRange = async (filter: string) => {
+    const seenTokens = new Set<string>();
+    let skipToken: string | undefined;
+    for (;;) {
+      const page = await list(org, DIGESTS, {
+        select: "cat_agentdebuggerdigestid,modifiedon,cat_name,cat_conversationstart,cat_digest",
+        filter, pageSize: DIGEST_PAGE, skipToken, partitionId,
+      });
+      const got: DigestRow[] = [];
+      for (const r of page.rows) {
+        const id = String(r.cat_agentdebuggerdigestid);
+        if (seenIds.has(id)) continue;
+        try {
+          const row = { id, createdOn: str(r.modifiedon) ?? "", digest: unpack(r, agent) };
+          seenIds.add(id);
+          got.push(row);
+        } catch { /* an unreadable digest is skipped, not fatal */ }
+      }
+      if (got.length) {
+        out.push(...got);
+        onPage?.(got);
+      }
+      if (!page.next || seenTokens.has(page.next)) break;
+      seenTokens.add(page.next);
+      skipToken = page.next;
     }
-    out.push(...got);
-    onPage?.(got);
-    if (!page.next || seen.has(page.next)) break;
-    seen.add(page.next);
-    skipToken = page.next;
+  };
+
+  if (live) {
+    await readRange(`cat_runidentifier eq '${run}'${since ? ` and modifiedon ge ${since}` : ""}${analyzed}`);
+    return out;
   }
+
+  const runClause = ` and (cat_runidentifier eq '${run}'${a.savedOn ? ` or modifiedon gt ${a.savedOn}` : ""})${analyzed}`;
+  const shards = buildDigestTimeShards(a.from, a.to, a.conversations);
+  if (shards) {
+    await Promise.all(
+      shards.map((shard) =>
+        readRange(`cat_conversationstart ge ${shard.from} and cat_conversationstart ${shard.inclusiveEnd ? "le" : "lt"} ${shard.to}${runClause}`),
+      ),
+    );
+    return out;
+  }
+
+  await readRange(`cat_conversationstart ge ${a.from} and cat_conversationstart le ${a.to}${runClause}`);
   return out;
 }

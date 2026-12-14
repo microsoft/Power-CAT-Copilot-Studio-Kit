@@ -61,21 +61,43 @@ export const hasSignedInUsers = (all: ConversationDigest[]) => all.some((c) => i
 export function userStats(all: ConversationDigest[], since: string, until: string): UserStats {
   const cs = all.filter(isPerson);
   const last = dayOf(until);
-  const earliest = all.length ? Math.min(...all.map((c) => dayOf(c.start))) : last;
+  let earliest = last;
+  if (all.length) {
+    earliest = Infinity;
+    for (const c of all) {
+      const d = dayOf(c.start);
+      if (d < earliest) earliest = d;
+    }
+  }
   const first = Math.min(last, Math.max(dayOf(since), earliest));
   const days = Math.max(1, Math.round((last - first) / DAY) + 1);
   // Days as indexes from the first day, rounded, so a daylight saving change (a 23- or 25-hour day) doesn't shift them.
-  const ix = (iso: string) => Math.min(days - 1, Math.max(0, Math.round((dayOf(iso) - first) / DAY)));
+  const ixOf = (iso: string) => Math.min(days - 1, Math.max(0, Math.round((dayOf(iso) - first) / DAY)));
   const dayAt = (i: number) => { const d = new Date(first); d.setDate(d.getDate() + i); return d.getTime(); };
-  const known = cs.filter((c) => c.user);
-  const byUser = new Map<string, ConversationDigest[]>();
-  for (const c of known) byUser.set(c.user!, [...(byUser.get(c.user!) ?? []), c]);
+
+  // Compute each known user's day index once and group in O(N) without copying arrays.
+  const known: { user: string; dayIx: number; userMsgs: number }[] = [];
+  const byUser = new Map<string, number[]>();
+  let knownQueries = 0;
+  let queries = 0;
+  let lastDay = -1;
+  for (const c of cs) {
+    queries += c.userMsgs;
+    if (!c.user) continue;
+    const dayIx = ixOf(c.start);
+    known.push({ user: c.user, dayIx, userMsgs: c.userMsgs });
+    knownQueries += c.userMsgs;
+    if (dayIx > lastDay) lastDay = dayIx;
+    const list = byUser.get(c.user);
+    if (list) list.push(dayIx);
+    else byUser.set(c.user, [dayIx]);
+  }
   const users = byUser.size;
 
   // Distinct users per day, per 7-day week and per 30-day month, averaged over the days measured.
   const window = (size: number) => {
     const sets: Set<string>[] = [];
-    for (const c of known) (sets[Math.floor(ix(c.start) / size)] ??= new Set()).add(c.user!);
+    for (const k of known) (sets[Math.floor(k.dayIx / size)] ??= new Set()).add(k.user);
     const count = Math.max(1, Math.ceil(days / size));
     return Array.from({ length: count }, (_, i) => sets[i]?.size ?? 0);
   };
@@ -88,43 +110,52 @@ export function userStats(all: ConversationDigest[], since: string, until: strin
   // the same 7 days as "New users".
   const weeks = Math.max(1, Math.ceil(days / 7));
   const newCounts = new Array<number>(weeks).fill(0);
+  const months = Math.max(1, days / 30);
+  let daysPerWeekSum = 0;
+  let repeatUsers = 0;
+  let powerUsers = 0;
   for (const list of byUser.values()) {
-    const firstDay = Math.min(...list.map((c) => ix(c.start)));
+    let firstDay = list[0];
+    const activeDays = new Set<number>();
+    for (const d of list) {
+      if (d < firstDay) firstDay = d;
+      activeDays.add(d);
+    }
     newCounts[weeks - 1 - Math.floor((days - 1 - firstDay) / 7)]++;
+    const activeWeeks = new Set<number>();
+    for (const d of activeDays) activeWeeks.add(Math.floor(d / 7));
+    daysPerWeekSum += activeDays.size / activeWeeks.size;
+    if (list.length > 1) repeatUsers++;
+    if (list.length / months >= POWER_SESSIONS) powerUsers++;
   }
   const newRecent = newCounts[weeks - 1];
   const before = newCounts[weeks - 2];
   const growth = weeks >= 3 && before ? pct(newRecent - before, before) : null;
-
-  const queries = cs.reduce((n, c) => n + c.userMsgs, 0);
-  const knownQueries = known.reduce((n, c) => n + c.userMsgs, 0);
-  const months = Math.max(1, days / 30);
-
-  // Usage frequency: active days per active week, per person.
-  const daysPerWeek = avg([...byUser.values()].map((list) => {
-    const activeDays = new Set(list.map((c) => ix(c.start)));
-    const activeWeeks = new Set([...activeDays].map((d) => Math.floor(d / 7)));
-    return activeDays.size / activeWeeks.size;
-  }));
+  const daysPerWeek = users ? daysPerWeekSum / users : 0;
 
   // Halves by whole days; with an odd number of days the middle day goes to the second half.
   const halves = days >= 2;
-  const early = new Set(known.filter((c) => ix(c.start) < Math.floor(days / 2)).map((c) => c.user!));
-  const late = new Set(known.filter((c) => ix(c.start) >= Math.floor(days / 2)).map((c) => c.user!));
-  const returned = [...early].filter((u) => late.has(u)).length;
+  const mid = Math.floor(days / 2);
+  const early = new Set<string>();
+  const late = new Set<string>();
+  for (const k of known) {
+    if (k.dayIx < mid) early.add(k.user);
+    else late.add(k.user);
+  }
+  let returned = 0;
+  for (const u of early) if (late.has(u)) returned++;
+
+  const newByWeek = newCounts.map((n, i) => ({ start: dayAt(Math.max(0, days - (weeks - i) * 7)), n }));
+  const effectiveLastDay = known.length ? lastDay : days - 1;
+  const lastWeek = weeks - 1 - Math.floor((days - 1 - effectiveLastDay) / 7);
 
   return {
     sessions: cs.length,
     anonymous: cs.length - known.length,
     users,
     from: first,
-    newByWeek: newCounts.map((n, i) => ({ start: dayAt(Math.max(0, days - (weeks - i) * 7)), n })),
-    recentWeeks: (() => {
-      const all = newCounts.map((n, i) => ({ start: dayAt(Math.max(0, days - (weeks - i) * 7)), n }));
-      const lastDay = known.length ? Math.max(...known.map((c) => ix(c.start))) : days - 1;
-      const lastWeek = weeks - 1 - Math.floor((days - 1 - lastDay) / 7);
-      return all.slice(Math.max(0, lastWeek - 4), lastWeek + 1);
-    })(),
+    newByWeek,
+    recentWeeks: newByWeek.slice(Math.max(0, lastWeek - 4), lastWeek + 1),
     newRecent,
     growth,
     dau, wau, mau,
@@ -134,8 +165,8 @@ export function userStats(all: ConversationDigest[], since: string, until: strin
     queriesPerSession: cs.length ? queries / cs.length : 0,
     sessionsPerUser: users ? known.length / users : 0,
     daysPerWeek,
-    repeat: pct([...byUser.values()].filter((l) => l.length > 1).length, users),
-    power: pct([...byUser.values()].filter((l) => l.length / months >= POWER_SESSIONS).length, users),
+    repeat: pct(repeatUsers, users),
+    power: pct(powerUsers, users),
     retention: halves && early.size ? pct(returned, early.size) : null,
     daily,
   };

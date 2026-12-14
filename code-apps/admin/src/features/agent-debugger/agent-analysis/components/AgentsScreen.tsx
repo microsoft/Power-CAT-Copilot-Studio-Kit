@@ -5,9 +5,10 @@ import {
 import { Bot20Regular, Bot24Regular, Bug20Regular, QuestionCircle20Regular, Search20Regular, Settings20Regular, Stop16Regular } from "@fluentui/react-icons";
 import { useCallback, useMemo, useState } from "react";
 import {
-  expired, stale, stopAgentScan, busyText, useAgents, useAllEnvironments, useDebuggerLink, useEnvironmentProgress, useEnvironments, useLiveScans, useMissingCounts, useOthersRunning, useSavedAnalyses,
+  expired, stale, stopAgentScan, busyText, useAgentIcons, useAgents, useAllEnvironments, useDebuggerLink, useEnvironmentProgress, useEnvironments, useLiveScans, useMissingCounts, useOthersRunning, useSavedAnalyses,
   type LiveScan,
 } from "../hooks/useAgentAnalysis";
+import { agentAnalysisService } from "../services/AgentAnalysisService";
 import { ANALYSIS, type AgentSummary, type OtherRun, type SavedAnalysis } from "../models/AgentAnalysis";
 import { ago, dateTime, plural } from "../lib/format";
 import { defaultRange, rangeOf } from "../lib/navigation";
@@ -74,6 +75,7 @@ export function AgentsScreen() {
   const allEnvs = useAllEnvironments();
   const progress = useEnvironmentProgress();
   const agents = useAgents(v.environment);
+  const icons = useAgentIcons(v.environment, agents.isSuccess);
   const saved = useSavedAnalyses(v.environment);
   useMissingCounts(v.environment, saved.data, v.agent);
   const others = useOthersRunning(v.environment);
@@ -119,7 +121,7 @@ export function AgentsScreen() {
 
   const open = useCallback((r: Row) => {
     const p = r.live?.period ?? (r.saved?.pending ? { since: r.saved.pending.from, until: r.saved.pending.to } : r.saved?.run ? { since: r.saved.from, until: r.saved.to } : null);
-    if (p) v.openAnalysis(r.agent, rangeOf(p));
+    if (p) v.openAnalysis(r.agent, rangeOf(p), r.saved);
     else showDialog(r);
   }, [v, showDialog]);
   const go = (r: Row) => (e: React.MouseEvent) => { e.preventDefault(); open(r); };
@@ -127,7 +129,7 @@ export function AgentsScreen() {
   const columns: Column<Row>[] = useMemo(() => [
     { key: "agent", label: "Agent", width: 340, sort: (r) => r.agent.toLowerCase(), render: (r) => (
       <span className={s.name}>
-        <AgentIcon icon={r.icon} />
+        <AgentIcon icon={r.icon ?? icons.data?.get(r.id)} />
         <Link className={s.nameText} appearance="subtle" href={AGENTS_HREF} onClick={go(r)}>{r.agent}</Link>
       </span>) },
     { key: "last", label: "Last active", width: 150, sort: (r) => (r.last ? Date.parse(r.last) : 0),
@@ -153,7 +155,7 @@ export function AgentsScreen() {
         <DebugLink environment={v.environment} agent={r.agent} />
       </span>) },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [s, open, v.environment]);
+  ], [s, open, v.environment, icons.data]);
 
   const uiState = envs.isError && !v.environment ? "error" : !v.environment ? envs.isSuccess ? "empty" : "loading"
     : agents.isError || saved.isError ? "error" : agents.isPending || saved.isPending ? "loading" : !shown.length ? "empty" : "ready";
@@ -181,7 +183,7 @@ export function AgentsScreen() {
           <Combobox className={s.env} aria-label="Environment"
             placeholder={envList ? `Search ${plural(envList.length, "environment")}${progress.done ? "" : ", checking more…"}` : "Checking environment access…"}
             value={envQuery || envName} selectedOptions={v.environment ? [v.environment] : []} disabled={!envList}
-            onChange={(e) => setEnvQuery(e.target.value)} onBlur={() => setEnvQuery("")} onFocus={(e) => e.target.select()}
+            onChange={(e) => setEnvQuery(e.target.value)} onBlur={() => setEnvQuery("")} onFocus={(e) => { agentAnalysisService.checkAllEnvironments?.(); e.target.select(); }}
             onOptionSelect={(_, d) => { setEnvQuery(""); if (d.optionValue && d.optionValue !== v.environment) v.setEnvironment(d.optionValue); }}
             listbox={{ style: { maxHeight: 360 } }}>
             {envOptions.map((e) => (

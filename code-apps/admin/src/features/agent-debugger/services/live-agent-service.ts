@@ -12,6 +12,33 @@ export interface AgentEnvironment {
   id?: string;
 }
 
+const LIVE_AGENTS_CACHE_TTL_MS = 5 * 60 * 1000;
+const liveAgentsCache = new Map<string, { at: number; agents: AgentDetailsOption[] }>();
+
+function cacheKeyForEnv(url: string): string {
+  const trimmed = url.trim().toLowerCase();
+  if (!trimmed || trimmed === "current") return "current";
+  try { return canonicalEnvironmentUrl(trimmed); } catch { return trimmed.replace(/\/+$/g, ""); }
+}
+
+/** Shares discovered agents between the Analyzer and Conversation Debugger so deep links resolve immediately. */
+export function rememberLiveAgents(environmentUrl: string, agents: AgentDetailsOption[], isCurrent = false): void {
+  const entry = { at: Date.now(), agents };
+  liveAgentsCache.set(cacheKeyForEnv(environmentUrl), entry);
+  if (isCurrent) liveAgentsCache.set("current", entry);
+}
+
+/** Returns recently discovered agents for an environment if still fresh, or undefined. */
+export function getCachedLiveAgents(environmentUrl: string): AgentDetailsOption[] | undefined {
+  const entry = liveAgentsCache.get(cacheKeyForEnv(environmentUrl));
+  if (!entry) return undefined;
+  if (Date.now() - entry.at >= LIVE_AGENTS_CACHE_TTL_MS) {
+    liveAgentsCache.delete(cacheKeyForEnv(environmentUrl));
+    return undefined;
+  }
+  return entry.agents;
+}
+
 export const BOTS_WITH_TRANSCRIPTS_FETCH_XML = `
 <fetch version="1.0" output-format="xml-platform" mapping="logical">
   <entity name="bot">
@@ -123,6 +150,14 @@ export async function listAgentRecords(
 
 /** The existence join filters server-side without duplicating agents per transcript. */
 export async function getLiveAgents(environment: AgentEnvironment): Promise<AgentDetailsOption[]> {
+  const cached = getCachedLiveAgents(environment.url);
+  if (cached) {
+    return cached.map(agent => ({
+      ...agent,
+      environmentName: environment.url === "current" ? agent.environmentName : (environment.name || agent.environmentName),
+      environmentId: environment.id ?? agent.environmentId,
+    }));
+  }
   const bots: Record<string, unknown>[] = [];
   const seenCookies = new Set<string>();
   const seenPages = new Set<string>();
@@ -171,7 +206,9 @@ export async function getLiveAgents(environment: AgentEnvironment): Promise<Agen
       isTranscriptAvailable: true,
     });
   }
-  return [...agents.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...agents.values()].sort((a, b) => a.name.localeCompare(b.name));
+  rememberLiveAgents(environment.url, sorted);
+  return sorted;
 }
 
 /** Failed environments release their slot just like successful environments. */
