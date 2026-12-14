@@ -7,12 +7,16 @@ export default defineConfig({
   test: {
     include: [
       'src/features/agent-debugger/utils/__tests__/deep-link.test.ts',
+      'src/features/agent-debugger/utils/__tests__/agent-type.test.ts',
+      'src/features/agent-debugger/utils/__tests__/step-timing-labels.test.ts',
       'src/features/agent-debugger/services/__tests__/snapshot-service.test.ts',
       'src/features/agent-debugger/services/__tests__/performance.test.ts',
       'src/features/agent-debugger/utils/analysis-report.test.ts',
       'src/features/agent-debugger/utils/analysis-html.test.ts',
       'src/features/agent-debugger/utils/transcript/extract-activity-text.test.ts',
+      'src/features/agent-debugger/utils/transcript/parse-transcript.test.ts',
       'src/features/agent-debugger/agent-analysis/lib/__tests__/focus.test.ts',
+      'src/features/agent-debugger/agent-analysis/lib/__tests__/parseTranscript.test.ts',
       'src/features/agent-debugger/agent-analysis/__tests__/ui.test.tsx',
       'src/features/agent-debugger/agent-analysis/__tests__/scan-start.test.tsx',
       // Credit isolation seam tests (T010). Scoped by file rather than the whole

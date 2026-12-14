@@ -134,9 +134,9 @@ export type PredictionOutput = {
   totalTokens?: number;
 };
 
-/** Result of a finished plan step. */
+/** Result of a finished plan step. Voice answers carry the knowledge answer under `Speech` instead of `Text`. */
 export interface StepObservation {
-  search_result?: { Text?: { CitationSources?: unknown } };
+  search_result?: { Text?: { CitationSources?: unknown }; Speech?: { CitationSources?: unknown } };
   content?: Array<{ text: string; type: string }>;
   predictionOutput?: PredictionOutput;
 }

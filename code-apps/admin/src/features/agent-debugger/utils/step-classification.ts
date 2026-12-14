@@ -178,6 +178,9 @@ export function isAgentFlowAction(
   return !looksLikeConnectorPattern;
 }
 
+/** A child agent's hand-back to its parent. Copilot Studio records no finish event or duration for it. */
+export const RETURN_TO_MAIN_TASK_ID = "P:ReturnToMainConversationTool";
+
 /**
  * Resolves a taskDialogId to a human-readable display name, consulting the
  * botcomponent name map when available.
@@ -189,6 +192,7 @@ export function resolveStepName(
   const raw = taskDialogId ?? "";
   if (raw === "P:CodeTool") return "Code";
   if (raw === "P:ReasonerTool") return "Reason with advanced model";
+  if (raw === RETURN_TO_MAIN_TASK_ID) return "Return to main agent";
   if (raw === "CAPIException") return "Content Filtered";
   if (raw.startsWith("P:UniversalSearchTool")) return "Search Sources";
   if (raw.startsWith("MCP:")) {

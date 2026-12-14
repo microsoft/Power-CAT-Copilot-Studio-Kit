@@ -769,8 +769,8 @@ export function parseTranscript(data: TranscriptData): ProcessedTranscript {
         const obs = (activity.value as DynamicPlanStepFinishedValue | undefined)?.observation;
         if (obs?.search_result) {
           pendingDebugInfo.searchResults = obs.search_result;
-          if (obs.search_result.Text?.CitationSources)
-            pendingDebugInfo.citations = obs.search_result.Text.CitationSources;
+          const citations = obs.search_result.Text?.CitationSources ?? obs.search_result.Speech?.CitationSources;
+          if (citations) pendingDebugInfo.citations = citations;
         }
         if (Array.isArray(obs?.content))
           pendingDebugInfo.stepFinishedContent = obs.content;

@@ -388,6 +388,15 @@ export function AgentInsightsTab({
     },
   ];
   const cfg = agentConfig?.settings;
+  if (cfg?.agentType) {
+    metrics.push({
+      key: 'agentType',
+      label: 'Agent type',
+      value: cfg.agentType,
+      tooltip: cfg.agentType,
+      hint: 'Customer-conversation agents handle contact center and voice conversations.',
+    });
+  }
   if (cfg?.authenticationMode) {
     metrics.push({
       key: 'auth',

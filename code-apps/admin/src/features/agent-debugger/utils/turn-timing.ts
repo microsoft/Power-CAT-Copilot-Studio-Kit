@@ -1,5 +1,5 @@
 import type { Activity, ProcessedTurn, StepExecution } from '../contracts/transcript';
-import { execTimeToMs, resolveExecutionTimeString } from './step-classification';
+import { execTimeToMs, resolveExecutionTimeString, RETURN_TO_MAIN_TASK_ID } from './step-classification';
 import { activityTimestampMs, normalizeTimestampMs } from './transcript/timestamp';
 import { GENERATIVE_THINKING_TASK_ID } from '../contracts/generative-markers';
 
@@ -9,6 +9,11 @@ export function hasStepTiming(exec: Pick<StepExecution, 'executionTime' | 'trigg
   const start = normalizeTimestampMs(exec.triggeredAt);
   const end = normalizeTimestampMs(exec.finishedAt);
   return start !== undefined && end !== undefined && end >= start;
+}
+
+/** Duration text for a step without timing. A child agent's hand-back is never timed; its time is in the child agent's. */
+export function missingTimingLabel(taskDialogId: string | undefined): string {
+  return taskDialogId === RETURN_TO_MAIN_TASK_ID ? '—' : 'Unknown';
 }
 
 /** Uses explicit session records, not an arbitrary inactivity threshold. */

@@ -201,6 +201,9 @@ const SIGN_IN_CARD = "application/vnd.microsoft.card.oauth";
 function messageText(a: Obj, full = false): string {
   const t = (full ? long : short)(str(a.text));
   if (t) return t;
+  // Customer-conversation agents log a sub-agent handoff or voice-session sync as a textless message with
+  // `value.deltaTranscripts`. It's orchestration state, not something the person said.
+  if (Array.isArray(obj(a.value).deltaTranscripts)) return "";
   if (a.value && typeof a.value === "object") return "(card response)";
   const cards = Array.isArray(a.attachments) ? a.attachments.map(obj).filter((c) => str(c.contentType) !== SIGN_IN_CARD) : [];
   return cards.length ? "(card)" : "";

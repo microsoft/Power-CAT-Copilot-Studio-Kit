@@ -16,7 +16,7 @@ import {
 import { fmtMs as fmtDuration } from '../../utils/format-ms';
 import { countSteps, stepDurationMs } from '../../utils/timeline-insights';
 import { activityTimestampMs } from '../../utils/transcript/timestamp';
-import { hasStepTiming, turnTimeBounds } from '../../utils/turn-timing';
+import { hasStepTiming, missingTimingLabel, turnTimeBounds } from '../../utils/turn-timing';
 
 export interface WorkflowNodeInfo {
   id: string;
@@ -241,7 +241,7 @@ function toWorkflowNode(
     color: componentColor(subtitle),
     failed: isFailure(exec),
     duration: exec.taskDialogId === GENERATIVE_THINKING_TASK_ID && !offlineMode ? '' :
-      !hasStepTiming(exec) ? 'Unknown' : fmtDuration(durationMs),
+      !hasStepTiming(exec) ? missingTimingLabel(exec.taskDialogId) : fmtDuration(durationMs),
     durationMs,
     thought: exec.thought?.trim() || undefined,
     offlineReasoning: offlineMode ? exec.offlineReasoning : undefined,

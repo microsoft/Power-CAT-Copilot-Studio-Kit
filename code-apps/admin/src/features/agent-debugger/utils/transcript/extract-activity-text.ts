@@ -42,7 +42,16 @@ function hasDisplayValue(value: string | number | boolean): boolean {
   return typeof value !== "string" || value.trim().length > 0;
 }
 
-/** Identifies empty submit/postBack and SSO-resume messages that are transport events, not chat turns. */
+/**
+ * Customer-conversation (Omnichannel) agents log textless role-1 messages whose `value.deltaTranscripts`
+ * carries a sub-agent handoff plan or a voice-session sync. They are orchestration state, not user input.
+ */
+function isOrchestrationStatePayload(value: unknown): boolean {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    && Array.isArray((value as Record<string, unknown>).deltaTranscripts);
+}
+
+/** Identifies empty submit/postBack, SSO-resume, and orchestration-state messages that are transport events, not chat turns. */
 export function isNonConversationalUserResponse(
   value: unknown,
   displayText: string,
@@ -53,6 +62,7 @@ export function isNonConversationalUserResponse(
     && "dracarysTeamsSsoReplayResume" in channelData && channelData.dracarysTeamsSsoReplayResume === true) {
     return true;
   }
+  if (isOrchestrationStatePayload(value)) return true;
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
@@ -267,8 +277,8 @@ export function extractActivityText(activity: {
     // All attachments are non-renderable — fall through to value inspection
   }
 
-  // 5. Structured value payload (submit/postBack)
-  if (value && typeof value === "object" && !Array.isArray(value)) {
+  // 5. Structured value payload (submit/postBack). Orchestration state has no user-entered values.
+  if (value && typeof value === "object" && !Array.isArray(value) && !isOrchestrationStatePayload(value)) {
     const rendered = renderStructuredValue(value);
     if (rendered) return rendered;
   }

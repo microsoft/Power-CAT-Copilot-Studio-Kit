@@ -25,7 +25,7 @@ import { fmtMs as fmtDuration } from '../../utils/format-ms';
 import { dedupeOutcome } from '../../utils/outcome';
 import { activityTimestampMs, normalizeTimestampMs } from '../../utils/transcript/timestamp';
 import { collectStepTypes } from '../../utils/timeline-insights';
-import { hasStepTiming, turnTimeBounds, unattributedIntervals } from '../../utils/turn-timing';
+import { hasStepTiming, missingTimingLabel, turnTimeBounds, unattributedIntervals } from '../../utils/turn-timing';
 
 export interface PerformanceTimelineTabProps {
   transcript: ProcessedTranscript;
@@ -36,7 +36,7 @@ export interface PerformanceTimelineTabProps {
 }
 
 type Vars = CSSProperties & { '--lvl'?: number; '--sd'?: number };
-interface Entry { id: string; stepId: string; name: string; type: string; startMs: number; endMs: number; durationMs: number; timingKnown: boolean; failed: boolean; ownerId?: string; ownerName?: string; ownerType?: string; isAgentRoot?: boolean }
+interface Entry { id: string; stepId: string; name: string; type: string; startMs: number; endMs: number; durationMs: number; timingKnown: boolean; missingLabel?: string; failed: boolean; ownerId?: string; ownerName?: string; ownerType?: string; isAgentRoot?: boolean }
 interface Idle { leftPct: number; widthPct: number; description: string }
 interface Turn { n: number; messageId?: string; user: string; session: number; turnStartMs: number; turnEndMs: number; turnDurationMs: number; entries: Entry[]; idleIntervals: Idle[]; idleMs: number; failedCount: number }
 interface Sess { n: number; key: string; startMs: number; endMs: number; durationMs: number; turnCount: number; outcome: string; gapFromPrevMs: number }
@@ -96,7 +96,7 @@ function friendlyAgentName(a: ConnectedAgentInfo, e: StepExecution, m?: Record<s
 function addAgentKids(out: Entry[], turnId: string, owner: StepExecution, agent: ConnectedAgentInfo, ownerName: string, m?: Record<string, ComponentInfo>) {
   for (const childTurn of agent.childTranscript ?? []) for (const e of childTurn.debugInfo?.stepExecutions ?? []) {
     if (!timed(e)) continue; const t = timing(e); if (!t) continue; const type = typeOf(e, m);
-    out.push({ id: `${turnId}:child:${agent.sessionId || owner.stepId}:${e.taskDialogId}:${e.stepId}`, stepId: e.stepId, name: nameOf(e, m), type, startMs: t.start, endMs: t.end, durationMs: Math.max(0, t.end - t.start), timingKnown: hasStepTiming(e), failed: isFailed(e), ownerId: owner.stepId, ownerName, ownerType: type === 'Child agent' ? 'Child agent' : 'Connected agent' });
+    out.push({ id: `${turnId}:child:${agent.sessionId || owner.stepId}:${e.taskDialogId}:${e.stepId}`, stepId: e.stepId, name: nameOf(e, m), type, startMs: t.start, endMs: t.end, durationMs: Math.max(0, t.end - t.start), timingKnown: hasStepTiming(e), missingLabel: missingTimingLabel(e.taskDialogId), failed: isFailed(e), ownerId: owner.stepId, ownerName, ownerType: type === 'Child agent' ? 'Child agent' : 'Connected agent' });
   }
 }
 function mcpEntries(turn: ProcessedTurn, m?: Record<string, ComponentInfo>): Entry[] {
@@ -115,7 +115,7 @@ function entriesFor(turn: ProcessedTurn, m?: Record<string, ComponentInfo>, agen
   const out: Entry[] = []; const agentsByKey = agentMap(agents);
   for (const e of turn.debugInfo?.stepExecutions ?? []) {
     if (!timed(e)) continue; const t = timing(e); if (!t) continue; const type = typeOf(e, m); const isAgentRoot = type === 'Connected agent' || type === 'Child agent';
-    const entry: Entry = { id: `${turn.id}:${e.taskDialogId}:${e.stepId}`, stepId: e.stepId, name: nameOf(e, m), type, startMs: t.start, endMs: t.end, durationMs: Math.max(0, t.end - t.start), timingKnown: hasStepTiming(e), failed: isFailed(e), isAgentRoot };
+    const entry: Entry = { id: `${turn.id}:${e.taskDialogId}:${e.stepId}`, stepId: e.stepId, name: nameOf(e, m), type, startMs: t.start, endMs: t.end, durationMs: Math.max(0, t.end - t.start), timingKnown: hasStepTiming(e), missingLabel: missingTimingLabel(e.taskDialogId), failed: isFailed(e), isAgentRoot };
     if (e.parentStepKey) { entry.ownerId = e.parentStepKey.split(':').pop() || e.parentStepKey; entry.ownerName = 'Child steps'; entry.ownerType = 'Agent'; }
     out.push(entry);
     if (!isAgentRoot) continue;
@@ -258,7 +258,7 @@ export function PerformanceTimelineTab({ transcript, componentNameBySchemaName, 
   const renderAxis = (turn: Turn) => <div className="w-axis"><div /><div className="w-ticks">{TICKS.map((t) => <span key={t}>{fmtDuration(turn.turnDurationMs * t)}</span>)}</div><div /></div>;
   /** `.w-ti.step`, `.w-tl.wf`, `.w-rowname`, `.w-track`, `.w-bar`, `.w-rowdur` — one waterfall row. */
   const renderStepRow = (turn: Turn, entry: Entry, o: { level: number; sd?: number; agent?: boolean; kids?: number; open?: boolean; branchKey?: string; last?: boolean; children?: ReactNode }) => {
-    const durationLabel = entry.timingKnown ? fmtDuration(entry.durationMs) : 'Unknown';
+    const durationLabel = entry.timingKnown ? fmtDuration(entry.durationMs) : entry.missingLabel ?? 'Unknown';
     const branch = !!(o.agent && o.kids); const isSlowest = entry.id === slowestEntryId; const left = turn.turnDurationMs > 0 ? ((entry.startMs - turn.turnStartMs) / Math.max(1, turn.turnDurationMs)) * 100 : 0; const width = turn.turnDurationMs > 0 ? Math.max(0.4, (entry.durationMs / Math.max(1, turn.turnDurationMs)) * 100) : 0.4; const tv = branch && o.branchKey ? `w${o.branchKey}` : `e${entry.id}`;
     return (
       <div

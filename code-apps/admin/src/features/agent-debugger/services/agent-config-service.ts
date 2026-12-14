@@ -19,6 +19,7 @@ import { load as yamlLoad } from "js-yaml";
 import { Cat_agentdetailsesService } from "../../../generated/services/Cat_agentdetailsesService";
 import { MicrosoftDataverseService } from "../../../generated/services/MicrosoftDataverseService";
 import { getCopilotLanguageLabel } from "../utils/copilot-languages";
+import { agentTypeOf } from "../utils/agent-type";
 import { ensurePowerAppsInitialized } from "../utils/power-apps-init";
 import { normalizeOrganizationUrl, type ComponentInfo } from "./botcomponents-service";
 import { listAgentRecords } from "./live-agent-service";
@@ -80,6 +81,8 @@ export interface AgentConfigSettings {
   isSemanticSearchEnabled?: boolean;
   optInUseLatestModels?: boolean;
   orchestrationType?: string;
+  /** "Customer conversation" for contact center and voice agents; undefined for other agents. */
+  agentType?: string;
   /**
    * True when the bot is a new-designer agent, based on cat_poweredbycode.
    * New designer agents have Skills (not Topics) and their Copilot Studio URL
@@ -281,6 +284,8 @@ function parseSettings(
     try {
       const cfg = JSON.parse(configJson) as Record<string, unknown>;
       const runtimeSettings = cfg["settings"] as Record<string, unknown> | undefined;
+      const agentType = agentTypeOf(runtimeSettings);
+      if (agentType) s.agentType = agentType;
       if (!s.orchestrationType && typeof runtimeSettings?.["GenerativeActionsEnabled"] === "boolean") {
         s.orchestrationType = runtimeSettings["GenerativeActionsEnabled"] ? "generative" : "classic";
       }

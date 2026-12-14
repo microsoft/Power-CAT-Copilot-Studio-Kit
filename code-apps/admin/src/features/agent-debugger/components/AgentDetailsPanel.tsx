@@ -451,6 +451,10 @@ export function AgentDetailsPanel({ agentConfig, isLoading }: AgentDetailsPanelP
                 label: "Orchestration", value: fmtOrch(s.orchestrationType),
                 tooltip: "Controls how the agent routes conversations to topics. Generative orchestration uses AI to dynamically select the best topic. Classic orchestration uses trigger phrases for deterministic routing.",
               });
+              if (s?.agentType) kpis.push({
+                label: "Agent type", value: s.agentType,
+                tooltip: "Customer-conversation agents handle contact center and voice conversations through the Omnichannel channel.",
+              });
               if (s?.language) kpis.push({
                 label: "Language", value: s.language,
                 tooltip: "The primary language the agent uses to understand user input and generate responses. Copilot Studio supports 50+ languages.",
