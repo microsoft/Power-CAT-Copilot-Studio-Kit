@@ -7,6 +7,8 @@ export default defineConfig({
       'src/features/agent-review-tool/**/__tests__/**/*.test.ts',
       'src/features/agent-review-tool/**/*.test.ts',
       'src/data/**/__tests__/**/*.test.ts',
+      'src/features/agent-change-tracker/**/__tests__/**/*.test.ts',
+      'src/shared/utils/featureSetupDependencies.test.ts',
     ],
     environment: 'node',
   },
