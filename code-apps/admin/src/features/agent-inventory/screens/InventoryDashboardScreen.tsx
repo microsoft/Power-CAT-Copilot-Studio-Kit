@@ -54,6 +54,7 @@ import { InventoryMetricCard } from '../components/InventoryMetricCard';
 import { useAgentInventorySurfaceStyles } from '../styles/surfaceStyles';
 import type { AgentInventoryView } from '../contracts/types';
 import { AUTHENTICATION_CATEGORY_LABELS } from '../utils/agentViews';
+import { ModelRetirementsStrip } from '../retirements/components/ModelRetirementsStrip';
 
 const useStyles = makeStyles({
   root: {
@@ -813,7 +814,7 @@ export default function InventoryDashboardScreen() {
           <MessageBarBody>Inventory loaded, but usage history could not be loaded.</MessageBarBody>
         </MessageBar>
       )}
-
+      <ModelRetirementsStrip onReview={() => navigate('/agent-inventory/retirements')} />
       <section className={styles.metrics} aria-label="Governance metrics">
         <InventoryMetricCard
           kind="metric"
