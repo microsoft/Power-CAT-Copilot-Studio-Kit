@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react(), offlineViewerPlugin()],
   test: {
     include: [
+      'src/features/agent-inventory/skill-risk/__tests__/skillRiskLogic.test.ts',
+      'src/features/agent-inventory/skill-risk/__tests__/aiReview.test.ts',
       'src/features/agent-debugger/utils/__tests__/deep-link.test.ts',
       'src/features/agent-debugger/services/__tests__/snapshot-service.test.ts',
       'src/features/agent-debugger/services/__tests__/performance.test.ts',

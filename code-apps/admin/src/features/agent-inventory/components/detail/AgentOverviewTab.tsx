@@ -477,12 +477,12 @@ export function AgentOverviewTab({
           </div>
           <GovernanceGroup
             title="Security and authentication"
-            items={model.governance.slice(0, 2)}
+            items={model.governance.slice(0, 3)}
             styles={styles}
           />
           <GovernanceGroup
             title="Readiness and activity"
-            items={model.governance.slice(2)}
+            items={model.governance.slice(3)}
             styles={styles}
           />
         </div>
