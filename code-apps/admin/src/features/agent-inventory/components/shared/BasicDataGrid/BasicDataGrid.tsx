@@ -11,6 +11,7 @@ import {
   DataGridHeader,
   DataGridHeaderCell,
   DataGridRow,
+  Field,
   SearchBox,
   createTableColumn,
   makeStyles,
@@ -82,6 +83,8 @@ const useStyles = makeStyles({
   untruncatedCellContent: {
     display: 'flex',
     alignItems: 'center',
+    width: '100%',
+    minWidth: 0,
     minHeight: tokens.spacingVerticalXXXL,
     overflow: 'visible',
   },
@@ -138,6 +141,7 @@ export function BasicDataGrid<TRecord extends object>({
   getRecordId,
   pageSize = 10,
   searchPlaceholder = 'Search records',
+  searchLabel,
   emptyMessage = 'No records found.',
   searchEmptyMessage,
   actions,
@@ -234,6 +238,23 @@ export function BasicDataGrid<TRecord extends object>({
     setPage(0);
   }, []);
 
+  const searchBox = (
+    <SearchBox
+      className={mergeClasses(styles.search, searchBoxClassName)}
+      size="medium"
+      value={search}
+      placeholder={searchPlaceholder}
+      aria-label={searchLabel ?? searchPlaceholder}
+      onChange={(_, data) => {
+        setSearch(data.value);
+        setPage(0);
+      }}
+    />
+  );
+  const searchControl = showSearch
+    ? searchLabel ? <Field label={searchLabel} size="small">{searchBox}</Field> : searchBox
+    : null;
+
   return (
     <Card appearance="filled" className={mergeClasses(styles.card, cardClassName)}>
       <CardHeader
@@ -243,19 +264,7 @@ export function BasicDataGrid<TRecord extends object>({
             {headerLayout === 'search-actions' ? (
               <>
                 <Body1Strong as="h3" id={titleId} className={styles.visuallyHidden}>{title}</Body1Strong>
-                {showSearch && (
-                  <SearchBox
-                    className={mergeClasses(styles.search, searchBoxClassName)}
-                    size="medium"
-                    value={search}
-                    placeholder={searchPlaceholder}
-                    aria-label={searchPlaceholder}
-                    onChange={(_, data) => {
-                      setSearch(data.value);
-                      setPage(0);
-                    }}
-                  />
-                )}
+                {searchControl}
                 <div className={styles.headerSpacer} />
                 <div className={styles.actions}>{actions}</div>
               </>
@@ -267,19 +276,7 @@ export function BasicDataGrid<TRecord extends object>({
                 </div>
                 <div className={styles.actions}>
                   {actions}
-                  {showSearch && (
-                    <SearchBox
-                      className={mergeClasses(styles.search, searchBoxClassName)}
-                      size="medium"
-                      value={search}
-                      placeholder={searchPlaceholder}
-                      aria-label={searchPlaceholder}
-                      onChange={(_, data) => {
-                        setSearch(data.value);
-                        setPage(0);
-                      }}
-                    />
-                  )}
+                  {searchControl}
                 </div>
               </>
             )}
@@ -311,7 +308,8 @@ export function BasicDataGrid<TRecord extends object>({
                     textAlign: alignmentByColumn.get(String(columnId)),
                   }}
                 >
-                  <Body1Strong>{renderHeaderCell()}</Body1Strong>
+                  {visibleColumns.find((column) => column.key === columnId)?.renderHeader?.(filteredRecords)
+                    ?? <Body1Strong>{renderHeaderCell()}</Body1Strong>}
                 </DataGridHeaderCell>
               )}
             </DataGridRow>

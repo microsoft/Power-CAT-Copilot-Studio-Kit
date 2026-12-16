@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAllAgents } from '../../hooks/useAllAgents';
+import { AgentInventoryUsageService } from '../../services/AgentInventoryUsageService';
 import { agentInventoryKeys } from '../../hooks/queryKeys';
 import { ModelRetirementService } from '../services/ModelRetirementService';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../services/retirementLogic';
 import type { RetirementAgentInfo, RetirementCatalogEntry } from '../contracts/types';
 import type { NotificationGroup } from '../services/retirementLogic';
-import { EMAIL_TEMPLATE_VERSION } from '../retirementConfig';
+import { EMAIL_TEMPLATE_VERSION, URGENT_DAYS, USAGE_LOOKBACK_DAYS } from '../retirementConfig';
 import { resolveModelAssessmentBase } from '../services/modelAssessmentLinkService';
 
 const SCAN_POLL_MS = 5_000;
@@ -67,8 +68,8 @@ export function useRetirementScans() {
 
 /**
  * Everything the Model retirements page and the dashboard strip need, joined and summarised.
- * Owner, environment and usage come from the live inventory (Agent Details) when available,
- * falling back to the values the scan copied onto the impact row.
+ * Owner and environment come from Agent Details; usage comes from recent Agent Usage History,
+ * with inventory and scan snapshots as fallbacks when there are no matching history rows.
  */
 /**
  * @param asOfDate yyyy-mm-dd "preview date" (defaults to today). Urgency, Past/Closed and
@@ -79,6 +80,18 @@ export function useModelRetirements(asOfDate?: string) {
   const impactsQuery = useRetirementImpacts();
   const scansQuery = useRetirementScans();
   const agentsQuery = useAllAgents();
+  const usageStart = useMemo(() => {
+    const start = new Date();
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() - USAGE_LOOKBACK_DAYS);
+    return start;
+  }, []);
+  const usageKey = agentInventoryKeys.usage(usageStart.toISOString());
+  const usageQuery = useQuery({
+    queryKey: usageKey,
+    queryFn: () => AgentInventoryUsageService.listSince(usageStart),
+    refetchOnWindowFocus: false,
+  });
   // The main inventory query fails on environments with an older Kit (missing Agent Details
   // columns). Read a minimal agent list in that case, or while the main list has no rows.
   const mainAgentsOk = agentsQuery.isSuccess && (agentsQuery.data?.length ?? 0) > 0;
@@ -105,7 +118,7 @@ export function useModelRetirements(asOfDate?: string) {
       }));
     const catalog = catalogQuery.data ?? [];
     const impacts = impactsQuery.data ?? [];
-    const impactRows = buildImpactRows(impacts, catalog, agents, asOf);
+    const impactRows = buildImpactRows(impacts, catalog, agents, asOf, URGENT_DAYS, usageQuery.data);
     const catalogRows = buildCatalogRows(catalog, impacts, asOf);
     const scan = latestScan(scansQuery.data ?? []);
     return {
@@ -116,7 +129,7 @@ export function useModelRetirements(asOfDate?: string) {
       scanRunning: isScanRunning(scan, new Date()),
       inventoryCount: agents.length,
     };
-  }, [asOfDate, mainAgentsOk, agentsQuery.data, fallbackAgentsQuery.data, catalogQuery.data, impactsQuery.data, scansQuery.data]);
+  }, [asOfDate, mainAgentsOk, agentsQuery.data, fallbackAgentsQuery.data, catalogQuery.data, impactsQuery.data, scansQuery.data, usageQuery.data]);
 
   // When a running scan completes, reload the catalog and impacts it changed.
   const queryClient = useQueryClient();
@@ -131,11 +144,12 @@ export function useModelRetirements(asOfDate?: string) {
 
   return {
     ...model,
-    isLoading: catalogQuery.isLoading || impactsQuery.isLoading,
+    isLoading: catalogQuery.isLoading || impactsQuery.isLoading || usageQuery.isLoading,
     isError: catalogQuery.isError || impactsQuery.isError,
     error: catalogQuery.error ?? impactsQuery.error,
+    usageError: usageQuery.isError ? usageQuery.error : undefined,
     refetch: async () => {
-      await Promise.all([catalogQuery.refetch(), impactsQuery.refetch(), scansQuery.refetch()]);
+      await Promise.all([catalogQuery.refetch(), impactsQuery.refetch(), scansQuery.refetch(), usageQuery.refetch()]);
     },
   };
 }

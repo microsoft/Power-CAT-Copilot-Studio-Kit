@@ -26,7 +26,7 @@ import {
   CalendarLtr20Regular,
   Clock20Regular,
   Dismiss16Regular,
-  People20Regular,
+  Warning16Regular,
 } from '@fluentui/react-icons';
 import { PageLoader } from '../../../../shared/components/PageLoader';
 import { useFeatureTelemetry } from '../../../../shared/hooks/useFeatureTelemetry';
@@ -72,20 +72,23 @@ const useStyles = makeStyles({
   context: {
     display: 'flex',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    columnGap: tokens.spacingHorizontalXXL,
-    rowGap: tokens.spacingVerticalS,
+    flexWrap: 'nowrap',
+    gap: tokens.spacingHorizontalL,
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
     minHeight: '44px',
     boxSizing: 'border-box',
   },
-  contextItem: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS },
-  preview: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalXS, marginInlineStart: 'auto' },
+  contextItem: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, minWidth: 0 },
+  preview: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalXS, marginInlineStart: 'auto', flexShrink: 0 },
   previewSurface: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS, width: '260px' },
   previewButtons: { display: 'flex', gap: tokens.spacingHorizontalS },
   dateInput: { width: '100%' },
-  contextIcon: { color: tokens.colorNeutralForeground3, display: 'flex' },
-  contextLabel: { display: 'flex', flexDirection: 'column' },
+  contextIcon: { color: tokens.colorNeutralForeground3, display: 'flex', flexShrink: 0 },
+  contextText: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  reviewCatalog: {
+    minWidth: 0,
+    color: tokens.colorPaletteMarigoldForeground2,
+  },
   secondary: { color: tokens.colorNeutralForeground3 },
   metrics: {
     display: 'grid',
@@ -99,7 +102,6 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
   },
   tabPanel: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
-  footer: { color: tokens.colorNeutralForeground3 },
 });
 
 type TabValue = 'impacted' | 'catalog' | 'notifications';
@@ -225,6 +227,13 @@ export default function ModelRetirementsScreen() {
           </MessageBarBody>
         </MessageBar>
       )}
+      {data.usageError && (
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            Agent Usage History could not be loaded. Usage falls back to inventory or last scan values.
+          </MessageBarBody>
+        </MessageBar>
+      )}
       {scanMutation.isError && (
         <MessageBar intent="error">
           <MessageBarBody>The scan could not be started. {scanMutation.error instanceof Error ? scanMutation.error.message : ''}</MessageBarBody>
@@ -238,22 +247,21 @@ export default function ModelRetirementsScreen() {
 
       <div className={mergeClasses(surface.section, styles.context)}>
         <div className={styles.contextItem}>
-          <span className={styles.contextIcon} aria-hidden="true"><People20Regular /></span>
-          <div className={styles.contextLabel}>
-            <Caption1 className={styles.secondary}>Inventory scope</Caption1>
-            <Body1>{data.inventoryCount.toLocaleString()} agents</Body1>
-          </div>
-        </div>
-        <div className={styles.contextItem}>
           <span className={styles.contextIcon} aria-hidden="true"><Clock20Regular /></span>
-          <div className={styles.contextLabel}>
-            <Caption1 className={styles.secondary}>Last scan</Caption1>
-            <Body1 aria-live="polite">{lastScanText}</Body1>
-          </div>
+          <Body1 className={styles.contextText} title={`Last scan: ${lastScanText}`} aria-live="polite">
+            <span className={styles.secondary}>Last scan:</span> {lastScanText}
+          </Body1>
         </div>
         {summary.needsReview > 0 && (
-          <Button appearance="transparent" size="small" onClick={() => setTab('catalog')}>
-            {summary.needsReview} catalog {summary.needsReview === 1 ? 'entry needs' : 'entries need'} review
+          <Button
+            className={styles.reviewCatalog}
+            appearance="subtle"
+            size="small"
+            icon={<Warning16Regular />}
+            title={`${summary.needsReview} catalog ${summary.needsReview === 1 ? 'entry needs' : 'entries need'} review`}
+            onClick={() => setTab('catalog')}
+          >
+            <span className={styles.contextText}>Review catalog ({summary.needsReview})</span>
           </Button>
         )}
         <div className={styles.preview}>
@@ -405,11 +413,6 @@ export default function ModelRetirementsScreen() {
         onClose={() => setReviewRows(null)}
         onSent={() => setOpenRowId(null)}
       />
-
-      <Caption1 className={styles.footer}>
-        Detect → find impacted agents → notify owner → <strong>owner tests in Model Assessment</strong> → owner publishes.
-        Model Retirements orchestrates the handoff; it never runs Model Assessment or changes an agent's model.
-      </Caption1>
     </div>
   );
 }

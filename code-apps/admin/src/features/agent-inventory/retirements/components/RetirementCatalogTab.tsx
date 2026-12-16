@@ -35,11 +35,17 @@ const useStyles = makeStyles({
     flexDirection: 'column',
     gap: tokens.spacingVerticalXXS,
     minWidth: 0,
+    width: '100%',
+    overflowWrap: 'anywhere',
     alignItems: 'flex-start',
   },
   secondary: { color: tokens.colorNeutralForeground3 },
   pending: { color: tokens.colorPaletteMarigoldForeground2 },
-  actionsCell: { display: 'flex', gap: tokens.spacingHorizontalXS },
+  actionsCell: { display: 'flex', gap: tokens.spacingHorizontalXS, flexWrap: 'wrap', width: '100%', minWidth: 0 },
+  source: { minWidth: 0, overflowWrap: 'anywhere' },
+  grid: {
+    '& .fui-DataGridHeaderCell': { minHeight: '40px', whiteSpace: 'normal' },
+  },
   filters: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
   dropdown: { minWidth: '170px' },
   footnote: { color: tokens.colorNeutralForeground3, marginTop: tokens.spacingVerticalS },
@@ -96,7 +102,7 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
       key: 'retiringModel',
       truncate: false,
       label: 'Retiring model',
-      width: '200px',
+      width: '175px',
       sortable: true,
       render: (row) => (
         <div className={styles.stack}>
@@ -110,20 +116,20 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
     {
       key: 'modelType',
       label: 'Model type',
-      width: '130px',
+      width: '110px',
       sortable: true,
     },
     {
       key: 'harness',
       label: 'Harness',
-      width: '120px',
+      width: '105px',
       sortable: true,
     },
     {
       key: 'replacementModel',
       truncate: false,
       label: 'Planned replacement',
-      width: '190px',
+      width: '170px',
       sortable: true,
       searchValue: (row) => `${row.replacementModel ?? ''} ${row.pendingReplacementModel ?? ''}`,
       render: (row) => (
@@ -139,7 +145,7 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
       key: 'migrationDate',
       truncate: false,
       label: 'Migration date',
-      width: '160px',
+      width: '125px',
       sortable: true,
       sortValue: (row) => row.migrationDate ?? '9999-12-31',
       searchValue: (row) => formatDateOnly(row.migrationDate),
@@ -161,7 +167,7 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
       key: 'status',
       truncate: false,
       label: 'Status',
-      width: '150px',
+      width: '145px',
       sortable: true,
       render: (row) => (
         <div className={styles.stack}>
@@ -180,23 +186,23 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
       key: 'sourceId',
       truncate: false,
       label: 'Source',
-      width: '120px',
+      width: '110px',
       sortable: true,
       render: (row) => (row.sourceUrl
         ? (
           <Tooltip content={row.sourceTitle ?? row.sourceId ?? 'Message Center post'} relationship="description">
-            <Link href={row.sourceUrl} target="_blank" rel="noopener noreferrer">
+            <Link className={styles.source} href={row.sourceUrl} target="_blank" rel="noopener noreferrer">
               {row.sourceId ?? 'Source'} <Open12Regular aria-hidden="true" />
             </Link>
           </Tooltip>
         )
-        : (row.sourceId ?? '—')),
+        : <span className={styles.source}>{row.sourceId ?? '—'}</span>),
     },
     {
       key: 'actions',
       truncate: false,
       label: 'Actions',
-      width: '190px',
+      width: '180px',
       render: (row) => ((row.status === 'Proposed' || row.status === 'Review required')
         ? (
           <div className={styles.actionsCell}>
@@ -256,7 +262,8 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
         searchEmptyMessage="No catalog entries match your search."
         headerLayout="search-actions"
         cardClassName={surface.card}
-        minimumGridWidth="1260px"
+        gridWrapperClassName={styles.grid}
+        minimumGridWidth="920px"
         actions={(
           <div className={styles.filters}>
             <Dropdown

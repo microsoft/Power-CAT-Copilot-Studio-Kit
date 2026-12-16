@@ -6,6 +6,9 @@
 /** Active impacts with a migration date within this many days are "Urgent". */
 export const URGENT_DAYS = 7;
 
+/** Usage history lookback, matching the retirement scan's 180-day snapshot. */
+export const USAGE_LOOKBACK_DAYS = 180;
+
 /**
  * Model Assessment deep link. Nothing environment-specific is stored here: at runtime the app finds the
  * Kit app that hosts Model Assessment in the current environment (by display name), takes its play URL

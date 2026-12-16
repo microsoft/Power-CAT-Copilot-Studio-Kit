@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 export interface BasicDataGridColumn<TRecord extends object> {
   key: string;
   label: string;
+  renderHeader?: (filteredRecords: readonly TRecord[]) => ReactNode;
   width: string;
   sortable?: boolean;
   alignment?: 'start' | 'end';
@@ -20,6 +21,7 @@ export interface BasicDataGridProps<TRecord extends object> {
   getRecordId: (record: TRecord) => string;
   pageSize?: number;
   searchPlaceholder?: string;
+  searchLabel?: string;
   emptyMessage?: string;
   searchEmptyMessage?: string;
   actions?: ReactNode;
