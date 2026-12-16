@@ -1,6 +1,6 @@
 /**
  * Calls the AI Builder skill safety prompt straight from the app through the Dataverse connector's
- * PredictV2 action. No flow, no table, and no hardcoded id: the prompt is found by name in the current
+ * bound Predict action (organization 'current'). No flow, no table, and no hardcoded id: the prompt is found by name in the current
  * environment. Runs as the signed-in admin, so the admin needs AI Builder access and the environment
  * needs AI Builder credits.
  */
@@ -45,14 +45,25 @@ export async function runAiSkillReview(skill: Skill, scannerFindings: GroundedSk
     throw new Error(`The AI Builder prompt "${SKILL_REVIEW_PROMPT_NAME}" was not found in this environment.`);
   }
 
+  // GPT prompts need the caller context ("source"); without it AI Builder answers
+  // "Eligible GptDynamicPrompt direct routing failed closed: MissingDirectContext".
   const item = {
     version: '2.0',
+    source: JSON.stringify({
+      consumptionSource: 'PowerApps',
+      partnerSource: 'AIBuilder',
+      consumptionSourceVersion: '1.0',
+    }),
     requestv2: {
       '@odata.type': '#Microsoft.Dynamics.CRM.expando',
       ...buildPromptInputs(skill, scannerFindings),
     },
   };
-  const result = await MicrosoftDataverseService.PredictV2(promptId, 'return=representation', item);
+  // Bound action with organization 'current' (same as the lookup above): PredictV2 has no organization
+  // parameter and fails with "Invalid organization URL 'null'" when the connection has no default environment.
+  const result = await MicrosoftDataverseService.PerformBoundActionWithOrganization(
+    ORG, 'msdyn_aimodels', 'Microsoft.Dynamics.CRM.Predict', promptId, item,
+  );
   if (!result.success) throw new Error(errorText(result.error, 'The AI review request failed.'));
 
   const review = parseAiReview(skill, result.data);
