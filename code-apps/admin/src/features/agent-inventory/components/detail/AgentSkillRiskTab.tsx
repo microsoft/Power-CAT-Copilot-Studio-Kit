@@ -21,7 +21,6 @@ import {
   tokens,
 } from '@fluentui/react-components';
 import { CheckmarkCircleRegular, ShieldCheckmarkRegular, ShieldErrorRegular, SparkleRegular } from '@fluentui/react-icons';
-import { mergeFindings } from '../../skill-risk/aiReview';
 import { useAiSkillReview } from '../../skill-risk/hooks/useAiSkillReview';
 import { SeverityBadge, SkillFindingDetail } from '../../skill-risk/components/SkillRiskParts';
 import { SkillFilesView } from '../../skill-risk/components/SkillFilesView';
@@ -114,9 +113,12 @@ type SkillView = 'findings' | 'content';
 function SkillDetails({ agentId, entry }: { agentId: string; entry: SkillRiskEntry }) {
   const styles = useStyles();
   const [view, setView] = useState<SkillView>(entry.findings.length > 0 ? 'findings' : 'content');
-  const ai = useAiSkillReview(agentId, entry.skill, entry.findings);
-  const findings = ai.data ? mergeFindings(entry.findings, ai.data.findings) : entry.findings;
-  const aiExtra = findings.length - entry.findings.length;
+  // entry.findings already include this skill's AI findings (the page folds finished reviews into the
+  // summary), so the badges, counts and governance row match what is listed here.
+  const scannerFindings = entry.findings.filter((f) => !f.ai);
+  const ai = useAiSkillReview(agentId, entry.skill, scannerFindings);
+  const findings = entry.findings;
+  const aiExtra = findings.length - scannerFindings.length;
   const fileCount = skillFiles(entry).length;
 
   return (

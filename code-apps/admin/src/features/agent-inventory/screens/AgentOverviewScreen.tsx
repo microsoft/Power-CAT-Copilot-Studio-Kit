@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Button,
@@ -33,7 +33,10 @@ import { AgentOverviewTab } from '../components/detail/AgentOverviewTab';
 import { AgentUsageTab } from '../components/detail/AgentUsageTab';
 import { AgentMetadataTab } from '../components/detail/AgentMetadataTab';
 import { AgentSkillRiskTab } from '../components/detail/AgentSkillRiskTab';
-import { hasCheckedSkills } from '../skill-risk/skillRiskLogic';
+import { hasCheckedSkills, skillSecurityGovernanceItem } from '../skill-risk/skillRiskLogic';
+import { applyAiReviews } from '../skill-risk/aiReview';
+import { useAiReviewResults } from '../skill-risk/hooks/useAiSkillReview';
+import type { AgentOverviewModel } from '../contracts/types';
 
 const ComponentsTab = lazy(() => import('../components/detail/ComponentsTab'));
 
@@ -88,6 +91,8 @@ const useStyles = makeStyles({
   },
 });
 
+const NO_SKILLS: never[] = [];
+
 export default function AgentOverviewScreen() {
   const styles = useStyles();
   const navigate = useNavigate();
@@ -99,9 +104,23 @@ export default function AgentOverviewScreen() {
   const { dispatchToast } = useToastController(toasterId);
   const showComponents = model?.components.some(section => section.items.length > 0) ?? false;
   const showUsage = (usageQuery.data?.length ?? 0) > 0;
+  // AI reviews run this session are folded into the skill summary, so the tab, the alert and the
+  // governance row all show the same result (scanner findings + AI findings).
+  const aiReviews = useAiReviewResults(model?.agent.id ?? '', model?.skillSecurity.skills ?? NO_SKILLS);
+  const viewModel = useMemo((): AgentOverviewModel | undefined => {
+    if (!model) return undefined;
+    const skillSecurity = applyAiReviews(model.skillSecurity, aiReviews);
+    if (skillSecurity === model.skillSecurity) return model;
+    const governanceItem = skillSecurityGovernanceItem(skillSecurity);
+    return {
+      ...model,
+      skillSecurity,
+      governance: model.governance.map((item) => (item.label === governanceItem.label ? governanceItem : item)),
+    };
+  }, [model, aiReviews]);
   // Skill risk review tab whenever a Microsoft Copilot agent has skills; the alert only when one is flagged.
-  const showSkillRisk = model ? hasCheckedSkills(model.skillSecurity) : false;
-  const skillRiskFlagged = model?.skillSecurity.status === 'risk';
+  const showSkillRisk = viewModel ? hasCheckedSkills(viewModel.skillSecurity) : false;
+  const skillRiskFlagged = viewModel?.skillSecurity.status === 'risk';
   const activeTab: AgentDetailTab =
     (selectedTab === 'components' && !showComponents) ||
     (selectedTab === 'usage' && !showUsage) ||
@@ -193,11 +212,11 @@ export default function AgentOverviewScreen() {
   } else if (activeTab === 'metadata') {
     tabContent = <AgentMetadataTab rows={model.metadata} />;
   } else if (activeTab === 'skillRisk') {
-    tabContent = <AgentSkillRiskTab agentId={model.agent.id} summary={model.skillSecurity} />;
+    tabContent = <AgentSkillRiskTab agentId={model.agent.id} summary={(viewModel ?? model).skillSecurity} />;
   } else {
     tabContent = (
       <AgentOverviewTab
-        model={model}
+        model={viewModel ?? model}
         usagePending={usageQuery.isPending}
         usageError={usageQuery.isError}
         showUsage={showUsage}
@@ -230,13 +249,13 @@ export default function AgentOverviewScreen() {
                 : 'This record has limited configuration detail because system administrator enrichment was unavailable.'}
           </MessageBarBody>
         </MessageBar>
-        {skillRiskFlagged && (
+        {skillRiskFlagged && viewModel && (
           <MessageBar className={styles.banner} intent="warning" icon={<ShieldErrorRegular />}>
             <MessageBarBody>
               <MessageBarTitle>Skill risk found</MessageBarTitle>
-              {model.skillSecurity.riskySkills.length} of {model.skillSecurity.skillsChecked}{' '}
-              {model.skillSecurity.skillsChecked === 1 ? 'skill' : 'skills'} on this agent{' '}
-              {model.skillSecurity.riskySkills.length === 1 ? 'has' : 'have'} security findings.
+              {viewModel.skillSecurity.riskySkills.length} of {viewModel.skillSecurity.skillsChecked}{' '}
+              {viewModel.skillSecurity.skillsChecked === 1 ? 'skill' : 'skills'} on this agent{' '}
+              {viewModel.skillSecurity.riskySkills.length === 1 ? 'has' : 'have'} security findings.
             </MessageBarBody>
             {activeTab !== 'skillRisk' && (
               <MessageBarActions>
@@ -265,7 +284,7 @@ export default function AgentOverviewScreen() {
             <Tab icon={<DocumentBulletListRegular />} value="metadata">Metadata</Tab>
             {showSkillRisk && (
               <Tab icon={skillRiskFlagged ? <ShieldErrorRegular /> : <ShieldRegular />} value="skillRisk">
-                Skill risk review{skillRiskFlagged ? ` (${model.skillSecurity.riskySkills.length})` : ''}
+                Skill risk review{skillRiskFlagged && viewModel ? ` (${viewModel.skillSecurity.riskySkills.length})` : ''}
               </Tab>
             )}
           </TabList>

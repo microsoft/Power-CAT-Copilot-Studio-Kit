@@ -11,6 +11,7 @@
 import type { GroundedSkillFinding } from './art/contracts';
 import { scanSkill } from './art/scanSkill';
 import type { GovernancePostureItem } from '../contracts/types';
+import { isRootSkillMd, normSkillPath } from './paths';
 import type { Skill } from './types';
 
 export type SkillSeverity = GroundedSkillFinding['severity'];
@@ -213,7 +214,7 @@ export interface SkillFileView {
   flaggedLines: number[];
 }
 
-const normPath = (path: string) => path.replace(/\\/g, '/').replace(/^\.\//, '');
+const normPath = normSkillPath;
 
 function byteSize(content: string, binary: boolean): number {
   if (binary) return Math.floor((content.replace(/=+$/, '').length * 3) / 4);
@@ -258,7 +259,7 @@ export function skillFiles(entry: SkillRiskEntry): SkillFileView[] {
   }
   for (const file of skill.package ?? []) {
     const path = normPath(file.name ?? '');
-    if (!path || /(^|\/)SKILL\.md$/i.test(path)) continue;
+    if (!path || isRootSkillMd(path)) continue;
     const content = file.content ?? '';
     const kind: SkillFileView['kind'] = file.contentOmitted
       ? 'omitted'

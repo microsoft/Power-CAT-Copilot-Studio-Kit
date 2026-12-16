@@ -4,6 +4,7 @@
 
 import type { GroundedSkillFinding, SkillBundleResource } from './contracts';
 import { scanSkillResource } from './resourceScanners';
+import { isRootSkillMd, normSkillPath } from '../paths';
 import type { Skill } from '../types';
 
 const LANGUAGE_BY_EXTENSION: Record<string, SkillBundleResource['language']> = {
@@ -19,7 +20,7 @@ const LANGUAGE_BY_EXTENSION: Record<string, SkillBundleResource['language']> = {
 };
 
 function toResource(path: string, content: string, binary: boolean): SkillBundleResource {
-  const normalizedPath = path.replace(/^\.\//, '');
+  const normalizedPath = normSkillPath(path);
   const extension = (normalizedPath.split('.').pop() ?? '').toLowerCase();
   const language = LANGUAGE_BY_EXTENSION[extension] ?? 'other';
   return {
@@ -45,11 +46,16 @@ function toResource(path: string, content: string, binary: boolean): SkillBundle
 /**
  * Copilot Studio writes authoring markers such as `<!-- bic:source=upload -->`
  * and `<!-- bic:bundle=... -->` into SKILL.md. They are platform metadata, not
- * instructions, but MD-COMMENT-01 matches the word "upload" in them. Strip them
- * before scanning so every uploaded skill does not get a false high finding.
+ * instructions, but MD-COMMENT-01 matches the word "upload" in them.
+ *
+ * Only that exact shape is removed: one line of `key=value` pairs with no spaces inside a value.
+ * Any other comment, including one that merely starts with "bic:" but holds free text, stays in the
+ * text and goes through every rule (MD-COMMENT-01, MD-ROLEOVR-01, MD-EXFIL-01, ...).
  */
+const PLATFORM_MARKER = /<!--[ \t]*bic:[a-z][\w-]{0,40}=[^\s<>]{0,500}(?:[ \t]+[a-z][\w-]{0,40}=[^\s<>]{0,500})*[ \t]*-->/gi;
+
 export function stripPlatformMarkers(text: string): string {
-  return text.replace(/<!--\s*bic:[^>]*?-->/gi, '');
+  return text.replace(PLATFORM_MARKER, '');
 }
 
 /** Resources to scan for one skill. SKILL.md always comes first. */
@@ -58,7 +64,7 @@ export function skillResources(skill: Skill): SkillBundleResource[] {
   if (skill.content) resources.push(toResource('SKILL.md', stripPlatformMarkers(skill.content), false));
   for (const file of skill.package ?? []) {
     const path = file.name ?? '';
-    if (!path || /(^|\/)SKILL\.md$/i.test(path)) continue; // already scanned as SKILL.md
+    if (!path || isRootSkillMd(path)) continue; // root SKILL.md is skill.content, already scanned
     resources.push(toResource(path, file.content ?? '', file.encoding === 'base64'));
   }
   return resources;

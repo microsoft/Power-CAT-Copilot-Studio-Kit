@@ -9,7 +9,9 @@
  *  - mergeFindings:     scanner + AI findings, de-duplicated, worst first
  */
 import type { GroundedSkillFinding, SkillFindingSeverity } from './art/contracts';
+import { isRootSkillMd, normSkillPath } from './paths';
 import { SEVERITY_ORDER } from './skillRiskLogic';
+import type { SkillRiskEntry, SkillSecuritySummary } from './skillRiskLogic';
 import type { Skill } from './types';
 
 export interface AiEndpoint { value: string; evidence: string; resourcePath: string }
@@ -29,12 +31,12 @@ export interface AiReviewResult {
 type Json = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const arr = (v: unknown): Json[] => (Array.isArray(v) ? v.filter((x): x is Json => Boolean(x) && typeof x === 'object') : []);
-const normPath = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '');
+const normPath = normSkillPath;
 
 /** Inputs for the prompt; names match the prompt's input variables exactly. */
 export function buildPromptInputs(skill: Skill, scannerFindings: GroundedSkillFinding[]): Record<string, string> {
   const files = (skill.package ?? [])
-    .filter((f) => f.name && !/(^|\/)SKILL\.md$/i.test(f.name))
+    .filter((f) => f.name && !isRootSkillMd(f.name))
     .map((f) => ({
       path: normPath(f.name),
       encoding: f.encoding || 'text',
@@ -114,21 +116,24 @@ function toFinding(f: Json): GroundedSkillFinding {
 function skillTexts(skill: Skill): Map<string, string> {
   const texts = new Map<string, string>([['SKILL.md', skill.content]]);
   for (const f of skill.package ?? []) {
-    if (f.name && f.encoding !== 'base64' && !/(^|\/)SKILL\.md$/i.test(f.name)) texts.set(normPath(f.name), f.content ?? '');
+    if (f.name && f.encoding !== 'base64' && !isRootSkillMd(f.name)) texts.set(normPath(f.name), f.content ?? '');
   }
   return texts;
 }
 
-/** Keeps only AI findings whose evidence is an exact quote from the skill (the prompt is told to quote exactly). */
+/**
+ * Keeps only AI findings whose evidence is an exact quote from the file they name (the prompt is told to
+ * quote exactly). A quote found only in another file, or a file that does not exist, is not accepted, so the
+ * file viewer can always highlight the evidence where the finding says it is.
+ */
 export function groundAiFindings(skill: Skill, findings: GroundedSkillFinding[]) {
   const texts = skillTexts(skill);
-  const all = [...texts.values()].join('\n');
   const kept: GroundedSkillFinding[] = [];
   let dropped = 0;
   for (const f of findings) {
     const quote = f.evidence.trim();
-    const source = texts.get(f.resourcePath ?? '') ?? all;
-    if (quote.length >= 3 && (source.includes(quote) || all.includes(quote))) kept.push(f);
+    const source = texts.get(f.resourcePath || 'SKILL.md');
+    if (quote.length >= 3 && source?.includes(quote)) kept.push(f);
     else dropped += 1;
   }
   return { kept, dropped };
@@ -160,4 +165,37 @@ export function mergeFindings(scanner: GroundedSkillFinding[], ai: GroundedSkill
   const seen = new Set(scanner.map((f) => `${f.ruleId}|${normPath(f.resourcePath ?? '')}`));
   const extra = ai.filter((f) => f.severity !== 'info' && !seen.has(`${f.ruleId}|${normPath(f.resourcePath ?? '')}`));
   return [...scanner, ...extra].sort((a, b) => rank(a.severity) - rank(b.severity));
+}
+
+/**
+ * The skill risk summary after the AI reviews that were run this session: every skill keeps its scanner
+ * findings and gains its AI findings, so the skill badges, the summary card, the alert and the governance
+ * row all reflect the completed review. Skills without an AI review are unchanged.
+ */
+export function applyAiReviews(
+  summary: SkillSecuritySummary,
+  reviews: ReadonlyMap<string, AiReviewResult | undefined>,
+): SkillSecuritySummary {
+  if (summary.status !== 'risk' && summary.status !== 'clean') return summary;
+  if (![...reviews.values()].some(Boolean)) return summary;
+
+  const entries: SkillRiskEntry[] = summary.skills.map((entry) => {
+    const review = reviews.get(entry.skill.Name);
+    if (!review) return entry;
+    const findings = mergeFindings(entry.findings.filter((f) => !f.ai), review.findings);
+    return { ...entry, findings, highest: findings[0]?.severity };
+  });
+  const riskySkills = entries
+    .filter((entry) => entry.findings.length > 0)
+    .sort((a, b) => rank(a.highest ?? '') - rank(b.highest ?? '') || b.findings.length - a.findings.length);
+  const cleanSkills = entries.filter((entry) => entry.findings.length === 0);
+
+  return {
+    ...summary,
+    status: riskySkills.length > 0 ? 'risk' : 'clean',
+    skills: [...riskySkills, ...cleanSkills],
+    riskySkills,
+    findingCount: riskySkills.reduce((sum, entry) => sum + entry.findings.length, 0),
+    highest: riskySkills[0]?.highest,
+  };
 }
