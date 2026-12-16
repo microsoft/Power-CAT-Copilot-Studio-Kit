@@ -405,6 +405,16 @@ export default function ModelAssessmentPage() {
     return {
       initialRunId: initialRun?.id, runs, history, results,
       botId: agent?.copilotAgentId, agentName: agent?.name, harness: agent?.engines?.harness,
+      activityAgent: agent
+        ? {
+          botId: agent.copilotAgentId,
+          schema: agent.schema,
+          environmentId: agent.environmentId,
+          environmentUrl: agent.environmentUrl,
+          current: (agent.organization ?? CURRENT_ORG) === CURRENT_ORG,
+          kitConfigurationId: agent.kit?.configurationId,
+        }
+        : undefined,
     };
   }, [compare.run, data.runs, data.results, data.history, data.agents]);
 
@@ -684,6 +694,7 @@ export default function ModelAssessmentPage() {
         botId={compareData?.botId}
         agentName={compareData?.agentName}
         harness={compareData?.harness}
+        activityAgent={compareData?.activityAgent}
         runs={compareData?.runs ?? []}
         history={compareData?.history ?? []}
         results={compareData?.results ?? []}

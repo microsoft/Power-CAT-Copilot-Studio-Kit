@@ -18,6 +18,7 @@
   - [4.6 Compare model runs](#46-compare-model-runs)
   - [4.7 Read the model recommendation](#47-read-the-model-recommendation)
   - [4.8 Review test results and export](#48-review-test-results-and-export)
+  - [4.9 Compare activities](#49-compare-activities)
 - [Architecture](#architecture)
 - [5. How It Works — End-to-End Flow](#5-how-it-works--end-to-end-flow)
   - [5.1 Regression status](#51-regression-status)
@@ -53,6 +54,7 @@ An agent can be assessed with either of two test engines. **Their results are ne
 - **Regression scoring.** Each run gets a regression status of Healthy, Warning or Critical, plus per-test deltas (Improved, Regressed, Unchanged).
 - **AI analysis.** An AI Builder prompt writes a plain-language summary of each run.
 - **Compare model runs.** You can view up to three runs side by side, with test-by-test results and Copilot Credits, and export them to PDF.
+- **Compare activities.** For standard agents, you can see how many topics, tool and agent flow calls, and generative answers each model's evaluation run produced, using the agent's Application Insights telemetry.
 - **Model recommendation.** When two runs of the same kind are selected, the app decides a verdict and confidence level, and an AI prompt explains it.
 
 ---
@@ -234,7 +236,32 @@ For Kit runs, the tab lists each Kit test with its result per run:
 
 ![Kit test runs tab](media/model-assessment/20-compare-kit-test-runs.png)
 
-Select **Export to PDF** to download the comparison as `ModelAssessment_<agent>_<timestamp>.pdf`.
+Select **Export to PDF** to download the comparison as `ModelAssessment_<agent>_<timestamp>.pdf`. If you opened the **Activities** tab first, the export also includes the activity counts.
+
+### 4.9 Compare activities
+
+A different model can make the agent do more, or less, for the same test cases: more topics, tool and agent flow calls, or generative answers. For standard agents, these actions drive Copilot Credits. The **Activities** tab compares them for each selected Copilot Studio evaluation run.
+
+| Group | Rows |
+|---|---|
+| Context | Test case conversations, User questions, Agent messages |
+| Agent actions | Topics triggered, Tool calls (connectors, HTTP, MCP servers) |
+| Generative answers | Generative answers, Knowledge search nodes |
+| Agent flow actions | Agent flow calls |
+| Text and generative AI tools | Prompt tool calls |
+| Other | Other topic nodes, Errors, Other events |
+
+The **Credit-driving actions** row adds up topics, tool calls, generative answers, agent flow calls and prompt tool calls. Each cell shows the count and the average per test case. It also shows the change against the earliest run, with increases in red and decreases in green.
+
+**How the counts are read.** The tab reads the agent's Application Insights telemetry through the Kit custom API `cat_ExecuteAppInsightsQueryWithConfig`, so the API key stays on the server. It uses the agent's Kit **Agent Configuration** with Application Insights details. A run's conversations are the evaluation conversations (channel `pva-maker-evaluation`) for the agent that started between the run's request and its completion. Agent flow and tool calls are counted from their dependency telemetry, so calls made by the orchestrator are included. Connection checks aren't counted.
+
+**Requirements and limits**
+
+- The agent sends telemetry to Application Insights (Copilot Studio **Settings** > **Advanced** > **Application Insights**). The same resource is set on an active Kit Agent Configuration for the agent: **Application Insights Application ID**, and the client secret or API key.
+- Copilot Studio evaluation runs only. Kit test runs show **Kit tests**.
+- Standard agents only. Microsoft Copilot harness agents report Copilot Credits on the **Summary** tab instead.
+- Telemetry can take a few minutes to arrive after a run completes.
+- Evaluations that someone else runs for the same agent at the same time are included. The tab notes when the number of conversations doesn't match the number of test cases.
 
 ---
 
@@ -642,6 +669,9 @@ erDiagram
 | **Not enough data** / **Low confidence** | Fewer than 3 shared checks, many errors, or a run completed with errors | Add more test cases and fix erroring test sets, then rerun. |
 | *"No capacity is available to run AI prompts in this environment."* | No AI Builder or Copilot Credits capacity | Ask an admin to allocate capacity ([licensing](https://learn.microsoft.com/ai-builder/message-management)). |
 | Credits show as unavailable | Credits are reported only for GitHub Copilot harness agents, and never for Kit tests | Expected behavior. |
+| Activities: *"Application Insights isn't set up for this agent"* | No active Kit Agent Configuration for the agent has Application Insights details | Add the agent's Application Insights details to its Agent Configuration (see [4.9](#49-compare-activities)). |
+| Activities: *"…no evaluation telemetry was found"* | The agent doesn't send telemetry to that Application Insights resource, or the run finished only minutes ago | Connect the agent to the same resource in Copilot Studio, publish it, then rerun. For a new run, wait a few minutes. |
+| Activities: *"Application Insights returned an error…"* | The Application ID or secret on the Agent Configuration is wrong or expired | Update the Agent Configuration's Application Insights details. |
 | *"Export failed…"* | The PDF couldn't be generated | Read the error detail after *Export failed:* and select **Export to PDF** again. |
 
 **Where to look in Dataverse:** open the run in `cat_evaluationrun` and check **Status**, **Error Category**, **Error Message**, **Kit message** and **Evaluation Progress**. Then open the matching run in the flow's run history.

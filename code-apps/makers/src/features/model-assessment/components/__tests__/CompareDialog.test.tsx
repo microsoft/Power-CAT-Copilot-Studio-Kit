@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-query', () => ({ useQuery: mocks.useQuery }));
 vi.mock('../../services/evaluation-links', () => ({ getAssessmentEvaluationLinks: mocks.links }));
 vi.mock('../../services/model-assessment-service', () => ({ getKitTestResults: vi.fn() }));
 vi.mock('../../services/model-recommendation-service', () => ({ requestModelRecommendation: vi.fn() }));
+vi.mock('../../services/activity-service', () => ({ findAppInsightsConfiguration: vi.fn(), getRunActivities: vi.fn() }));
 vi.mock('../../hooks/useModelRecommendation', () => ({ useModelRecommendation: mocks.recommendation }));
 
 beforeEach(() => {
@@ -86,6 +87,15 @@ describe('CompareDialog sections', () => {
     expect(cases).not.toContain('Comparison test case pages');
     expect(cases).not.toContain('Test cases per page');
     expect(cases).not.toContain('fui-CardPreview');
+  });
+
+  it('offers an Activities section that reads Application Insights only when opened', () => {
+    const html = renderToStaticMarkup(<CompareDialog {...props} />);
+    expect(html).toMatch(/<button[^>]*-activities-tab[^>]*>.*?Activities/);
+    expect(html).toMatch(/<div id="[^"]+-activities-panel"[^>]*hidden=""[^>]*><\/div>/);
+    expect(mocks.useQuery).toHaveBeenCalledWith(expect.objectContaining({
+      queryKey: expect.arrayContaining(['run-activities']), enabled: false,
+    }));
   });
 
   it('identifies the agent in the dialog heading', () => {
@@ -413,8 +423,8 @@ describe('CompareDialog sections', () => {
     expect(cases.split('How do I access the project site?')).toHaveLength(2);
     expect(cases).not.toContain('Test results');
     expect(cases).not.toContain('comparison rows shown');
-    expect(html.match(/role="tabpanel"/g)).toHaveLength(2);
-    expect(html.match(/aria-controls="[^"]+-panel"/g)).toHaveLength(2);
+    expect(html.match(/role="tabpanel"/g)).toHaveLength(3);
+    expect(html.match(/aria-controls="[^"]+-panel"/g)).toHaveLength(3);
     expect(html).toContain('>Test runs<');
     expect(html).not.toContain('questions-panel');
   });

@@ -85,6 +85,10 @@ import { recommendationReport } from '../contracts/recommendation-display';
 import { useModelRecommendation } from '../hooks/useModelRecommendation';
 import { ModelRecommendation } from './ModelRecommendation';
 import { fieldCorners } from '../theme/assessmentSelectStyles';
+import { ActivityComparison } from './ActivityComparison';
+import { useRunActivities } from '../hooks/useRunActivities';
+import type { ActivityAgent } from '../services/activity-service';
+import { ACTIVITY_DEFINITIONS, creditDrivingTotal, formatActivityDelta, type ActivityCounts } from '../contracts/activities';
 
 const useStyles = makeStyles({
   surface: {
@@ -317,6 +321,8 @@ export interface CompareDialogProps {
   agentName?: string;
   /** Microsoft Copilot harness agent: its runs report Copilot Credits. */
   harness?: boolean;
+  /** The agent whose Application Insights telemetry the Activities tab reads. */
+  activityAgent?: ActivityAgent;
 }
 
 function classifyRow(row: ComparisonRow, selectedRuns: EvaluationRunVM[]): string {
@@ -335,6 +341,7 @@ function CompareDialogContent({
   initialRunId,
   agentName,
   harness = false,
+  activityAgent,
 }: CompareDialogContentProps) {
   const styles = useStyles();
   const resultRunIds = useMemo(
@@ -446,6 +453,25 @@ function CompareDialogContent({
 
   const kit = useKitTestRows(selectedRuns);
   const kitRows = kit.rows;
+
+  // Activities are read from Application Insights only once the tab is opened.
+  const [activitiesRequested, setActivitiesRequested] = useState(false);
+  const testCasesByRun = useMemo(() => {
+    const cases = new Map<string, Set<string>>();
+    for (const row of rows) {
+      if (row.metric.toLowerCase() === 'external') continue;
+      for (const runId of row.byRun.keys()) {
+        const key = runId.toLowerCase();
+        cases.set(key, (cases.get(key) ?? new Set()).add(row.caseKey));
+      }
+    }
+    return new Map([...cases].map(([runId, set]) => [runId, set.size]));
+  }, [rows]);
+  const activityRuns = useMemo(
+    () => selectedRuns.filter((run) => resultRunIds.has(run.id.toLowerCase())),
+    [selectedRuns, resultRunIds],
+  );
+  const activityQuery = useRunActivities(activityAgent, activityRuns, activitiesRequested && !harness);
 
   // Runs are oldest first, so the recommendation reads "earlier run" vs "later run".
   const recommendationRequest = useMemo(() => {
@@ -595,6 +621,28 @@ function CompareDialogContent({
         metric: 'Copilot Credits',
         cells: creditCells(set.byRun),
       }));
+      // Activities are exported once they have been read (the Activities tab was opened).
+      const activityData = activityQuery.data;
+      const activityCounts = (run: EvaluationRunVM) => activityData?.byRun.get(run.id)?.activities?.counts;
+      const activityBaseline = selectedRuns.map(activityCounts).find(Boolean);
+      const activityRows: ComparisonExportRow[] = activityData?.configuration && selectedRuns.some(activityCounts)
+        ? [
+          { group: 'Total', label: 'Credit-driving actions', value: creditDrivingTotal },
+          ...ACTIVITY_DEFINITIONS.map((d) => ({ group: d.group, label: d.label, value: (c: ActivityCounts) => c[d.key] })),
+        ].map(({ group, label, value }): ComparisonExportRow => ({
+          testSet: 'Activities (Application Insights)',
+          caseKey: `activities:${group}`,
+          questions: [group],
+          metric: label,
+          cells: selectedRuns.map((run) => {
+            const counts = activityCounts(run);
+            if (!counts) return { text: resultRunIds.has(run.id.toLowerCase()) ? '-' : 'Kit tests' };
+            const amount = value(counts);
+            const delta = activityBaseline && counts !== activityBaseline ? formatActivityDelta(amount, value(activityBaseline)) : '0';
+            return { text: delta === '0' ? String(amount) : `${amount} (${delta})` };
+          }),
+        }))
+        : [];
       await exportComparison({
         agentName,
         runs: selectedRuns.map((run) => ({ run, model: modelFor(run) })),
@@ -626,6 +674,7 @@ function CompareDialogContent({
               }),
             })),
           ])),
+          ...activityRows,
         ],
       });
     } catch (cause) {
@@ -714,6 +763,7 @@ function CompareDialogContent({
                   selectedValue={activeTab}
                   onTabSelect={(_, data) => {
                     if (typeof data.value === 'string') setActiveTab(data.value);
+                    if (data.value === 'activities') setActivitiesRequested(true);
                   }}
                 >
                   <Tab id={`${tabId}-summary-tab`} aria-controls={`${tabId}-summary-panel`} value="summary">
@@ -721,6 +771,9 @@ function CompareDialogContent({
                   </Tab>
                   <Tab id={`${tabId}-cases-tab`} aria-controls={`${tabId}-cases-panel`} value="cases">
                     Test runs
+                  </Tab>
+                  <Tab id={`${tabId}-activities-tab`} aria-controls={`${tabId}-activities-panel`} value="activities">
+                    Activities
                   </Tab>
                 </TabList>
 
@@ -1084,6 +1137,29 @@ function CompareDialogContent({
                     </div>
                   </Card>
                 </div>
+
+                <div
+                  id={`${tabId}-activities-panel`}
+                  role="tabpanel"
+                  aria-labelledby={`${tabId}-activities-tab`}
+                  hidden={activeTab !== 'activities'}
+                  tabIndex={0}
+                  className={mergeClasses(styles.panel, activeTab !== 'activities' && styles.hiddenPanel)}
+                >
+                  {activeTab === 'activities' && (
+                    <ActivityComparison
+                      runs={selectedRuns}
+                      modelFor={modelFor}
+                      evaluationRunIds={resultRunIds}
+                      testCasesByRun={testCasesByRun}
+                      harness={harness}
+                      hasAgent={Boolean(activityAgent?.schema)}
+                      data={activityQuery.data}
+                      isLoading={activityQuery.isLoading}
+                      error={activityQuery.error ?? undefined}
+                    />
+                  )}
+                </div>
               </>
             )}
           </DialogContent>
@@ -1123,6 +1199,7 @@ export function CompareDialog(props: CompareDialogProps) {
       initialRunId={props.initialRunId}
       agentName={props.agentName}
       harness={props.harness}
+      activityAgent={props.activityAgent}
     />
   );
 }
