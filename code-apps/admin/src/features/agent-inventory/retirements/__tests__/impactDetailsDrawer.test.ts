@@ -104,6 +104,11 @@ describe('retirement impact details drawer', () => {
     expect(document.body.textContent).toContain(row.replacementModel);
     expect(document.body.textContent).toContain('30 days remaining');
     expect(button('Open in Model Assessment').disabled).toBe(false);
+    const actions = document.querySelector('[role="group"][aria-label="Model Assessment actions"]');
+    expect([...actions!.querySelectorAll('button')].map((action) => action.textContent)).toEqual([
+      'Copy link', 'Open in Model Assessment',
+    ]);
+    expect(actions?.contains(button('Back'))).toBe(false);
     await click(button('Back'));
     expect(document.querySelector('section[aria-label="Agent details"]')).not.toBeNull();
   });

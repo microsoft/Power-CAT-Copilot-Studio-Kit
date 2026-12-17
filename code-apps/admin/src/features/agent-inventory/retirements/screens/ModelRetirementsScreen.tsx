@@ -169,7 +169,6 @@ export default function ModelRetirementsScreen() {
   return (
     <div className={styles.root}>
       <AgentInventoryBreadcrumb
-        size="small"
         items={[
           { label: 'Agent Inventory', onClick: () => navigate('/agent-inventory') },
           { label: 'Model retirements' },
