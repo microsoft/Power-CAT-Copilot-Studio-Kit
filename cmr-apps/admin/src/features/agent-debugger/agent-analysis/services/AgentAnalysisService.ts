@@ -358,9 +358,15 @@ async function loadEnvironments(): Promise<EnvironmentSummary[]> {
     setProgress({ found: known, done: true });
     if (Date.now() - saved.at > RECHECK_MS) {
       setTimeout(() => {
+        setProgress({ found: known, done: false });
         void prioritizeDataverseOrgs(envs)
           .then((ordered) => keepReadable(ordered, undefined, RECHECK_PARALLEL))
-          .then((r) => { const ordered = envs.filter((e) => r.includes(e)); remember(ordered); swapIn(ordered, known); }, () => undefined);
+          .then((r) => {
+            // An environment that didn't answer keeps its last known state instead of disappearing.
+            const ordered = envs.filter((e) => r.ok.includes(e) || (r.unsure.includes(e) && ids.has(e.id)));
+            remember(ordered, !r.unsure.length);
+            swapIn(ordered, known);
+          }, () => setProgress({ found: known, done: true }));
       }, RECHECK_DELAY_MS);
     }
     return known;
@@ -370,7 +376,9 @@ async function loadEnvironments(): Promise<EnvironmentSummary[]> {
   const last = lastEnvironment();
   const likely = envs.filter((e) => e.isCurrent || e.id === last);
   const rest = envs.filter((e) => !likely.includes(e));
-  const first = await keepReadable(likely);
+  const firstCheck = await keepReadable(likely);
+  const first = firstCheck.ok;
+  let unsure = firstCheck.unsure.length;
   const all = (found: EnvironmentSummary[]) => envs.filter((e) => first.includes(e) || found.includes(e));
   const runRest = () => prioritizeDataverseOrgs(rest).then((ordered) =>
     keepReadable(ordered, (found) => {
@@ -378,7 +386,13 @@ async function loadEnvironments(): Promise<EnvironmentSummary[]> {
       remember(sofar, false);
       setProgress({ found: sofar, done: false });
     }, PROBE_PARALLEL),
-  ).then((r) => { const full = all(r); remember(full); return full; });
+  ).then((r) => {
+    unsure += r.unsure.length;
+    const full = all(r.ok);
+    // If some environments didn't answer, save the list as partial so the next visit checks again.
+    remember(full, unsure === 0);
+    return full;
+  });
 
   if (first.length) {
     remember(first, false);
@@ -399,6 +413,7 @@ async function loadEnvironments(): Promise<EnvironmentSummary[]> {
   }
   const readable = await runRest();
   setProgress({ found: readable, done: true });
+  if (!readable.length && unsure) throw new AgentAnalysisError("Your environments didn't answer in time. Try again in a minute.");
   if (!readable.length) throw new AgentAnalysisError("You can't read agents in any environment. Ask an admin for the Bot Transcript Viewer role.");
   return readable;
 }
@@ -422,18 +437,29 @@ async function loadAllEnvironments(): Promise<EnvironmentSummary[]> {
   return envs.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || a.name.localeCompare(b.name));
 }
 
-/** Read one bot row; environments that refuse or time out are dropped. Bounded concurrency keeps connector bandwidth free for the active screen. */
-const PROBE_MS = 6_000;
+/**
+ * Read one bot row. Only a refusal hides an environment; a slow or failed answer is "unsure", so the caller keeps
+ * what it knew and checks again later. CMR queues connector calls, so late probes can take 15 s or more; the long
+ * cap only guards against a call that never settles. Bounded concurrency keeps connector bandwidth free for the
+ * active screen.
+ */
+const PROBE_MS = 60_000;
 const PROBE_PARALLEL = 6;
-async function canReadBots(env: EnvironmentSummary): Promise<"ok" | "denied" | "timeout"> {
+type ProbeResult = "ok" | "denied" | "unsure";
+const isDenied = (e: unknown) => e instanceof AgentAnalysisError && e.message.startsWith("You don't have access");
+async function canReadBots(env: EnvironmentSummary): Promise<ProbeResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<"timeout">((r) => { timer = setTimeout(() => r("timeout"), PROBE_MS); });
-  const probe = list(env, "bots", "agents", { select: "botid", top: 1 }).then(() => "ok" as const, () => "denied" as const);
+  const timeout = new Promise<"unsure">((r) => { timer = setTimeout(() => r("unsure"), PROBE_MS); });
+  const probe = list(env, "bots", "agents", { select: "botid", top: 1 }).then(
+    () => "ok" as const,
+    (e: unknown) => (isDenied(e) ? "denied" as const : "unsure" as const));
   try { return await Promise.race([probe, timeout]); } finally { clearTimeout(timer); }
 }
 
-async function keepReadable(envs: EnvironmentSummary[], onFound?: (sofar: EnvironmentSummary[]) => void, parallel = PROBE_PARALLEL): Promise<EnvironmentSummary[]> {
-  const res = new Array<Awaited<ReturnType<typeof canReadBots>>>(envs.length).fill("denied");
+async function keepReadable(
+  envs: EnvironmentSummary[], onFound?: (sofar: EnvironmentSummary[]) => void, parallel = PROBE_PARALLEL,
+): Promise<{ ok: EnvironmentSummary[]; unsure: EnvironmentSummary[] }> {
+  const res = new Array<ProbeResult>(envs.length).fill("unsure");
   let next = 0;
   const worker = async () => {
     while (next < envs.length) {
@@ -443,7 +469,7 @@ async function keepReadable(envs: EnvironmentSummary[], onFound?: (sofar: Enviro
     }
   };
   await Promise.all(Array.from({ length: Math.min(parallel, envs.length) }, worker));
-  return envs.filter((_, i) => res[i] === "ok");
+  return { ok: envs.filter((_, i) => res[i] === "ok"), unsure: envs.filter((_, i) => res[i] === "unsure") };
 }
 
 type Stats = Map<string, { rows: number; first: string; last: string }>;

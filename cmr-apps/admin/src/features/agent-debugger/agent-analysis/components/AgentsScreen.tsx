@@ -1,6 +1,6 @@
 import {
   Badge, Body1, Button, Caption1, Combobox, Link, MessageBar, MessageBarBody, MessageBarActions, MessageBarTitle, Option, ProgressBar,
-  SearchBox, Skeleton, SkeletonItem, Subtitle2, Text, Title2, Toolbar, Tooltip, makeStyles, tokens, type BadgeProps,
+  SearchBox, Skeleton, SkeletonItem, Spinner, Subtitle2, Text, Title2, Toolbar, Tooltip, makeStyles, tokens, type BadgeProps,
 } from "@fluentui/react-components";
 import { Bot20Regular, Bot24Regular, Bug20Regular, QuestionCircle20Regular, Search20Regular, Settings20Regular, Stop16Regular } from "@fluentui/react-icons";
 import { useCallback, useMemo, useState } from "react";
@@ -81,6 +81,8 @@ export function AgentsScreen() {
   const others = useOthersRunning(v.environment);
   const [query, setQuery] = useState("");
   const [envQuery, setEnvQuery] = useState("");
+  // True once the user types, so clearing the box leaves it empty instead of restoring the selected name.
+  const [envTyping, setEnvTyping] = useState(false);
   const [drawer, setDrawer] = useState<Row | null>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const showDialog = useCallback((row: Row) => {
@@ -180,11 +182,18 @@ export function AgentsScreen() {
         <Toolbar aria-label="Agent filters" className={s.toolbar}>
           <Subtitle2 as="h2" id="agents-heading">Agents with conversations</Subtitle2>
           <div className={s.end}>
+          {!progress.done && (
+            <div role="status">
+              <Spinner size="extra-tiny" labelPosition="after"
+                label={envList ? `Checking access to more environments. ${plural(envList.length, "environment")} found so far.` : "Checking which environments you can access."} />
+            </div>
+          )}
           <Combobox className={s.env} aria-label="Environment"
             placeholder={envList ? `Search ${plural(envList.length, "environment")}${progress.done ? "" : ", checking more…"}` : "Checking environment access…"}
-            value={envQuery || envName} selectedOptions={v.environment ? [v.environment] : []} disabled={!envList}
-            onChange={(e) => setEnvQuery(e.target.value)} onBlur={() => setEnvQuery("")} onFocus={(e) => { agentAnalysisService.checkAllEnvironments?.(); e.target.select(); }}
-            onOptionSelect={(_, d) => { setEnvQuery(""); if (d.optionValue && d.optionValue !== v.environment) v.setEnvironment(d.optionValue); }}
+            value={envTyping ? envQuery : envName} selectedOptions={v.environment ? [v.environment] : []} disabled={!envList}
+            onChange={(e) => { setEnvTyping(true); setEnvQuery(e.target.value); }} onBlur={() => { setEnvTyping(false); setEnvQuery(""); }} onFocus={(e) => { agentAnalysisService.checkAllEnvironments?.(); e.target.select(); }}
+            // Fluent clears the selection (no optionValue) when the text is emptied; that isn't a pick, so keep typing.
+            onOptionSelect={(_, d) => { if (!d.optionValue) return; setEnvTyping(false); setEnvQuery(""); if (d.optionValue && d.optionValue !== v.environment) v.setEnvironment(d.optionValue); }}
             listbox={{ style: { maxHeight: 360 } }}>
             {envOptions.map((e) => (
               <Option key={e.id} value={e.id} text={e.name}>

@@ -116,6 +116,22 @@ describe("Analyzer recovery and accessibility", { timeout: 15000 }, () => {
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("lets the environment search be cleared instead of restoring the selected name", async () => {
+    await mount(); await ready();
+    const box = host.querySelector<HTMLInputElement>('input[aria-label="Environment"]')!;
+    await waitForUI(() => expect(box.value).toBe(demoEnvironment.name));
+    const type = async (text: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await type("Syn");
+    expect(box.value).toBe("Syn");
+    await type("");
+    expect(box.value).toBe("");
+  });
+
   it("keeps incomplete-analysis warnings until dismissed and associates the selected tabs", async () => {
     await mount(); await ready(); await openAnalysis();
     expect(host.textContent).toContain("couldn't be analyzed");
