@@ -109,6 +109,36 @@ describe('buildImpactRows', () => {
     });
   });
 
+  it('uses history credits and the latest usage date instead of stale zero snapshots, scoped to agent and environment', () => {
+    const rows = buildImpactRows(
+      [impact({ usageCredits180d: 0 })], [entry({})], [{ ...agents[0], credits: 0 }], AS_OF, undefined,
+      [
+        { id: 'u1', agentId: ' a1 ', environmentId: ' E1 ', billedCredits: 10, nonBilledCredits: 2, usageDate: '2026-12-01T00:00:00Z' },
+        { id: 'u2', agentId: 'A1', environmentId: 'e1', billedCredits: 5, nonBilledCredits: 1, usageDate: '2026-11-25T00:00:00Z' },
+        { id: 'other-env', agentId: 'a1', environmentId: 'e2', billedCredits: 100, nonBilledCredits: 0 },
+        { id: 'other-agent', agentId: 'a2', environmentId: 'e1', billedCredits: 100, nonBilledCredits: 0 },
+        { id: 'no-env', agentId: 'a1', billedCredits: 100, nonBilledCredits: 0 },
+      ],
+    );
+    expect(rows[0]).toMatchObject({ usageCredits: 18, lastUsedOn: '2026-12-01' });
+  });
+
+  it('preserves an actual zero in history rather than substituting a nonzero snapshot', () => {
+    const [row] = buildImpactRows(
+      [impact({ usageCredits180d: 90 })], [entry({})], agents, AS_OF, undefined,
+      [{ id: 'zero', agentId: 'a1', environmentId: 'e1', billedCredits: 0, nonBilledCredits: 0, usageDate: '2026-12-01' }],
+    );
+    expect(row).toMatchObject({ usageCredits: 0, lastUsedOn: '2026-12-01' });
+  });
+
+  it('keeps scan usage when history and inventory usage are unavailable, without inventing a zero', () => {
+    const [snapshot] = buildImpactRows([impact({ usageCredits180d: 15, lastUsedOn: '2026-11-20' })], [entry({})], [], AS_OF);
+    expect(snapshot).toMatchObject({ usageCredits: 15, lastUsedOn: '2026-11-20' });
+    const [unknown] = buildImpactRows([impact({})], [entry({})], [], AS_OF);
+    expect(unknown.usageCredits).toBeUndefined();
+    expect(unknown.lastUsedOn).toBeUndefined();
+  });
+
   it('closes past impacts and gates owner-unknown ones', () => {
     const rows = buildImpactRows(
       [impact({ id: 'I1', agentId: 'A1', environmentId: 'E1', retirementId: 'R1' }), impact({ id: 'I2', agentId: 'A2', environmentId: 'E1', retirementId: 'R2' })],

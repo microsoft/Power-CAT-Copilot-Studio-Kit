@@ -9,6 +9,7 @@
  * It also builds owner notification groups, email text and the Model Assessment hand-off.
  */
 
+import type { AgentUsageRecord } from '../../contracts/types';
 import type {
   CatalogRow,
   ImpactDisplayStatus,
@@ -144,15 +145,31 @@ function isExceptionCandidate(exceptions: string | undefined, location: string |
   return (location ?? '').trim().toLowerCase() !== 'united states' || harness === 'Microsoft Copilot';
 }
 
-/** Joins impacts with the catalog (harness, source, dates) and the inventory (live owner/usage). */
+function usageByAgent(records: readonly AgentUsageRecord[]) {
+  const usage = new Map<string, { credits: number; lastUsedOn?: string }>();
+  for (const record of records) {
+    if (!record.agentId?.trim() || !record.environmentId?.trim()) continue;
+    const key = agentKeyOf(record.agentId, record.environmentId);
+    const current = usage.get(key) ?? { credits: 0 };
+    current.credits += record.billedCredits + record.nonBilledCredits;
+    const date = toDateOnly(record.usageDate);
+    if (date && (!current.lastUsedOn || date > current.lastUsedOn)) current.lastUsedOn = date;
+    usage.set(key, current);
+  }
+  return usage;
+}
+
+/** Joins impacts with the catalog, inventory and recent usage history, scoped by agent and environment. */
 export function buildImpactRows(
   impacts: RetirementImpact[],
   catalog: RetirementCatalogEntry[],
   agents: RetirementAgentInfo[],
   asOf: Date,
   urgentDays = URGENT_DAYS,
+  usageRecords: readonly AgentUsageRecord[] = [],
 ): ImpactRow[] {
   const catalogById = new Map(catalog.map((entry) => [entry.id.toLowerCase(), entry]));
+  const usage = usageByAgent(usageRecords);
   // Impacts identify their agent by agent id + environment id (no Agent Details lookup: those rows are
   // recreated on every inventory sync, so a lookup would break).
   const agentsByKey = new Map(agents
@@ -164,6 +181,7 @@ export function buildImpactRows(
     const entry = impact.retirementId ? catalogById.get(impact.retirementId.toLowerCase()) : undefined;
     if (entry && entry.status === 'Dismissed') continue;
     const agent = impact.agentId ? agentsByKey.get(agentKeyOf(impact.agentId, impact.environmentId)) : undefined;
+    const agentUsage = usage.get(agentKeyOf(impact.agentId, impact.environmentId));
     if (agent?.published === false) continue; // published configuration only
     const currentModel = impact.currentModel || entry?.retiringModel || 'Unknown model';
     if (EXCLUDED_AGENT_MODELS.includes(normalizeModel(currentModel))) continue;
@@ -215,9 +233,9 @@ export function buildImpactRows(
       migrationDate,
       daysLeft,
       timing,
-      // Live inventory first; fall back to the value the scan stored on the impact (also used in owner emails).
-      usageCredits: firstDefined(agent?.credits, impact.usageCredits180d),
-      lastUsedOn: toDateOnly(agent?.lastUsageDate) ?? impact.lastUsedOn,
+      // History is authoritative, including a recorded zero; snapshots support older inventories.
+      usageCredits: firstDefined(agentUsage?.credits, agent?.credits, impact.usageCredits180d),
+      lastUsedOn: agentUsage?.lastUsedOn ?? toDateOnly(agent?.lastUsageDate) ?? impact.lastUsedOn,
       notificationStatus: impact.notificationStatus,
       exceptionRequired: impact.exceptionRequired,
       impactStatus: impact.impactStatus,

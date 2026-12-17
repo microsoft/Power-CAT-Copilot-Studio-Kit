@@ -5,15 +5,22 @@ import {
   Caption1,
   Checkbox,
   Dropdown,
+  Field,
   Link,
+  MessageBar,
+  MessageBarActions,
+  MessageBarBody,
+  MessageBarTitle,
   Option,
   Tooltip,
   makeStyles,
   mergeClasses,
+  shorthands,
   tokens,
 } from '@fluentui/react-components';
-import { ArrowRight12Regular, Mail20Regular, PersonWarning16Regular } from '@fluentui/react-icons';
+import { ArrowRight12Regular, CheckboxChecked20Regular, Mail20Regular, PersonWarning16Regular } from '@fluentui/react-icons';
 import { BasicDataGrid } from '../../components/shared/BasicDataGrid';
+import { AgentStatusChip } from '../../components/AgentStatusChip';
 import type { BasicDataGridColumn } from '../../components/shared/BasicDataGrid';
 import ExportButton, { type ExportColumn } from '../../components/shared/ExportButton';
 import { useAgentInventorySurfaceStyles } from '../../styles/surfaceStyles';
@@ -39,6 +46,15 @@ const useStyles = makeStyles({
     whiteSpace: 'nowrap',
   },
   secondary: { color: tokens.colorNeutralForeground3 },
+  agentMetadata: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: tokens.spacingHorizontalS,
+    width: '100%',
+    minWidth: 0,
+  },
+  environmentName: { flex: '1 1 0', minWidth: 0 },
   /** Centres the checkbox on the row and removes Fluent's indicator margin so it lines up with the agent name. */
   selectCell: { display: 'flex', alignItems: 'center' },
   selectCheckbox: { padding: 0 },
@@ -59,19 +75,81 @@ const useStyles = makeStyles({
   },
   filters: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     flexWrap: 'wrap',
     gap: tokens.spacingHorizontalS,
   },
-  dropdown: { minWidth: '150px' },
+  dropdown: { minWidth: '128px' },
+  environmentDropdown: { width: '220px', minWidth: '200px', maxWidth: '100%' },
+  gridCard: { paddingTop: tokens.spacingVerticalS, rowGap: tokens.spacingVerticalS },
+  toolbar: {
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  guidance: {
+    width: '100%',
+    boxSizing: 'border-box',
+    minHeight: '36px',
+    alignItems: 'center',
+    backgroundColor: tokens.colorNeutralBackground2,
+    color: tokens.colorNeutralForeground2,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    borderRadius: tokens.borderRadiusMedium,
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+  },
+  guidanceBody: {
+    display: 'block',
+  },
+  grid: {
+    '& .fui-DataGridHeader': {
+      backgroundColor: tokens.colorNeutralBackground2,
+      borderRadius: tokens.borderRadiusMedium,
+    },
+    '& .fui-DataGridHeaderCell': {
+      minHeight: '40px',
+      color: tokens.colorNeutralForeground2,
+      fontSize: tokens.fontSizeBase300,
+      whiteSpace: 'normal',
+    },
+    '& .fui-DataGridCell': {
+      paddingTop: tokens.spacingVerticalS,
+      paddingBottom: tokens.spacingVerticalS,
+    },
+    '& .fui-DataGridBody > .fui-DataGridRow': {
+      minHeight: '68px',
+      ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover },
+    },
+  },
   selectionBar: {
+    width: '100%',
+    boxSizing: 'border-box',
+    minHeight: '56px',
+    alignItems: 'center',
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    borderLeftColor: tokens.colorBrandStroke1,
+    borderLeftWidth: '3px',
+    borderRadius: tokens.borderRadiusMedium,
+  },
+  selectionIcon: { color: tokens.colorBrandForeground1 },
+  selectionSummary: {
     display: 'flex',
     alignItems: 'center',
-    gap: tokens.spacingHorizontalM,
     flexWrap: 'wrap',
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
-    backgroundColor: tokens.colorBrandBackground2,
-    borderRadius: tokens.borderRadiusMedium,
+    gap: tokens.spacingHorizontalM,
+    minWidth: 0,
+  },
+  selectionTitle: { marginRight: 0 },
+  selectionActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalS,
+    flexWrap: 'wrap',
+    '@media (max-width: 640px)': {
+      gridColumn: '1 / -1',
+      justifyContent: 'flex-start',
+    },
   },
 });
 
@@ -102,9 +180,8 @@ function matchesFilter(row: ImpactRow, filter: ImpactFilter): boolean {
 
 const ALL = '__all__';
 
-/** Column widths in px. Cells are capped to these (minus padding) so long text ends in "…" instead of spilling. */
-const COL = { agent: 240, owner: 250, model: 250, migration: 150, usage: 150, status: 160 } as const;
-const cap = (width: number) => ({ maxWidth: `${width - 16}px` });
+/** Relative column widths; the grid scales them to the available space. */
+const COL = { agent: 230, owner: 200, model: 210, migration: 110, usage: 115, status: 145 } as const;
 
 function statusColor(row: ImpactRow) {
   if (row.displayStatus === 'Notified') return 'success' as const;
@@ -159,7 +236,28 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       key: 'select',
       truncate: false, // multi-line cell: the grid otherwise clips to one 20px line
       label: 'Select',
-      width: '64px',
+      width: '40px',
+      renderHeader: (matchingRows) => {
+        const selectable = matchingRows.filter((row) => row.eligible);
+        const selectedCount = selectable.filter((row) => selected.has(row.id)).length;
+        return (
+          <Checkbox
+            className={styles.selectCheckbox}
+            indicator={{ className: styles.selectIndicator }}
+            checked={selectedCount === 0 ? false : selectedCount === selectable.length ? true : 'mixed'}
+            disabled={selectable.length === 0}
+            aria-label="Select all eligible agents matching filters and search"
+            title="Select all eligible agents matching filters and search, across all pages"
+            onChange={(_e, data) => setSelected((current) => {
+              const next = new Set(current);
+              for (const row of selectable) {
+                if (data.checked) next.add(row.id); else next.delete(row.id);
+              }
+              return next;
+            })}
+          />
+        );
+      },
       render: (row) => {
         const blocked = notifyBlockReason(row);
         const box = (
@@ -189,11 +287,14 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       sortable: true,
       searchValue: (row) => `${row.agentName} ${row.environment}`,
       render: (row) => (
-        <div className={styles.stack} style={cap(COL.agent)}>
+        <div className={styles.stack}>
           <Link as="button" className={styles.nameLink} title={row.agentName} onClick={() => onOpen(row)}>{row.agentName}</Link>
-          <Caption1 className={mergeClasses(styles.secondary, styles.ellipsis)} title={row.environment}>
-            {row.environment}{row.agentState ? ` · ${row.agentState}` : ''}
-          </Caption1>
+          <div className={styles.agentMetadata}>
+            <Caption1 className={mergeClasses(styles.secondary, styles.ellipsis, styles.environmentName)} title={row.environment}>
+              {row.environment}
+            </Caption1>
+            {row.agentState && <AgentStatusChip status={row.agentState} />}
+          </div>
         </div>
       ),
     },
@@ -207,7 +308,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       sortValue: (row) => (row.ownerUnknown ? '' : row.owner ?? row.ownerEmail ?? ''),
       render: (row) => (row.ownerUnknown
         ? (
-          <div className={styles.stack} style={cap(COL.owner)}>
+          <div className={styles.stack}>
             <span className={styles.ownerUnknown}>
               <PersonWarning16Regular aria-hidden="true" />
               Owner unknown
@@ -218,7 +319,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
           </div>
         )
         : (
-          <div className={styles.stack} style={cap(COL.owner)}>
+          <div className={styles.stack}>
             <span className={styles.ellipsis} title={row.owner ?? row.ownerEmail}>{row.owner ?? row.ownerEmail}</span>
             {row.ownerEmail && row.owner && (
               <Caption1 className={mergeClasses(styles.secondary, styles.ellipsis)} title={row.ownerEmail}>{row.ownerEmail}</Caption1>
@@ -234,7 +335,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       sortable: true,
       searchValue: (row) => `${row.currentModel} ${row.replacementModel} ${row.harness} ${row.sourceId ?? ''}`,
       render: (row) => (
-        <div className={styles.stack} style={cap(COL.model)}>
+        <div className={styles.stack}>
           <span className={styles.transition}>
             {row.currentModel}
             <ArrowRight12Regular aria-label="to" />
@@ -255,7 +356,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       sortValue: (row) => row.migrationDate ?? '9999-12-31',
       searchValue: (row) => formatDateOnly(row.migrationDate),
       render: (row) => (
-        <div className={styles.stack} style={cap(COL.migration)}>
+        <div className={styles.stack}>
           <span>{formatDateOnly(row.migrationDate)}</span>
           {row.timing === 'urgent' && (
             <Badge appearance="tint" size="small" color="danger">{timingLabel(row.timing, row.daysLeft)}</Badge>
@@ -274,10 +375,10 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       sortable: true,
       sortValue: (row) => row.usageCredits ?? -1,
       render: (row) => (
-        <div className={styles.stack} style={cap(COL.usage)}>
+        <div className={styles.stack}>
           <span className={row.usageCredits === undefined ? styles.noUsage : undefined}>{formatCredits(row.usageCredits)}</span>
           <Caption1 className={styles.secondary}>
-            {row.lastUsedOn ? `Last used ${formatDateOnly(row.lastUsedOn)}` : 'Not used recently'}
+            {row.lastUsedOn ? `Last used ${formatDateOnly(row.lastUsedOn)}` : 'Last used unavailable'}
           </Caption1>
         </div>
       ),
@@ -289,7 +390,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       width: `${COL.status}px`,
       sortable: true,
       render: (row) => (
-        <div className={styles.stack} style={cap(COL.status)}>
+        <div className={styles.stack}>
           <Badge appearance="tint" size="medium" color={statusColor(row)}>{row.displayStatus}</Badge>
           <Caption1 className={styles.secondary}>
             {row.eligible ? 'Ready to notify' : row.gate || (row.displayStatus === 'Notified' ? 'Notice sent' : row.displayStatus === 'Queued' ? 'Email queued' : '')}
@@ -318,22 +419,47 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
 
   return (
     <>
-      {selected.size > 0 && (
-        <div className={styles.selectionBar} role="status">
-          <strong>{selected.size} selected</strong>
-          <span>{selectedReady} ready to notify · {selected.size - selectedReady} excluded from sending</span>
-          <Button
-            size="small"
-            appearance="primary"
-            icon={<Mail20Regular />}
-            disabled={Boolean(notifyDisabledReason)}
-            title={notifyDisabledReason}
-            onClick={() => onReviewNotifications(selectedRows)}
-          >
-            Review notifications
-          </Button>
-          <Button size="small" appearance="subtle" onClick={() => setSelected(new Set())}>Clear selection</Button>
-        </div>
+      {selectedRows.length === 0 && (
+        <MessageBar className={styles.guidance} intent="info" role="note">
+          <MessageBarBody className={styles.guidanceBody}>
+            <MessageBarTitle>Notify agent owners:</MessageBarTitle>
+            <span>
+              Select agents, or use the header checkbox for all eligible search and filter matches across pages.
+            </span>
+          </MessageBarBody>
+        </MessageBar>
+      )}
+      {selectedRows.length > 0 && (
+        <MessageBar
+          className={styles.selectionBar}
+          intent="info"
+          role="status"
+          icon={<CheckboxChecked20Regular className={styles.selectionIcon} />}
+        >
+          <MessageBarBody className={styles.selectionSummary}>
+            <MessageBarTitle className={styles.selectionTitle}>{selectedRows.length} agent impacts selected</MessageBarTitle>
+            <Caption1 className={styles.secondary}>
+              {selectedReady} eligible to notify
+            </Caption1>
+            {selectedRows.length > selectedReady && (
+              <Badge appearance="tint" color="warning" size="small">
+                {selectedRows.length - selectedReady} excluded from sending
+              </Badge>
+            )}
+          </MessageBarBody>
+          <MessageBarActions className={styles.selectionActions}>
+            <Button
+              appearance="primary"
+              icon={<Mail20Regular />}
+              disabled={Boolean(notifyDisabledReason)}
+              title={notifyDisabledReason}
+              onClick={() => onReviewNotifications(selectedRows)}
+            >
+              Review notifications
+            </Button>
+            <Button appearance="subtle" onClick={() => setSelected(new Set())}>Clear selection</Button>
+          </MessageBarActions>
+        </MessageBar>
       )}
       <BasicDataGrid
         title={`Impacted agents (${filtered.length.toLocaleString()})`}
@@ -342,50 +468,55 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
         records={filtered}
         getRecordId={(row) => row.id}
         pageSize={25}
-        searchPlaceholder="Search agent, owner, model or environment"
+        searchLabel="Search impacted agents"
+        searchPlaceholder="Agent, owner, model or environment"
         emptyMessage="No impacted agents for this filter. Confirm retirements in the catalog, then run a scan."
         searchEmptyMessage="No impacted agents match your search."
         headerLayout="search-actions"
-        cardClassName={surface.card}
-        minimumGridWidth="1290px"
+        cardClassName={mergeClasses(surface.card, styles.gridCard)}
+        headerClassName={styles.toolbar}
+        gridWrapperClassName={styles.grid}
+        minimumGridWidth="920px"
         actions={(
           <div className={styles.filters}>
-            <Dropdown
-              className={styles.dropdown}
-              aria-label="Impact filter"
-              value={IMPACT_FILTERS.find((f) => f.value === filter)?.label}
-              selectedOptions={[filter]}
-              onOptionSelect={(_, data) => onFilterChange((data.optionValue as ImpactFilter) ?? 'active')}
-            >
-              {IMPACT_FILTERS.map((f) => <Option key={f.value} value={f.value}>{f.label}</Option>)}
-            </Dropdown>
-            <Dropdown
-              className={styles.dropdown}
-              aria-label="Harness"
-              value={harness === ALL ? 'All harnesses' : harness}
-              selectedOptions={[harness]}
-              onOptionSelect={(_, data) => setHarness(data.optionValue ?? ALL)}
-            >
-              <Option value={ALL}>All harnesses</Option>
-              {harnesses.map((h) => <Option key={h} value={h}>{h}</Option>)}
-            </Dropdown>
-            <Dropdown
-              className={styles.dropdown}
-              aria-label="Environment"
-              value={environment === ALL ? 'All environments' : environment}
-              selectedOptions={[environment]}
-              onOptionSelect={(_, data) => setEnvironment(data.optionValue ?? ALL)}
-            >
-              <Option value={ALL}>All environments</Option>
-              {environments.map((e) => <Option key={e} value={e}>{e}</Option>)}
-            </Dropdown>
-            <Button
-              appearance="subtle"
-              disabled={readyRows.length === 0}
-              onClick={() => setSelected(new Set(readyRows.map((row) => row.id)))}
-            >
-              Select ready to notify ({readyRows.length})
-            </Button>
+            <Field label="Impact status" size="small">
+              <Dropdown
+                className={styles.dropdown}
+                aria-label="Impact filter"
+                size="medium"
+                value={IMPACT_FILTERS.find((f) => f.value === filter)?.label}
+                selectedOptions={[filter]}
+                onOptionSelect={(_, data) => onFilterChange((data.optionValue as ImpactFilter) ?? 'active')}
+              >
+                {IMPACT_FILTERS.map((f) => <Option key={f.value} value={f.value}>{f.label}</Option>)}
+              </Dropdown>
+            </Field>
+            <Field label="Harness" size="small">
+              <Dropdown
+                className={styles.dropdown}
+                aria-label="Harness"
+                size="medium"
+                value={harness === ALL ? 'All harnesses' : harness}
+                selectedOptions={[harness]}
+                onOptionSelect={(_, data) => setHarness(data.optionValue ?? ALL)}
+              >
+                <Option value={ALL}>All harnesses</Option>
+                {harnesses.map((h) => <Option key={h} value={h}>{h}</Option>)}
+              </Dropdown>
+            </Field>
+            <Field label="Environment" size="small">
+              <Dropdown
+                className={mergeClasses(styles.dropdown, styles.environmentDropdown)}
+                aria-label="Environment"
+                size="medium"
+                value={environment === ALL ? 'All environments' : environment}
+                selectedOptions={[environment]}
+                onOptionSelect={(_, data) => setEnvironment(data.optionValue ?? ALL)}
+              >
+                <Option value={ALL}>All environments</Option>
+                {environments.map((e) => <Option key={e} value={e}>{e}</Option>)}
+              </Dropdown>
+            </Field>
             <ExportButton
               data={filtered as unknown as Record<string, unknown>[]}
               columns={exportColumns}

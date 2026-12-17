@@ -18,6 +18,7 @@ import {
   tokens,
 } from '@fluentui/react-components';
 import {
+  ArrowRight20Regular,
   Beaker20Regular,
   Checkmark16Regular,
   Clock20Regular,
@@ -38,17 +39,31 @@ import { useModelAssessmentBase } from '../hooks/useModelRetirements';
 import { assessmentFields, assessmentLink, formatCredits, formatDateOnly, notificationsForImpact, notifyBlockReason } from '../services/retirementLogic';
 
 const useStyles = makeStyles({
-  drawer: { width: 'min(520px, 100vw)' },
+  drawer: { width: 'min(760px, 100vw)', maxWidth: '100vw' },
+  header: {
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalXXL}`,
+    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    gap: tokens.spacingVerticalXS,
+    '@media (max-width: 600px)': { padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}` },
+  },
+  titleRow: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spacingHorizontalM, minWidth: 0 },
+  titleText: { minWidth: 0, overflowWrap: 'anywhere' },
   headerMeta: { color: tokens.colorNeutralForeground3 },
-  body: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalL, paddingBottom: tokens.spacingVerticalXL },
-  badges: { display: 'flex', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
+  body: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: tokens.spacingVerticalL,
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXXL}`,
+    '@media (max-width: 600px)': { padding: tokens.spacingHorizontalL },
+  },
+  badges: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
   card: {
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusMedium,
-    padding: tokens.spacingHorizontalL,
+    padding: tokens.spacingHorizontalXL,
     display: 'flex',
     flexDirection: 'column',
-    gap: tokens.spacingVerticalXS,
+    gap: tokens.spacingVerticalM,
     backgroundColor: tokens.colorNeutralBackground2,
   },
   eyebrow: {
@@ -58,7 +73,24 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase100,
     fontWeight: tokens.fontWeightSemibold,
   },
-  transition: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold },
+  transition: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) 24px minmax(0, 1fr)',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalL,
+    '@media (max-width: 480px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+  },
+  model: {
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
+    overflowWrap: 'anywhere',
+  },
+  transitionArrow: {
+    color: tokens.colorBrandForeground1,
+    '@media (max-width: 480px)': { transform: 'rotate(90deg)' },
+  },
+  transitionMeta: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalM, flexWrap: 'wrap' },
   muted: { color: tokens.colorNeutralForeground3 },
   nextStep: {
     display: 'flex',
@@ -66,7 +98,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
     borderLeft: `3px solid ${tokens.colorBrandStroke1}`,
     borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorBrandBackground2,
+    backgroundColor: tokens.colorNeutralBackground2,
   },
   notice: {
     display: 'flex',
@@ -78,14 +110,24 @@ const useStyles = makeStyles({
   noticeIcon: { flexShrink: 0, color: tokens.colorNeutralForeground3, display: 'flex' },
   grid: {
     display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
     rowGap: tokens.spacingVerticalM,
     columnGap: tokens.spacingHorizontalL,
     margin: 0,
+    '& > div': { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXS, minWidth: 0 },
+    '@media (max-width: 480px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
   },
   dt: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
-  dd: { margin: 0 },
+  dd: { margin: 0, overflowWrap: 'anywhere' },
   section: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXS },
+  sectionCard: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: tokens.spacingVerticalM,
+    padding: tokens.spacingHorizontalL,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusMedium,
+  },
   fieldTable: {
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusMedium,
@@ -93,14 +135,15 @@ const useStyles = makeStyles({
   },
   fieldRow: {
     display: 'grid',
-    gridTemplateColumns: '150px 1fr auto',
+    gridTemplateColumns: '150px minmax(0, 1fr) auto',
     gap: tokens.spacingHorizontalS,
     alignItems: 'center',
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
     ':first-child': { borderTop: 'none' },
+    '@media (max-width: 600px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
   },
-  fieldValue: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalXS, minWidth: 0 },
+  fieldValue: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalXS, minWidth: 0, overflowWrap: 'anywhere' },
   check: { color: tokens.colorPaletteGreenForeground1, display: 'flex' },
   param: { fontFamily: tokens.fontFamilyMonospace, fontSize: tokens.fontSizeBase100, color: tokens.colorNeutralForeground3 },
   linkBox: {
@@ -117,13 +160,17 @@ const useStyles = makeStyles({
   steps: { display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' },
   step: {
     display: 'grid',
-    gridTemplateColumns: '24px 1fr auto',
+    gridTemplateColumns: '24px minmax(0, 1fr) auto',
     gap: tokens.spacingHorizontalS,
     alignItems: 'start',
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderTop: 'none',
     ':first-child': { borderTop: `1px solid ${tokens.colorNeutralStroke2}` },
+    '@media (max-width: 600px)': {
+      gridTemplateColumns: '24px minmax(0, 1fr)',
+      '& > .fui-Badge': { gridColumn: '2', justifySelf: 'start' },
+    },
   },
   stepNumber: {
     width: '20px',
@@ -136,8 +183,14 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase100,
   },
   historyEntry: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXS },
-  footer: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, width: '100%' },
-  footerSpacer: { flexGrow: 1 },
+  drawerFooter: {
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXXL}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    '@media (max-width: 600px)': { padding: tokens.spacingHorizontalL },
+  },
+  footer: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, width: '100%', flexWrap: 'wrap' },
+  footerSpacer: { flexGrow: 1, '@media (max-width: 600px)': { display: 'none' } },
   footerButton: { whiteSpace: 'nowrap' },
   nextStepIcon: { flexShrink: 0, display: 'flex', color: tokens.colorBrandForeground1, paddingTop: '2px' },
 });
@@ -193,7 +246,31 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
 
   const header = view === 'details'
     ? { title: row.agentName, meta: row.environment }
-    : { title: 'Test with Model Assessment', meta: 'Opens Model Assessment with this agent selected. The owner sets the baseline and candidate models and runs the test.' };
+    : { title: 'Test with Model Assessment', meta: 'Opens Model Assessment for the selected agent to compare baseline and replacement models.' };
+
+  const transitionCard = (
+    <div className={styles.card}>
+      <span className={styles.eyebrow}>{view === 'details' ? 'Planned model transition' : `${row.agentName} · ${row.environment}`}</span>
+      <div className={styles.transition}>
+        <div className={styles.section}>
+          <Caption1 className={styles.muted}>Current model</Caption1>
+          <span className={styles.model}>{row.currentModel}</span>
+        </div>
+        <ArrowRight20Regular className={styles.transitionArrow} aria-hidden="true" />
+        <div className={styles.section}>
+          <Caption1 className={styles.muted}>Replacement model</Caption1>
+          <span className={styles.model}>{row.replacementModel}</span>
+        </div>
+      </div>
+      <div className={styles.transitionMeta}>
+        <Badge appearance="tint" color="subtle" shape="rounded">{row.harness}</Badge>
+        <Body1>Migration: <strong>{formatDateOnly(row.migrationDate)}</strong></Body1>
+        {view === 'assessment' && row.daysLeft !== null && row.daysLeft >= 0 && (
+          <Caption1 className={styles.muted}>{row.daysLeft} days remaining</Caption1>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <OverlayDrawer
@@ -202,28 +279,27 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
       className={styles.drawer}
       onOpenChange={(_e, data) => { if (!data.open) onClose(); }}
     >
-      <DrawerHeader>
+      <DrawerHeader className={styles.header}>
         <DrawerHeaderTitle
           action={<Button appearance="subtle" aria-label="Close" icon={<Dismiss24Regular />} onClick={onClose} />}
         >
-          {header.title}
+          <span className={styles.titleRow}>
+            <span className={styles.titleText}>{header.title}</span>
+            {view === 'details' && (
+              <span className={styles.badges}>
+                <Badge appearance="tint" color={statusColor(row)}>{row.displayStatus}</Badge>
+                {row.gate && <Badge appearance="tint" color="informative">{row.gate}</Badge>}
+                {!row.closed && row.timing === 'urgent' && <Badge appearance="tint" color="danger">Urgent</Badge>}
+              </span>
+            )}
+          </span>
         </DrawerHeaderTitle>
-        <Caption1 className={styles.headerMeta}>{header.meta}</Caption1>
+        <Body1 className={styles.headerMeta}>{header.meta}</Body1>
       </DrawerHeader>
 
       {view === 'details' ? (
         <DrawerBody className={styles.body}>
-          <div className={styles.badges}>
-            <Badge appearance="tint" color={statusColor(row)}>{row.displayStatus}</Badge>
-            {row.gate && <Badge appearance="tint" color="informative">{row.gate}</Badge>}
-            {!row.closed && row.timing === 'urgent' && <Badge appearance="tint" color="danger">Urgent</Badge>}
-          </div>
-
-          <div className={styles.card}>
-            <span className={styles.eyebrow}>Planned model transition</span>
-            <span className={styles.transition}>{row.currentModel} → {row.replacementModel}</span>
-            <Caption1 className={styles.muted}>{row.harness} · {formatDateOnly(row.migrationDate)}</Caption1>
-          </div>
+          {transitionCard}
 
           {!row.closed && (
             <div className={styles.nextStep}>
@@ -240,15 +316,18 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
             </div>
           )}
 
-          <dl className={styles.grid}>
-            <div><dt className={styles.dt}>Owner of record</dt><dd className={styles.dd}>{row.owner || 'Not in the inventory'}</dd></div>
-            <div><dt className={styles.dt}>Environment</dt><dd className={styles.dd}>{row.environment}</dd></div>
-            <div><dt className={styles.dt}>Owner email</dt><dd className={styles.dd}>{row.ownerEmail || 'Not available'}</dd></div>
-            <div><dt className={styles.dt}>Agent status</dt><dd className={styles.dd}>{row.agentState ? `${row.agentState} · Published` : 'Published'}</dd></div>
-            <div><dt className={styles.dt}>Usage</dt><dd className={styles.dd}>{formatCredits(row.usageCredits)}</dd></div>
-            <div><dt className={styles.dt}>Last used</dt><dd className={styles.dd}>{row.lastUsedOn ? formatDateOnly(row.lastUsedOn) : 'Not used recently'}</dd></div>
-            <div><dt className={styles.dt}>Notification count</dt><dd className={styles.dd}>{history.length}</dd></div>
-          </dl>
+          <section className={styles.sectionCard} aria-label="Agent details">
+            <Subtitle2>Agent details</Subtitle2>
+            <dl className={styles.grid}>
+              <div><dt className={styles.dt}>Owner of record</dt><dd className={styles.dd}>{row.owner || 'Not in the inventory'}</dd></div>
+              <div><dt className={styles.dt}>Environment</dt><dd className={styles.dd}>{row.environment}</dd></div>
+              <div><dt className={styles.dt}>Owner email</dt><dd className={styles.dd}>{row.ownerEmail || 'Not available'}</dd></div>
+              <div><dt className={styles.dt}>Agent status</dt><dd className={styles.dd}>{row.agentState ? `${row.agentState} · Published` : 'Published'}</dd></div>
+              <div><dt className={styles.dt}>Usage</dt><dd className={styles.dd}>{formatCredits(row.usageCredits)}</dd></div>
+              <div><dt className={styles.dt}>Last used</dt><dd className={styles.dd}>{row.lastUsedOn ? formatDateOnly(row.lastUsedOn) : 'Last used unavailable'}</dd></div>
+              <div><dt className={styles.dt}>Notification count</dt><dd className={styles.dd}>{history.length}</dd></div>
+            </dl>
+          </section>
 
           {row.closed && (
             <div className={styles.notice}>
@@ -281,7 +360,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
             </div>
           )}
 
-          <div className={styles.section}>
+          <section className={styles.sectionCard} aria-label="Exceptions and extensions">
             <Subtitle2>Exceptions and extensions</Subtitle2>
             <Body1>{row.exceptions || 'No exceptions recorded. Verify the announcement.'}</Body1>
             <Body1><strong>Extension:</strong> {row.extension || 'Not specified; verify the source announcement'}. The agent's extension setting is not available.</Body1>
@@ -290,9 +369,9 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
                 {row.sourceId ?? 'Source'} · view announcement <Open12Regular aria-hidden="true" />
               </Link>
             )}
-          </div>
+          </section>
 
-          <div className={styles.section}>
+          <section className={styles.sectionCard} aria-label="Notification history">
             <Subtitle2>Notification history</Subtitle2>
             {history.length === 0 && <Caption1 className={styles.muted}>No owner notifications for this impact.</Caption1>}
             {history.map((n) => (
@@ -303,7 +382,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
                 </Caption1>
               </div>
             ))}
-          </div>
+          </section>
 
           <div className={styles.notice}>
             <span className={styles.noticeIcon}><Info20Regular aria-hidden="true" /></span>
@@ -312,14 +391,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
         </DrawerBody>
       ) : (
         <DrawerBody className={styles.body}>
-          <div className={styles.card}>
-            <span className={styles.eyebrow}>{row.agentName} · {row.environment}</span>
-            <span className={styles.transition}>{row.currentModel} → {row.replacementModel}</span>
-            <Caption1 className={styles.muted}>
-              Publish a tested change before {formatDateOnly(row.migrationDate)}
-              {row.daysLeft !== null && row.daysLeft >= 0 ? ` · ${row.daysLeft} days remaining` : ''}
-            </Caption1>
-          </div>
+          {transitionCard}
 
           <div className={styles.section}>
             <Subtitle2>Filled in for the owner</Subtitle2>
@@ -389,7 +461,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
         </DrawerBody>
       )}
 
-      <DrawerFooter>
+      <DrawerFooter className={styles.drawerFooter}>
         <div className={styles.footer}>
           {view === 'details' ? (
             <>

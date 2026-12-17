@@ -22,6 +22,7 @@ import {
   ShieldDismiss24Regular,
 } from '@fluentui/react-icons';
 import { AgentInventoryBreadcrumb } from '../components/AgentInventoryBreadcrumb';
+import { AgentStatusChip } from '../components/AgentStatusChip';
 import { AdvancedDataGrid } from '../components/shared/AdvancedDataGrid';
 import type {
   GridChoiceOption,
@@ -127,39 +128,6 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
     fontWeight: tokens.fontWeightRegular,
   },
-  status: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: tokens.spacingHorizontalXS,
-    padding: `2px ${tokens.spacingHorizontalS}`,
-    borderRadius: tokens.borderRadiusMedium,
-    fontSize: tokens.fontSizeBase100,
-    lineHeight: tokens.lineHeightBase100,
-    fontWeight: tokens.fontWeightSemibold,
-    whiteSpace: 'nowrap',
-  },
-  statusDot: {
-    width: '6px',
-    height: '6px',
-    borderRadius: tokens.borderRadiusCircular,
-    backgroundColor: 'currentColor',
-  },
-  statusAvailable: {
-    backgroundColor: tokens.colorPaletteGreenBackground1,
-    color: tokens.colorPaletteGreenForeground1,
-  },
-  statusBlocked: {
-    backgroundColor: tokens.colorPaletteRedBackground1,
-    color: tokens.colorPaletteRedForeground1,
-  },
-  statusDraft: {
-    backgroundColor: tokens.colorPaletteYellowBackground1,
-    color: tokens.colorPaletteYellowForeground1,
-  },
-  statusNeutral: {
-    backgroundColor: tokens.colorNeutralBackground3,
-    color: tokens.colorNeutralForeground3,
-  },
 });
 
 const numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -201,23 +169,6 @@ function statusChoiceOptions(): GridChoiceOption[] {
     { value: 'NA', label: 'NA' },
     { value: 'Unknown', label: 'Unknown' },
   ];
-}
-
-function StatusValue({ status }: { status: AgentInventoryRecord['status'] }) {
-  const styles = useStyles();
-  const colorClass = status === 'Available'
-    ? styles.statusAvailable
-    : status === 'Blocked'
-      ? styles.statusBlocked
-      : status === 'Draft'
-        ? styles.statusDraft
-        : styles.statusNeutral;
-  return (
-    <span className={`${styles.status} ${colorClass}`}>
-      <span className={styles.statusDot} aria-hidden="true" />
-      {status}
-    </span>
-  );
 }
 
 function formatDate(value?: string): string {
@@ -354,7 +305,7 @@ export default function AllAgentsScreen() {
       minWidth: 90,
       idealWidth: 100,
       getValue: (record) => record.status,
-      renderCell: (record) => <StatusValue status={record.status} />,
+      renderCell: (record) => <AgentStatusChip status={record.status} />,
     },
     {
       columnId: 'owner',
