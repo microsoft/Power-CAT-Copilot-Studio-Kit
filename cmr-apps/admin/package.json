@@ -1,0 +1,52 @@
+{
+  "name": "copilot-agent-kit-admins-cmr",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fluentui/react-charting": "5.25.7",
+    "@fluentui/react-components": "9.73.7",
+    "@fluentui/react-datepicker-compat": "0.6.30",
+    "@fluentui/react-icons": "2.0.324",
+    "@fluentui/react-teaching-popover": "9.7.10",
+    "@microsoft/cmr-apps": "1.1.0",
+    "@tanstack/react-query": "5.101.2",
+    "@xyflow/react": "12.11.2",
+    "exceljs": "4.4.0",
+    "js-yaml": "4.1.1",
+    "jspdf": "2.5.2",
+    "jszip": "3.10.1",
+    "prismjs": "1.30.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "react-router-dom": "7.14.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@griffel/react": "1.6.1",
+    "@microsoft/cmr-apps-vite-plugin": "1.0.3",
+    "@microsoft/cmr-cli": "1.1.0",
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "^24.12.3",
+    "@types/prismjs": "1.26.6",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "eslint": "^10.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.6.0",
+    "jsdom": "26.1.0",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.59.2",
+    "vite": "^8.0.12",
+    "vitest": "4.1.10"
+  }
+}
