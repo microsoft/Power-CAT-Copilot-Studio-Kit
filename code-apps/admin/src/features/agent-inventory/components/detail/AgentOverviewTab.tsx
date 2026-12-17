@@ -35,7 +35,7 @@ const useStyles = makeStyles({
     gridTemplateColumns: 'minmax(0, 65fr) minmax(0, 35fr)',
     gap: tokens.spacingHorizontalL,
     alignItems: 'stretch',
-    '@media (max-width: 1100px)': {
+    '@media (max-width: 1300px)': {
       gridTemplateColumns: 'minmax(0, 1fr)',
     },
   },
@@ -148,7 +148,7 @@ const useStyles = makeStyles({
   governanceGroup: {
     display: 'flex',
     flexDirection: 'column',
-    gap: tokens.spacingVerticalXS,
+    gap: tokens.spacingVerticalM,
   },
   skillAlert: {
     borderRadius: tokens.borderRadiusMedium,

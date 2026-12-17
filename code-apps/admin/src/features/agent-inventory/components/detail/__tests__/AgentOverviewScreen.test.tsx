@@ -104,6 +104,44 @@ afterEach(async () => {
 });
 
 describe('agent detail reference layout', () => {
+  it.each([1280, 1024, 901, 900, 600])('uses the appropriate overview columns at %ipx', async (width) => {
+    await mount();
+    const overview = host.querySelector('section[aria-label="Agent overview"]')!;
+    let columns = getComputedStyle(overview).gridTemplateColumns;
+    for (const sheet of document.styleSheets) {
+      for (const rule of sheet.cssRules) {
+        if (!(rule instanceof CSSMediaRule)) continue;
+        const maxWidth = /max-width:\s*(\d+)px/.exec(rule.conditionText);
+        if (!maxWidth || width > Number(maxWidth[1])) continue;
+        for (const nested of rule.cssRules) {
+          if (nested instanceof CSSStyleRule && overview.matches(nested.selectorText)) {
+            columns = nested.style.getPropertyValue('grid-template-columns') || columns;
+          }
+        }
+      }
+    }
+    expect(columns).toBe(width > 900 ? 'minmax(0, 65fr) minmax(0, 35fr)' : 'minmax(0, 1fr)');
+  });
+
+  it('keeps the overview and skill review inside the centered, padded content region', async () => {
+    withSkills(['# Summarize\nWrite a short summary.']);
+    await mount();
+    for (const label of ['Overview', 'Skill risk review', 'Metadata']) {
+      const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => tabLabel(item) === label)!;
+      await act(async () => tab.click());
+      const region = host.querySelector('nav[aria-label="Agent detail sections"]')!.parentElement!;
+      const style = getComputedStyle(region);
+      expect(style.width).toBe('100%');
+      expect(style.maxWidth).toBe('1440px');
+      expect(style.marginLeft).toBe('auto');
+      expect(style.marginRight).toBe('auto');
+      expect(style.paddingInlineStart).toBe('clamp(16px, 5.56vw, 80px)');
+      expect(style.paddingInlineEnd).toBe(style.paddingInlineStart);
+      expect(region.querySelector('.fui-MessageBar')).not.toBeNull();
+      expect(region.lastElementChild?.textContent).not.toBe('');
+    }
+  });
+
   it('keeps all five governance signals in one list and preserves agent details', async () => {
     await mount();
     const signals = host.querySelector('section[aria-label="Governance signals"]');
