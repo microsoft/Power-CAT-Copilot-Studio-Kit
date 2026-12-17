@@ -78,9 +78,6 @@ export function SkillFindingDetail({ finding }: { finding: GroundedSkillFinding 
       <div className={styles.head}>
         <SeverityBadge severity={finding.severity} size="small" />
         <Body1Strong className={styles.title}>{finding.title}</Body1Strong>
-        <Badge appearance="outline" color={finding.ai ? 'brand' : 'informative'} size="small">
-          {finding.ai ? 'AI review' : 'Scanner'}
-        </Badge>
         <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>
       </div>
       {finding.resourcePath && <Caption1 className={styles.muted}>File: {finding.resourcePath}</Caption1>}

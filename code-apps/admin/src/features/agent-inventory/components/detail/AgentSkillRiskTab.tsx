@@ -1,9 +1,5 @@
 import { useState } from 'react';
 import {
-  Button,
-  MessageBar,
-  MessageBarBody,
-  Spinner,
   Accordion,
   AccordionHeader,
   AccordionItem,
@@ -20,8 +16,7 @@ import {
   mergeClasses,
   tokens,
 } from '@fluentui/react-components';
-import { CheckmarkCircleRegular, ShieldCheckmarkRegular, ShieldErrorRegular, SparkleRegular } from '@fluentui/react-icons';
-import { useAiSkillReview } from '../../skill-risk/hooks/useAiSkillReview';
+import { CheckmarkCircleRegular, ShieldCheckmarkRegular, ShieldErrorRegular } from '@fluentui/react-icons';
 import { SeverityBadge, SkillFindingDetail } from '../../skill-risk/components/SkillRiskParts';
 import { SkillFilesView } from '../../skill-risk/components/SkillFilesView';
 import { skillFiles } from '../../skill-risk/skillRiskLogic';
@@ -95,88 +90,24 @@ const useStyles = makeStyles({
   },
   clean: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, color: tokens.colorPaletteGreenForeground1 },
   footnote: { color: tokens.colorNeutralForeground3 },
-  aiBar: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalM, flexWrap: 'wrap' },
-  aiSummary: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: tokens.spacingVerticalXS,
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorBrandBackground2,
-  },
-  list: { margin: 0, paddingInlineStart: tokens.spacingHorizontalXL },
 });
 
 type SkillView = 'findings' | 'content';
 
-/** Findings (scanner, plus AI when run) and Skill content (files) for one skill. */
-function SkillDetails({ agentId, entry }: { agentId: string; entry: SkillRiskEntry }) {
+/** Findings and Skill content (files) for one skill. */
+function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
   const styles = useStyles();
   const [view, setView] = useState<SkillView>(entry.findings.length > 0 ? 'findings' : 'content');
-  // entry.findings already include this skill's AI findings (the page folds finished reviews into the
-  // summary), so the badges, counts and governance row match what is listed here.
-  const scannerFindings = entry.findings.filter((f) => !f.ai);
-  const ai = useAiSkillReview(agentId, entry.skill, scannerFindings);
   const findings = entry.findings;
-  const aiExtra = findings.length - scannerFindings.length;
   const fileCount = skillFiles(entry).length;
 
   return (
     <>
-      <div className={styles.aiBar}>
-        <Button
-          appearance={ai.data ? 'secondary' : 'primary'}
-          icon={ai.isFetching ? <Spinner size="tiny" /> : <SparkleRegular />}
-          disabled={ai.isFetching}
-          onClick={() => { void ai.refetch(); }}
-        >
-          {ai.isFetching ? 'AI review running…' : ai.data ? 'Run AI review again' : 'Run AI review'}
-        </Button>
-        <Caption1 className={styles.muted}>
-          {ai.isFetching
-            ? 'This usually takes 20 to 60 seconds.'
-            : ai.data
-              ? `AI review done ${new Date(ai.data.reviewedOn).toLocaleTimeString()}: ${aiExtra} more ${aiExtra === 1 ? 'finding' : 'findings'} than the scanner.`
-              : 'Deeper review of this skill by the ART skill safety prompt. Uses AI Builder credits.'}
-        </Caption1>
-      </div>
-      {ai.isError && (
-        <MessageBar intent="error">
-          <MessageBarBody>AI review failed: {ai.error instanceof Error ? ai.error.message : String(ai.error)}</MessageBarBody>
-        </MessageBar>
-      )}
-      {ai.data && (
-        <div className={styles.aiSummary}>
-          <Body1Strong>AI review summary{ai.data.riskLevel && ai.data.riskLevel !== 'none' ? ` (risk: ${ai.data.riskLevel})` : ''}</Body1Strong>
-          {ai.data.summary && <Body1>{ai.data.summary}</Body1>}
-          {ai.data.externalEndpoints.length > 0 && (
-            <>
-              <Caption1>External endpoints</Caption1>
-              <ul className={styles.list}>
-                {ai.data.externalEndpoints.map((e) => <li key={`${e.resourcePath}:${e.value}`}><Caption1>{e.value} ({e.resourcePath || 'SKILL.md'})</Caption1></li>)}
-              </ul>
-            </>
-          )}
-          {ai.data.unreviewedResources.length > 0 && (
-            <>
-              <Caption1>Not reviewed</Caption1>
-              <ul className={styles.list}>
-                {ai.data.unreviewedResources.map((u) => <li key={u.resourcePath}><Caption1>{u.resourcePath}: {u.reason}</Caption1></li>)}
-              </ul>
-            </>
-          )}
-          {ai.data.droppedCount > 0 && (
-            <Caption1 className={styles.muted}>
-              {ai.data.droppedCount} AI {ai.data.droppedCount === 1 ? 'finding was' : 'findings were'} hidden because the quoted evidence is not in the skill.
-            </Caption1>
-          )}
-        </div>
-      )}
       <TabList size="small" selectedValue={view} onTabSelect={(_, data) => setView(data.value as SkillView)}>
         <Tab value="findings">Findings ({findings.length})</Tab>
         <Tab value="content">Skill content ({fileCount} {fileCount === 1 ? 'file' : 'files'})</Tab>
       </TabList>
-      {view === 'content' && <SkillFilesView entry={{ ...entry, findings }} />}
+      {view === 'content' && <SkillFilesView entry={entry} />}
       {view === 'findings' && (findings.length > 0
         ? findings.map((finding) => <SkillFindingDetail key={finding.id} finding={finding} />)
         : (
@@ -196,8 +127,6 @@ function StatusBadge({ flagged }: { flagged: number }) {
 }
 
 interface AgentSkillRiskTabProps {
-  /** Agent Details ID; keys the cached AI reviews. */
-  agentId: string;
   summary: SkillSecuritySummary;
 }
 
@@ -206,7 +135,7 @@ interface AgentSkillRiskTabProps {
  * A summary card, then one card per skill (risky skills first). Expanding a skill shows its findings
  * (what was found, why it matters, how to fix it) and its content, with flagged lines highlighted.
  */
-export function AgentSkillRiskTab({ agentId, summary }: AgentSkillRiskTabProps) {
+export function AgentSkillRiskTab({ summary }: AgentSkillRiskTabProps) {
   const styles = useStyles();
   const { skills, riskySkills, skillsChecked } = summary;
   const all = riskySkills.flatMap((entry) => entry.findings);
@@ -273,7 +202,7 @@ export function AgentSkillRiskTab({ agentId, summary }: AgentSkillRiskTabProps) 
                 </span>
               </AccordionHeader>
               <AccordionPanel className={styles.panel}>
-                <SkillDetails agentId={agentId} entry={entry} />
+                <SkillDetails entry={entry} />
               </AccordionPanel>
             </AccordionItem>
           );
@@ -281,7 +210,7 @@ export function AgentSkillRiskTab({ agentId, summary }: AgentSkillRiskTabProps) 
       </Accordion>
 
       <Caption1 className={styles.footnote}>
-        Findings come from the Agent Review Tool's pattern scanner and, when run, its AI skill safety review, and should be confirmed by a reviewer.
+        Findings come from the Agent Review Tool's pattern scanner and should be confirmed by a reviewer.
       </Caption1>
     </div>
   );
