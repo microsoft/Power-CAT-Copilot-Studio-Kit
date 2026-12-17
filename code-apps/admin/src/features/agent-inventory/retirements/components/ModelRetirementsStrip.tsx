@@ -67,13 +67,13 @@ export function ModelRetirementsStrip({ onReview }: ModelRetirementsStripProps) 
   else badge = { text: 'No urgent impacts', color: 'success' };
 
   const nextMigration = summary.nextMigrationDate
-    ? `Next migration ${formatDateOnly(summary.nextMigrationDate)}`
-    : 'No upcoming matched migrations';
+    ? `Next retirement date: ${formatDateOnly(summary.nextMigrationDate)}`
+    : 'No upcoming matched retirement dates';
 
   const scanText = scanRunning
     ? 'Scan in progress'
     : latestScan?.completedOn
-      ? `Last scan ${new Date(latestScan.completedOn).toLocaleString()}`
+      ? `Last scan: ${new Date(latestScan.completedOn).toLocaleString()}`
       : 'Not scanned yet';
 
   return (

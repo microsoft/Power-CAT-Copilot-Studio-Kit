@@ -109,6 +109,7 @@ export function useModelRetirements(asOfDate?: string) {
         published: agent.published === 'yes' ? true : agent.published === 'no' ? false : undefined,
         name: agent.name,
         environmentName: agent.environmentName,
+        environmentType: agent.environmentType,
         status: agent.status,
         owner: agent.owner,
         ownerEmail: agent.ownerEmail,

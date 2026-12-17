@@ -57,7 +57,7 @@ const FILTERS: { value: CatalogFilter; label: string }[] = [
   { value: 'all', label: 'All entries' },
   { value: 'review', label: 'Needs review' },
   { value: 'confirmed', label: 'Confirmed' },
-  { value: 'past', label: 'Past migration date' },
+  { value: 'past', label: 'Past retirement date' },
   { value: 'dismissed', label: 'Dismissed' },
 ];
 
@@ -144,7 +144,7 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
     {
       key: 'migrationDate',
       truncate: false,
-      label: 'Migration date',
+      label: 'Retirement date',
       width: '125px',
       sortable: true,
       sortValue: (row) => row.migrationDate ?? '9999-12-31',
@@ -235,7 +235,7 @@ export function RetirementCatalogTab({ rows }: RetirementCatalogTabProps) {
     { key: 'modelType', header: 'Model type', width: 14 },
     { key: 'harness', header: 'Harness', width: 16 },
     { key: 'replacementModel', header: 'Planned replacement', width: 22 },
-    { key: 'migrationDate', header: 'Migration date', width: 14 },
+    { key: 'migrationDate', header: 'Retirement date', width: 14 },
     { key: 'status', header: 'Status', width: 16 },
     { key: 'activeImpactCount', header: 'Impacted agents', width: 14 },
     { key: 'catalogVersion', header: 'Catalog version', width: 12 },

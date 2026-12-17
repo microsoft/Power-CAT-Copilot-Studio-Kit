@@ -36,7 +36,7 @@ import {
   SELECT_AGENT_MODEL_URL,
 } from '../retirementConfig';
 import { useModelAssessmentBase } from '../hooks/useModelRetirements';
-import { assessmentFields, assessmentLink, formatCredits, formatDateOnly, notificationsForImpact, notifyBlockReason } from '../services/retirementLogic';
+import { assessmentFields, assessmentLink, environmentLabel, formatCredits, formatDateOnly, notificationsForImpact, notifyBlockReason } from '../services/retirementLogic';
 
 const useStyles = makeStyles({
   drawer: { width: 'min(760px, 100vw)', maxWidth: '100vw' },
@@ -272,7 +272,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
       </div>
       <div className={styles.transitionMeta}>
         <Badge appearance="tint" color="subtle" shape="rounded">{row.harness}</Badge>
-        <Body1>Migration: <strong>{formatDateOnly(row.migrationDate)}</strong></Body1>
+        <Body1>Retirement date: <strong>{formatDateOnly(row.migrationDate)}</strong></Body1>
         {view === 'assessment' && row.daysLeft !== null && row.daysLeft >= 0 && (
           <Caption1 className={styles.muted}>{row.daysLeft} days remaining</Caption1>
         )}
@@ -328,7 +328,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
             <Subtitle2>Agent details</Subtitle2>
             <dl className={styles.grid}>
               <div><dt className={styles.dt}>Owner of record</dt><dd className={styles.dd}>{row.owner || 'Not in the inventory'}</dd></div>
-              <div><dt className={styles.dt}>Environment</dt><dd className={styles.dd}>{row.environment}</dd></div>
+              <div><dt className={styles.dt}>Environment</dt><dd className={styles.dd}>{environmentLabel(row)}</dd></div>
               <div><dt className={styles.dt}>Owner email</dt><dd className={styles.dd}>{row.ownerEmail || 'Not available'}</dd></div>
               <div><dt className={styles.dt}>Agent status</dt><dd className={styles.dd}>{row.agentState ? `${row.agentState} · Published` : 'Published'}</dd></div>
               <div><dt className={styles.dt}>Usage</dt><dd className={styles.dd}>{formatCredits(row.usageCredits)}</dd></div>
@@ -343,7 +343,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
               <div className={styles.section}>
                 <Body1Strong>Closed by schedule, not verified migration</Body1Strong>
                 <Body1>
-                  The announced migration date has passed. No owner notices are sent. The published configuration may
+                  The announced retirement date has passed. No owner notices are sent. The published configuration may
                   be stale; confirm the actual model in Copilot Studio.
                 </Body1>
               </div>
@@ -363,7 +363,7 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
               <span className={styles.noticeIcon}><Shield20Regular aria-hidden="true" /></span>
               <div className={styles.section}>
                 <Body1Strong>Check exception before contacting the owner</Body1Strong>
-                <Body1>Region, cloud and data-movement eligibility are not exposed by the inventory. Notifications are held rather than assuming this migration applies.</Body1>
+                <Body1>Region, cloud and data-movement eligibility are not exposed by the inventory. Notifications are held rather than assuming this retirement applies.</Body1>
               </div>
             </div>
           )}

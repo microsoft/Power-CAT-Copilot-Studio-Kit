@@ -161,10 +161,10 @@ export default function ModelRetirementsScreen() {
     ? `${formatDateOnly(summary.nextMigrationDate)} (${nextDays} ${nextDays === 1 ? 'day' : 'days'})`
     : '';
   const urgentSupporting = !summary.nextMigrationDate
-    ? 'No upcoming matched migrations'
+    ? 'No upcoming matched retirement dates'
     : summary.urgentImpacts === 0
-      ? `None within ${URGENT_DAYS} days · next ${nextText}`
-      : `Next migration ${nextText}`;
+      ? `None within ${URGENT_DAYS} days · next: ${nextText}`
+      : `Next retirement date: ${nextText}`;
 
   return (
     <div className={styles.root}>
@@ -291,8 +291,8 @@ export default function ModelRetirementsScreen() {
                   <Button size="small" onClick={() => setAsOfDate(today)} disabled={!previewing}>Today</Button>
                   <Tooltip
                     content={beforeMigrationDate
-                      ? `${formatDateOnly(beforeMigrationDate)}: ${URGENT_DAYS} days before the next migration`
-                      : 'No confirmed migrations'}
+                      ? `${formatDateOnly(beforeMigrationDate)}: ${URGENT_DAYS} days before the next retirement date`
+                      : 'No confirmed retirement dates'}
                     relationship="description"
                   >
                     <Button
@@ -340,7 +340,7 @@ export default function ModelRetirementsScreen() {
           accentColor="#E3008C"
           value={summary.urgentImpacts.toLocaleString()}
           supporting={urgentSupporting}
-          tooltip={`Agents with a model migration in ${URGENT_DAYS} days or fewer. Select to review urgent impacts.`}
+          tooltip={`Agents with a model retirement date in ${URGENT_DAYS} days or fewer. Select to review urgent impacts.`}
           onActivate={() => { setTab('impacted'); setImpactFilter('urgent'); }}
           actionLabel="Show urgent impacts"
         />

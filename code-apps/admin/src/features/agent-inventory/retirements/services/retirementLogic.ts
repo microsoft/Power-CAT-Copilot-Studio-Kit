@@ -4,7 +4,7 @@
  * Joins impacts with the catalog and the live inventory and applies the prototype's rules:
  * - past migration date = Closed by schedule (not counted as an active impact)
  * - Urgent = active impact migrating within URGENT_DAYS (7) days
- * - gates: Past migration / Owner unknown / Check exception
+ * - gates: Past retirement date / Owner unknown / Check exception
  * - default-model and Microsoft 365 Copilot agents are never flagged
  * It also builds owner notification groups, email text and the Model Assessment hand-off.
  */
@@ -106,6 +106,11 @@ export function timingLabel(timing: RetirementTiming, daysLeft: number | null): 
   return `${daysLeft} days left`;
 }
 
+/** Environment name with its type when known, for example "Contoso (Production)". */
+export function environmentLabel(row: Pick<ImpactRow, 'environment' | 'environmentType'>): string {
+  return row.environmentType ? `${row.environment} (${row.environmentType})` : row.environment;
+}
+
 /** Usage for display: "1,234 credits", "0 credits", or "No usage data" when nothing was recorded. */
 export function formatCredits(credits: number | undefined): string {
   if (credits === undefined || Number.isNaN(credits)) return 'No usage data';
@@ -124,7 +129,7 @@ export function cleanAgentState(state: string | undefined): string | undefined {
 export function notifyBlockReason(row: ImpactRow): string | undefined {
   if (row.eligible) return undefined;
   if (row.impactStatus === 'Resolved') return 'Resolved: no notification needed';
-  if (row.closed) return 'Migration date has passed';
+  if (row.closed) return 'Retirement date has passed';
   if (row.ownerUnknown) return 'No owner email: assign an owner in the inventory first';
   if (row.exception) return 'Check the exception before contacting the owner';
   if (row.displayStatus === 'Notified') return 'Owner already notified';
@@ -205,7 +210,7 @@ export function buildImpactRows(
     else if (impact.notificationStatus === 'Ready to notify') displayStatus = 'Queued';
 
     let gate: ImpactGate = '';
-    if (closed) gate = 'Past migration';
+    if (closed) gate = 'Past retirement date';
     else if (ownerUnknown) gate = 'Owner unknown';
     else if (exception) gate = 'Check exception';
 
@@ -218,6 +223,7 @@ export function buildImpactRows(
       location,
       agentName: agent?.name || impact.name.split(' · ')[0] || 'Unknown agent',
       environment: agent?.environmentName || impact.environment || 'Unknown environment',
+      environmentType: agent?.environmentType?.trim() || undefined,
       agentState: cleanAgentState(agent?.status) ?? cleanAgentState(impact.agentState),
       owner,
       ownerEmail,
@@ -464,7 +470,7 @@ export function hashText(text: string): string {
 
 function exclusionReason(row: ImpactRow): string {
   if (row.impactStatus === 'Resolved') return 'Resolved';
-  if (row.closed) return 'Past migration date (closed)';
+  if (row.closed) return 'Past retirement date (closed)';
   if (row.ownerUnknown) return 'Owner unknown';
   if (row.exception) return 'Check exception first';
   if (row.displayStatus === 'Notified') return 'Already notified';
@@ -500,7 +506,7 @@ export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = ''): string 
     `Harness: ${row.harness}`,
     `Current model: ${row.currentModel}`,
     `Planned replacement: ${row.replacementModel}`,
-    `Migration date: ${formatDateOnly(row.migrationDate)}${row.daysLeft !== null ? ` (${row.daysLeft} days remaining)` : ''}`,
+    `Retirement date: ${formatDateOnly(row.migrationDate)}${row.daysLeft !== null ? ` (${row.daysLeft} days remaining)` : ''}`,
     'On this date, the platform is scheduled to migrate the published agent to the replacement model automatically. An untested model change may reach production.',
     `Continue using retired AI models: ${row.extension || 'Not specified; verify the source announcement'}.`,
     `Exceptions: ${row.exceptions || 'None recorded; verify the source announcement.'}`,
