@@ -7,6 +7,7 @@ import {
   buildImpactRows,
   cleanAgentState,
   daysUntil,
+  environmentLabel,
   formatCredits,
   isScanRunning,
   latestScan,
@@ -131,6 +132,15 @@ describe('buildImpactRows', () => {
     expect(row).toMatchObject({ usageCredits: 0, lastUsedOn: '2026-12-01' });
   });
 
+  it('carries the environment type and labels the environment with it when known', () => {
+    const [typed] = buildImpactRows([impact({})], [entry({})], [{ ...agents[0], environmentType: ' Production ' }], AS_OF);
+    expect(typed.environmentType).toBe('Production');
+    expect(environmentLabel(typed)).toBe('Innovation Sandbox (Production)');
+    const [untyped] = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
+    expect(untyped.environmentType).toBeUndefined();
+    expect(environmentLabel(untyped)).toBe('Innovation Sandbox');
+  });
+
   it('keeps scan usage when history and inventory usage are unavailable, without inventing a zero', () => {
     const [snapshot] = buildImpactRows([impact({ usageCredits180d: 15, lastUsedOn: '2026-11-20' })], [entry({})], [], AS_OF);
     expect(snapshot).toMatchObject({ usageCredits: 15, lastUsedOn: '2026-11-20' });
@@ -148,7 +158,7 @@ describe('buildImpactRows', () => {
     );
     const past = rows.find((r) => r.id === 'I1');
     const unknown = rows.find((r) => r.id === 'I2');
-    expect(past).toMatchObject({ closed: true, gate: 'Past migration', displayStatus: 'Closed', eligible: false });
+    expect(past).toMatchObject({ closed: true, gate: 'Past retirement date', displayStatus: 'Closed', eligible: false });
     expect(unknown).toMatchObject({ ownerUnknown: true, gate: 'Owner unknown', eligible: false });
   });
 

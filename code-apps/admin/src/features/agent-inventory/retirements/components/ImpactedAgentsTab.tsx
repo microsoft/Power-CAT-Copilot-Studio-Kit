@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
   Badge,
+  Body1Strong,
   Button,
   Caption1,
   Checkbox,
   Dropdown,
-  Field,
   Link,
   MessageBar,
   MessageBarActions,
@@ -25,7 +25,7 @@ import type { BasicDataGridColumn } from '../../components/shared/BasicDataGrid'
 import ExportButton, { type ExportColumn } from '../../components/shared/ExportButton';
 import { useAgentInventorySurfaceStyles } from '../../styles/surfaceStyles';
 import type { ImpactRow } from '../contracts/types';
-import { formatCredits, formatDateOnly, notifyBlockReason, timingLabel } from '../services/retirementLogic';
+import { environmentLabel, formatCredits, formatDateOnly, notifyBlockReason, timingLabel } from '../services/retirementLogic';
 
 const useStyles = makeStyles({
   stack: {
@@ -75,17 +75,13 @@ const useStyles = makeStyles({
   },
   filters: {
     display: 'flex',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     flexWrap: 'wrap',
     gap: tokens.spacingHorizontalS,
   },
-  dropdown: { minWidth: '128px' },
+  dropdown: { minWidth: '150px' },
+  environmentTypeDropdown: { minWidth: '190px' },
   environmentDropdown: { width: '220px', minWidth: '200px', maxWidth: '100%' },
-  gridCard: { paddingTop: tokens.spacingVerticalS, rowGap: tokens.spacingVerticalS },
-  toolbar: {
-    paddingTop: 0,
-    paddingBottom: 0,
-  },
   guidance: {
     width: '100%',
     boxSizing: 'border-box',
@@ -101,24 +97,7 @@ const useStyles = makeStyles({
     display: 'block',
   },
   grid: {
-    '& .fui-DataGridHeader': {
-      backgroundColor: tokens.colorNeutralBackground2,
-      borderRadius: tokens.borderRadiusMedium,
-    },
-    '& .fui-DataGridHeaderCell': {
-      minHeight: '40px',
-      color: tokens.colorNeutralForeground2,
-      fontSize: tokens.fontSizeBase300,
-      whiteSpace: 'normal',
-    },
-    '& .fui-DataGridCell': {
-      paddingTop: tokens.spacingVerticalS,
-      paddingBottom: tokens.spacingVerticalS,
-    },
-    '& .fui-DataGridBody > .fui-DataGridRow': {
-      minHeight: '68px',
-      ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover },
-    },
+    '& .fui-DataGridHeaderCell': { minHeight: '40px', whiteSpace: 'normal' },
   },
   selectionBar: {
     width: '100%',
@@ -156,13 +135,13 @@ const useStyles = makeStyles({
 export type ImpactFilter = 'active' | 'urgent' | 'unknown' | 'exception' | 'closed' | 'resolved' | 'all';
 
 export const IMPACT_FILTERS: { value: ImpactFilter; label: string }[] = [
-  { value: 'active', label: 'Active impacts' },
-  { value: 'urgent', label: 'Urgent' },
-  { value: 'unknown', label: 'Owner unknown' },
-  { value: 'exception', label: 'Check exception' },
-  { value: 'closed', label: 'Closed (past migration)' },
-  { value: 'resolved', label: 'Resolved' },
   { value: 'all', label: 'All impacts' },
+  { value: 'active', label: 'Active impacts' },
+  { value: 'exception', label: 'Check exception' },
+  { value: 'closed', label: 'Closed (past retirement date)' },
+  { value: 'unknown', label: 'Owner unknown' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'urgent', label: 'Urgent' },
 ];
 
 function matchesFilter(row: ImpactRow, filter: ImpactFilter): boolean {
@@ -205,18 +184,29 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
   const surface = useAgentInventorySurfaceStyles();
   const [harness, setHarness] = useState<string>(ALL);
   const [environment, setEnvironment] = useState<string>(ALL);
+  const [environmentType, setEnvironmentType] = useState<string>(ALL);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const harnesses = useMemo(() => [...new Set(rows.map((row) => row.harness))].sort(), [rows]);
-  const environments = useMemo(
-    () => [...new Set(rows.map((row) => row.environment))].sort((a, b) => a.localeCompare(b)),
+  const environmentTypes = useMemo(
+    () => [...new Set(rows.map((row) => row.environmentType).filter((type): type is string => Boolean(type)))]
+      .sort((a, b) => a.localeCompare(b)),
     [rows],
   );
+  const environments = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const row of rows) {
+      if (environmentType !== ALL && row.environmentType !== environmentType) continue;
+      if (!labels.has(row.environment) || row.environmentType) labels.set(row.environment, environmentLabel(row));
+    }
+    return [...labels].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [rows, environmentType]);
 
   const filtered = useMemo(() => rows.filter((row) =>
     matchesFilter(row, filter)
     && (harness === ALL || row.harness === harness)
-    && (environment === ALL || row.environment === environment)), [rows, filter, harness, environment]);
+    && (environmentType === ALL || row.environmentType === environmentType)
+    && (environment === ALL || row.environment === environment)), [rows, filter, harness, environmentType, environment]);
 
   const selectedRows = useMemo(() => rows.filter((row) => selected.has(row.id)), [rows, selected]);
   const selectedReady = selectedRows.filter((row) => row.eligible).length;
@@ -285,13 +275,13 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
       label: 'Agent / environment',
       width: `${COL.agent}px`,
       sortable: true,
-      searchValue: (row) => `${row.agentName} ${row.environment}`,
+      searchValue: (row) => `${row.agentName} ${environmentLabel(row)}`,
       render: (row) => (
         <div className={styles.stack}>
           <Link as="button" className={styles.nameLink} title={row.agentName} onClick={() => onOpen(row)}>{row.agentName}</Link>
           <div className={styles.agentMetadata}>
-            <Caption1 className={mergeClasses(styles.secondary, styles.ellipsis, styles.environmentName)} title={row.environment}>
-              {row.environment}
+            <Caption1 className={mergeClasses(styles.secondary, styles.ellipsis, styles.environmentName)} title={environmentLabel(row)}>
+              {environmentLabel(row)}
             </Caption1>
             {row.agentState && <AgentStatusChip status={row.agentState} />}
           </div>
@@ -350,7 +340,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
     {
       key: 'migrationDate',
       truncate: false,
-      label: 'Migration',
+      label: 'Retirement date',
       width: `${COL.migration}px`,
       sortable: true,
       sortValue: (row) => row.migrationDate ?? '9999-12-31',
@@ -370,7 +360,12 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
     {
       key: 'usageCredits',
       truncate: false,
-      label: 'Usage',
+      label: 'Credits used',
+      renderHeader: () => (
+        <Tooltip content="Total billed and non-billed Copilot credits used." relationship="description">
+          <Body1Strong>Credits used</Body1Strong>
+        </Tooltip>
+      ),
       width: `${COL.usage}px`,
       sortable: true,
       sortValue: (row) => row.usageCredits ?? -1,
@@ -378,7 +373,7 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
         <div className={styles.stack}>
           <span className={row.usageCredits === undefined ? styles.noUsage : undefined}>{formatCredits(row.usageCredits)}</span>
           <Caption1 className={styles.secondary}>
-            {row.lastUsedOn ? `Last used ${formatDateOnly(row.lastUsedOn)}` : 'Last used unavailable'}
+            {row.lastUsedOn ? `Last used: ${formatDateOnly(row.lastUsedOn)}` : 'Last used unavailable'}
           </Caption1>
         </div>
       ),
@@ -403,15 +398,16 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
   const exportColumns: ExportColumn[] = [
     { key: 'agentName', header: 'Agent', width: 32 },
     { key: 'environment', header: 'Environment', width: 28 },
+    { key: 'environmentType', header: 'Environment type', width: 16 },
     { key: 'owner', header: 'Owner', width: 24 },
     { key: 'ownerEmail', header: 'Owner email', width: 30 },
     { key: 'currentModel', header: 'Current model', width: 20 },
     { key: 'replacementModel', header: 'Replacement model', width: 20 },
     { key: 'harness', header: 'Harness', width: 16 },
     { key: 'sourceId', header: 'Source', width: 14 },
-    { key: 'migrationDate', header: 'Migration date', width: 14 },
+    { key: 'migrationDate', header: 'Retirement date', width: 14 },
     { key: 'daysLeft', header: 'Days left', width: 10 },
-    { key: 'usageCredits', header: 'Usage credits', width: 14 },
+    { key: 'usageCredits', header: 'Credits used', width: 14 },
     { key: 'lastUsedOn', header: 'Last used', width: 14 },
     { key: 'displayStatus', header: 'Status', width: 14 },
     { key: 'gate', header: 'Gate', width: 18 },
@@ -468,55 +464,57 @@ export function ImpactedAgentsTab({ rows, filter, onFilterChange, onOpen, onRevi
         records={filtered}
         getRecordId={(row) => row.id}
         pageSize={25}
-        searchLabel="Search impacted agents"
-        searchPlaceholder="Agent, owner, model or environment"
+        searchPlaceholder="Search agent, owner, model or environment"
         emptyMessage="No impacted agents for this filter. Confirm retirements in the catalog, then run a scan."
         searchEmptyMessage="No impacted agents match your search."
         headerLayout="search-actions"
-        cardClassName={mergeClasses(surface.card, styles.gridCard)}
-        headerClassName={styles.toolbar}
+        cardClassName={surface.card}
         gridWrapperClassName={styles.grid}
         minimumGridWidth="920px"
         actions={(
           <div className={styles.filters}>
-            <Field label="Impact status" size="small">
-              <Dropdown
-                className={styles.dropdown}
-                aria-label="Impact filter"
-                size="medium"
-                value={IMPACT_FILTERS.find((f) => f.value === filter)?.label}
-                selectedOptions={[filter]}
-                onOptionSelect={(_, data) => onFilterChange((data.optionValue as ImpactFilter) ?? 'active')}
-              >
-                {IMPACT_FILTERS.map((f) => <Option key={f.value} value={f.value}>{f.label}</Option>)}
-              </Dropdown>
-            </Field>
-            <Field label="Harness" size="small">
-              <Dropdown
-                className={styles.dropdown}
-                aria-label="Harness"
-                size="medium"
-                value={harness === ALL ? 'All harnesses' : harness}
-                selectedOptions={[harness]}
-                onOptionSelect={(_, data) => setHarness(data.optionValue ?? ALL)}
-              >
-                <Option value={ALL}>All harnesses</Option>
-                {harnesses.map((h) => <Option key={h} value={h}>{h}</Option>)}
-              </Dropdown>
-            </Field>
-            <Field label="Environment" size="small">
-              <Dropdown
-                className={mergeClasses(styles.dropdown, styles.environmentDropdown)}
-                aria-label="Environment"
-                size="medium"
-                value={environment === ALL ? 'All environments' : environment}
-                selectedOptions={[environment]}
-                onOptionSelect={(_, data) => setEnvironment(data.optionValue ?? ALL)}
-              >
-                <Option value={ALL}>All environments</Option>
-                {environments.map((e) => <Option key={e} value={e}>{e}</Option>)}
-              </Dropdown>
-            </Field>
+            <Dropdown
+              className={styles.dropdown}
+              aria-label="Impact status"
+              value={IMPACT_FILTERS.find((f) => f.value === filter)?.label}
+              selectedOptions={[filter]}
+              onOptionSelect={(_, data) => onFilterChange((data.optionValue as ImpactFilter) ?? 'active')}
+            >
+              {IMPACT_FILTERS.map((f) => <Option key={f.value} value={f.value}>{f.label}</Option>)}
+            </Dropdown>
+            <Dropdown
+              className={styles.dropdown}
+              aria-label="Harness"
+              value={harness === ALL ? 'All harnesses' : harness}
+              selectedOptions={[harness]}
+              onOptionSelect={(_, data) => setHarness(data.optionValue ?? ALL)}
+            >
+              <Option value={ALL}>All harnesses</Option>
+              {harnesses.map((h) => <Option key={h} value={h}>{h}</Option>)}
+            </Dropdown>
+            <Dropdown
+              className={mergeClasses(styles.dropdown, styles.environmentTypeDropdown)}
+              aria-label="Environment type"
+              value={environmentType === ALL ? 'All environment types' : environmentType}
+              selectedOptions={[environmentType]}
+              onOptionSelect={(_, data) => {
+                setEnvironmentType(data.optionValue ?? ALL);
+                setEnvironment(ALL);
+              }}
+            >
+              <Option value={ALL}>All environment types</Option>
+              {environmentTypes.map((t) => <Option key={t} value={t}>{t}</Option>)}
+            </Dropdown>
+            <Dropdown
+              className={mergeClasses(styles.dropdown, styles.environmentDropdown)}
+              aria-label="Environment"
+              value={environment === ALL ? 'All environments' : environments.find((e) => e.value === environment)?.label ?? environment}
+              selectedOptions={[environment]}
+              onOptionSelect={(_, data) => setEnvironment(data.optionValue ?? ALL)}
+            >
+              <Option value={ALL}>All environments</Option>
+              {environments.map((e) => <Option key={e.value} value={e.value}>{e.label}</Option>)}
+            </Dropdown>
             <ExportButton
               data={filtered as unknown as Record<string, unknown>[]}
               columns={exportColumns}

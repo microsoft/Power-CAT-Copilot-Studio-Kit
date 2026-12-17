@@ -126,6 +126,7 @@ export interface RetirementAgentInfo {
   published?: boolean;
   name: string;
   environmentName?: string;
+  environmentType?: string;
   status?: string;
   owner?: string;
   ownerEmail?: string;
@@ -136,7 +137,7 @@ export interface RetirementAgentInfo {
 
 /** An impact joined with its catalog entry and live agent data, ready for display. */
 /** Why an impact is not sent to its owner. */
-export type ImpactGate = 'Past migration' | 'Owner unknown' | 'Check exception' | '';
+export type ImpactGate = 'Past retirement date' | 'Owner unknown' | 'Check exception' | '';
 
 /** Status shown for an impact. Past impacts are closed by schedule (not verified migration). */
 /** Queued: an owner email was recorded and Flow 4 has not confirmed delivery yet. */
@@ -152,6 +153,8 @@ export interface ImpactRow {
   location?: string;
   agentName: string;
   environment: string;
+  /** Environment type from Agent Details (for example Production); unavailable on older inventories. */
+  environmentType?: string;
   agentState?: string;
   owner?: string;
   ownerEmail?: string;
