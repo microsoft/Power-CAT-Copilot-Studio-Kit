@@ -37,11 +37,21 @@ describe('public repository safety', () => {
     expect(leaks).toEqual([]);
   });
 
-  it('has no CMR app or environment IDs in generated files', () => {
-    const leaks = filesUnder('generated').filter((file) =>
+  it('has no CMR app or environment IDs in generated files or schemas', () => {
+    const leaks = [...filesUnder('generated'), ...filesUnder('.ms/schemas')].filter((file) =>
       /["']?(environmentId|appId)["']?\s*:\s*["'][0-9a-f]{8}-[0-9a-f]{4}-/i.test(readFileSync(file, 'utf8')),
     );
 
     expect(leaks.map((file) => relative(appRoot, file))).toEqual([]);
+  });
+
+  it('has no environment IDs in Power Platform API hosts', () => {
+    const leaks = [...filesUnder('generated'), ...filesUnder('.ms/schemas')].flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/[0-9a-f]{20,}\.[0-9a-f]+\.environment\.api\.powerplatform\.com/gi)].map(
+        (match) => `${relative(appRoot, file)}: ${match[0]}`,
+      ),
+    );
+
+    expect(leaks).toEqual([]);
   });
 });
