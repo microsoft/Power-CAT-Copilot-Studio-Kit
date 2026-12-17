@@ -192,6 +192,14 @@ const useStyles = makeStyles({
   footer: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, width: '100%', flexWrap: 'wrap' },
   footerSpacer: { flexGrow: 1, '@media (max-width: 600px)': { display: 'none' } },
   footerButton: { whiteSpace: 'nowrap' },
+  assessmentActions: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: tokens.spacingHorizontalS,
+    marginLeft: 'auto',
+  },
   nextStepIcon: { flexShrink: 0, display: 'flex', color: tokens.colorBrandForeground1, paddingTop: '2px' },
 });
 
@@ -501,15 +509,17 @@ export function ImpactDetailsDrawer({ row, notifications, onClose, onReviewNotif
           ) : (
             <>
               <Button onClick={() => setView('details')}>Back</Button>
-              <Button icon={<Copy16Regular />} disabled={!link} onClick={() => void copyLink()}>{copied ? 'Copied' : 'Copy link'}</Button>
-              <Button
-                appearance="primary"
-                icon={<Beaker20Regular />}
-                disabled={!canOpenAssessment}
-                onClick={() => window.open(link, '_blank', 'noopener,noreferrer')}
-              >
-                Open in Model Assessment
-              </Button>
+              <div className={styles.assessmentActions} role="group" aria-label="Model Assessment actions">
+                <Button icon={<Copy16Regular />} disabled={!link} onClick={() => void copyLink()}>{copied ? 'Copied' : 'Copy link'}</Button>
+                <Button
+                  appearance="primary"
+                  icon={<Beaker20Regular />}
+                  disabled={!canOpenAssessment}
+                  onClick={() => window.open(link, '_blank', 'noopener,noreferrer')}
+                >
+                  Open in Model Assessment
+                </Button>
+              </div>
             </>
           )}
         </div>

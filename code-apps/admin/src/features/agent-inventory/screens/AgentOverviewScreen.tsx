@@ -49,14 +49,13 @@ const useStyles = makeStyles({
   },
   contentRegion: {
     width: '100%',
-    maxWidth: '1440px',
     boxSizing: 'border-box',
     marginLeft: 'auto',
     marginRight: 'auto',
     paddingTop: tokens.spacingVerticalXL,
     paddingBottom: '48px',
-    paddingInlineStart: 'clamp(16px, 5.56vw, 80px)',
-    paddingInlineEnd: 'clamp(16px, 5.56vw, 80px)',
+    paddingInlineStart: tokens.spacingHorizontalXXXL,
+    paddingInlineEnd: tokens.spacingHorizontalXXXL,
     display: 'flex',
     flexDirection: 'column',
     gap: tokens.spacingVerticalL,
@@ -202,6 +201,7 @@ export default function AgentOverviewScreen() {
         usageError={usageQuery.isError}
         showUsage={showUsage}
         onViewUsage={() => setSelectedTab('usage')}
+        onViewSkillRisk={() => setSelectedTab('skillRisk')}
       />
     );
   }
@@ -230,7 +230,7 @@ export default function AgentOverviewScreen() {
                 : 'This record has limited configuration detail because system administrator enrichment was unavailable.'}
           </MessageBarBody>
         </MessageBar>
-        {skillRiskFlagged && model && (
+        {skillRiskFlagged && activeTab !== 'overview' && activeTab !== 'skillRisk' && (
           <MessageBar className={styles.banner} intent="warning" icon={<ShieldErrorRegular />}>
             <MessageBarBody>
               <MessageBarTitle>Skill risk found</MessageBarTitle>
@@ -238,11 +238,9 @@ export default function AgentOverviewScreen() {
               {model.skillSecurity.skillsChecked === 1 ? 'skill' : 'skills'} on this agent{' '}
               {model.skillSecurity.riskySkills.length === 1 ? 'has' : 'have'} security findings.
             </MessageBarBody>
-            {activeTab !== 'skillRisk' && (
-              <MessageBarActions>
-                <Button appearance="transparent" onClick={() => setSelectedTab('skillRisk')}>View skill risk review</Button>
-              </MessageBarActions>
-            )}
+            <MessageBarActions>
+              <Button appearance="transparent" onClick={() => setSelectedTab('skillRisk')}>View skill risk review</Button>
+            </MessageBarActions>
           </MessageBar>
         )}
         <nav className={styles.tabs} aria-label="Agent detail sections">
@@ -262,12 +260,12 @@ export default function AgentOverviewScreen() {
             {showUsage && (
               <Tab icon={<ChartMultipleRegular />} value="usage">Usage</Tab>
             )}
-            <Tab icon={<DocumentBulletListRegular />} value="metadata">Metadata</Tab>
             {showSkillRisk && (
               <Tab icon={skillRiskFlagged ? <ShieldErrorRegular /> : <ShieldRegular />} value="skillRisk">
-                Skill risk review{skillRiskFlagged && model ? ` (${model.skillSecurity.riskySkills.length})` : ''}
+                Skill risk review
               </Tab>
             )}
+            <Tab icon={<DocumentBulletListRegular />} value="metadata">Metadata</Tab>
           </TabList>
         </nav>
         <div className={styles.content}>{tabContent}</div>

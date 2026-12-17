@@ -8,6 +8,7 @@ import {
   CardHeader,
   makeStyles,
   MessageBar,
+  MessageBarActions,
   MessageBarBody,
   mergeClasses,
   Spinner,
@@ -20,6 +21,7 @@ import {
   Checkmark16Regular,
   Info16Regular,
   Warning16Regular,
+  Warning20Filled,
 } from '@fluentui/react-icons';
 import type { AgentOverviewModel, AgentUsageRecord, GovernancePostureItem } from '../../contracts/types';
 import { BasicDataGrid } from '../shared/BasicDataGrid';
@@ -33,7 +35,7 @@ const useStyles = makeStyles({
     gridTemplateColumns: 'minmax(0, 65fr) minmax(0, 35fr)',
     gap: tokens.spacingHorizontalL,
     alignItems: 'stretch',
-    '@media (max-width: 1300px)': {
+    '@media (max-width: 1100px)': {
       gridTemplateColumns: 'minmax(0, 1fr)',
     },
   },
@@ -101,6 +103,8 @@ const useStyles = makeStyles({
     display: 'grid',
     gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
     gap: 0,
+    paddingBottom: tokens.spacingVerticalS,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     '@media (max-width: 520px)': {
       gridTemplateColumns: 'minmax(0, 1fr)',
     },
@@ -144,10 +148,15 @@ const useStyles = makeStyles({
   governanceGroup: {
     display: 'flex',
     flexDirection: 'column',
-    gap: tokens.spacingVerticalM,
+    gap: tokens.spacingVerticalXS,
+  },
+  skillAlert: {
+    borderRadius: tokens.borderRadiusMedium,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorPaletteDarkOrangeBorder1}`,
+    backgroundColor: tokens.colorPaletteDarkOrangeBackground1,
   },
   governanceItem: {
-    minHeight: '60px',
+    minHeight: '52px',
     boxSizing: 'border-box',
     display: 'grid',
     gridTemplateColumns: '28px minmax(0, 1fr) auto',
@@ -341,15 +350,13 @@ function SummarySection({ fields, styles }: SummarySectionProps) {
 }
 
 interface GovernanceGroupProps {
-  title: string;
   items: GovernancePostureItem[];
   styles: ReturnType<typeof useStyles>;
 }
 
-function GovernanceGroup({ title, items, styles }: GovernanceGroupProps) {
+function GovernanceGroup({ items, styles }: GovernanceGroupProps) {
   return (
-    <section className={styles.governanceGroup}>
-      <Body1Strong>{title}</Body1Strong>
+    <section className={styles.governanceGroup} aria-label="Governance signals">
       {items.map((item) => {
         const iconClass = item.state === 'healthy'
           ? styles.healthyIcon
@@ -392,6 +399,7 @@ interface AgentOverviewTabProps {
   usageError: boolean;
   showUsage: boolean;
   onViewUsage: () => void;
+  onViewSkillRisk: () => void;
 }
 
 export function AgentOverviewTab({
@@ -400,6 +408,7 @@ export function AgentOverviewTab({
   usageError,
   showUsage,
   onViewUsage,
+  onViewSkillRisk,
 }: AgentOverviewTabProps) {
   const styles = useStyles();
   const { agent } = model;
@@ -475,16 +484,20 @@ export function AgentOverviewTab({
               <Caption1>Needs review</Caption1>
             </div>
           </div>
-          <GovernanceGroup
-            title="Security and authentication"
-            items={model.governance.slice(0, 3)}
-            styles={styles}
-          />
-          <GovernanceGroup
-            title="Readiness and activity"
-            items={model.governance.slice(3)}
-            styles={styles}
-          />
+          {model.skillSecurity.status === 'risk' && (
+            <MessageBar className={styles.skillAlert} intent="warning" icon={<Warning20Filled />}>
+              <MessageBarBody>
+                <Body1Strong>
+                  {model.skillSecurity.riskySkills.length}{' '}
+                  {model.skillSecurity.riskySkills.length === 1 ? 'skill' : 'skills'} flagged
+                </Body1Strong>
+              </MessageBarBody>
+              <MessageBarActions>
+                <Button appearance="transparent" onClick={onViewSkillRisk}>View details</Button>
+              </MessageBarActions>
+            </MessageBar>
+          )}
+          <GovernanceGroup items={model.governance} styles={styles} />
         </div>
       </Card>
 

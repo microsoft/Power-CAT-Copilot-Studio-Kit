@@ -15,20 +15,28 @@ import type { SkillFileView, SkillRiskEntry } from '../skillRiskLogic';
 const useStyles = makeStyles({
   root: {
     display: 'grid',
-    gridTemplateColumns: 'minmax(200px, 280px) minmax(0, 1fr)',
+    gridTemplateColumns: 'minmax(220px, 300px) minmax(0, 1fr)',
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusMedium,
+    borderRadius: tokens.borderRadiusLarge,
     overflow: 'hidden',
-    minHeight: '160px',
+    minHeight: '220px',
+    minWidth: 0,
     '@media (max-width: 720px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
   },
   list: {
     display: 'flex',
     flexDirection: 'column',
+    gap: tokens.spacingVerticalXS,
+    padding: tokens.spacingHorizontalS,
     borderRight: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground2,
     maxHeight: '420px',
     overflowY: 'auto',
+    '@media (max-width: 720px)': {
+      maxHeight: '200px',
+      borderRight: 'none',
+      borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    },
   },
   file: {
     display: 'grid',
@@ -37,19 +45,23 @@ const useStyles = makeStyles({
     columnGap: tokens.spacingHorizontalS,
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
     border: 'none',
-    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusMedium,
     backgroundColor: 'transparent',
     textAlign: 'left',
     cursor: 'pointer',
     color: tokens.colorNeutralForeground1,
     ':hover': { backgroundColor: tokens.colorNeutralBackground2Hover },
+    ':focus-visible': {
+      outline: `2px solid ${tokens.colorBrandStroke1}`,
+      outlineOffset: '-2px',
+    },
   },
   selected: {
     backgroundColor: tokens.colorNeutralBackground1,
     boxShadow: `inset 3px 0 0 ${tokens.colorBrandStroke1}`,
     ':hover': { backgroundColor: tokens.colorNeutralBackground1 },
   },
-  fileName: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: tokens.fontFamilyMonospace, fontSize: tokens.fontSizeBase200 },
+  fileName: { minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left', fontFamily: tokens.fontFamilyMonospace, fontSize: tokens.fontSizeBase200 },
   fileMeta: { gridColumn: '2 / 4', color: tokens.colorNeutralForeground3 },
   viewer: { display: 'flex', flexDirection: 'column', minWidth: 0, backgroundColor: tokens.colorNeutralBackground1 },
   viewerHead: {
@@ -57,28 +69,33 @@ const useStyles = makeStyles({
     alignItems: 'center',
     gap: tokens.spacingHorizontalS,
     flexWrap: 'wrap',
+    minHeight: '52px',
+    boxSizing: 'border-box',
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
     borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
   },
-  path: { fontFamily: tokens.fontFamilyMonospace, fontWeight: tokens.fontWeightSemibold, overflowWrap: 'anywhere' },
+  path: { minWidth: 0, fontFamily: tokens.fontFamilyMonospace, fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold, overflowWrap: 'anywhere' },
   muted: { color: tokens.colorNeutralForeground3 },
   code: {
     margin: 0,
     maxHeight: '420px',
     overflow: 'auto',
+    scrollbarGutter: 'stable',
+    paddingBlock: tokens.spacingVerticalS,
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase300,
   },
-  line: { display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+  line: { display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr)', minHeight: tokens.lineHeightBase300, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
   lineNo: {
     paddingRight: tokens.spacingHorizontalS,
     textAlign: 'right',
     color: tokens.colorNeutralForeground4,
     userSelect: 'none',
     borderRight: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: tokens.colorNeutralBackground2,
   },
-  lineText: { paddingLeft: tokens.spacingHorizontalS },
+  lineText: { paddingInline: tokens.spacingHorizontalM },
   flagged: {
     backgroundColor: tokens.colorPaletteRedBackground1,
     '& > span:first-child': { color: tokens.colorPaletteRedForeground1, fontWeight: tokens.fontWeightSemibold },
@@ -137,7 +154,7 @@ export function SkillFilesView({ entry }: { entry: SkillRiskEntry }) {
       {selected && (
         <div className={styles.viewer}>
           <div className={styles.viewerHead}>
-            <span className={styles.path}>{selected.path}</span>
+            <span className={styles.path} title={selected.path}>{selected.path}</span>
             <Caption1 className={styles.muted}>
               {kindLabel(selected)} · {formatSize(selected.sizeBytes)}
               {selected.kind === 'text' && ` · ${selected.content.split('\n').length} lines`}

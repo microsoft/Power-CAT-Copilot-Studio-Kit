@@ -14,16 +14,16 @@ type BadgeColor = 'danger' | 'severe' | 'warning' | 'important' | 'informative' 
 
 const SEVERITY_COLOR: Record<string, BadgeColor> = {
   critical: 'danger',
-  high: 'severe',
+  high: 'danger',
   medium: 'warning',
   low: 'important',
   info: 'informative',
 };
 
-export function SeverityBadge({ severity, size = 'medium' }: { severity: string; size?: 'small' | 'medium' | 'large' }) {
+export function SeverityBadge({ severity, size = 'medium', risk = false }: { severity: string; size?: 'small' | 'medium' | 'large'; risk?: boolean }) {
   return (
-    <Badge appearance="filled" color={SEVERITY_COLOR[severity] ?? 'subtle'} size={size}>
-      {SEVERITY_LABEL[severity] ?? severity}
+    <Badge appearance="outline" color={SEVERITY_COLOR[severity] ?? 'subtle'} size={size} shape="rounded">
+      {SEVERITY_LABEL[severity] ?? severity}{risk ? ' risk' : ''}
     </Badge>
   );
 }
@@ -38,6 +38,8 @@ const useStyles = makeStyles({
     borderLeftWidth: '4px',
     borderRadius: tokens.borderRadiusMedium,
     backgroundColor: tokens.colorNeutralBackground1,
+    minWidth: 0,
+    overflowWrap: 'anywhere',
   },
   critical: { borderLeftColor: tokens.colorPaletteRedBorderActive },
   high: { borderLeftColor: tokens.colorPaletteDarkOrangeBorderActive },
@@ -47,9 +49,9 @@ const useStyles = makeStyles({
   title: { flexGrow: 1, minWidth: '160px' },
   muted: { color: tokens.colorNeutralForeground3 },
   rule: { fontFamily: tokens.fontFamilyMonospace, color: tokens.colorNeutralForeground3, whiteSpace: 'nowrap' },
+  metadata: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spacingHorizontalM },
   label: {
     color: tokens.colorNeutralForeground3,
-    textTransform: 'uppercase',
     fontWeight: tokens.fontWeightSemibold,
     marginTop: tokens.spacingVerticalXS,
   },
@@ -76,15 +78,17 @@ export function SkillFindingDetail({ finding }: { finding: GroundedSkillFinding 
   return (
     <article className={mergeClasses(styles.card, severityClass)} aria-label={`${finding.title}, ${finding.severity}`}>
       <div className={styles.head}>
-        <SeverityBadge severity={finding.severity} size="small" />
         <Body1Strong className={styles.title}>{finding.title}</Body1Strong>
+        <SeverityBadge severity={finding.severity} size="small" />
+      </div>
+      <div className={styles.metadata}>
+        {finding.resourcePath && <Caption1 className={styles.muted}>File: {finding.resourcePath}</Caption1>}
         <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>
       </div>
-      {finding.resourcePath && <Caption1 className={styles.muted}>File: {finding.resourcePath}</Caption1>}
 
       {finding.evidence && (
         <>
-          <Caption1 className={styles.label}>Found</Caption1>
+          <Caption1 className={styles.label}>Matched evidence</Caption1>
           <pre className={styles.evidence}>{finding.evidence}</pre>
         </>
       )}
