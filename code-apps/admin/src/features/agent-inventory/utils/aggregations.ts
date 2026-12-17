@@ -11,6 +11,8 @@ import type {
   InventoryChoice,
 } from '../contracts/types';
 import { AGENT_INVENTORY_VIEWS, AUTHENTICATION_CATEGORY_LABELS, classifyAuthentication, isCustomAgent, isYesChoice, type AuthenticationCategory } from './agentViews';
+import { analyzeSkillSecurity, skillSecurityGovernanceItem } from '../skill-risk/skillRiskLogic';
+import type { SkillSecuritySummary } from '../skill-risk/skillRiskLogic';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AGENT_TYPE_MAPPINGS = [
@@ -269,7 +271,7 @@ export function buildDashboardModel(
   };
 }
 
-function governance(agent: AgentInventoryRecord): GovernancePostureItem[] {
+function governance(agent: AgentInventoryRecord, skillSecurity: SkillSecuritySummary): GovernancePostureItem[] {
   const authCategory = classifyAuthentication(agent.authenticationType);
   const authHealthy = authCategory === 'microsoft' || authCategory === 'manual';
   const usesEvaluations = isYesChoice(agent.capabilities.usesEvaluations);
@@ -291,6 +293,7 @@ function governance(agent: AgentInventoryRecord): GovernancePostureItem[] {
       state: agent.capabilities.usesConnectorMakerAuthContext === 'yes' ? 'review' : 'healthy',
       badge: agent.capabilities.usesConnectorMakerAuthContext === 'yes' ? 'Review' : 'Healthy',
     },
+    skillSecurityGovernanceItem(skillSecurity),
     {
       label: 'Evaluation coverage',
       description: usesEvaluations
@@ -702,10 +705,13 @@ export function buildAgentOverview(
   const getFeatureChoice = (key: keyof AgentInventoryRecord['capabilities'] | 'autonomousAgent') =>
     key === 'autonomousAgent' ? agent[key] : agent.capabilities[key];
   const detailUsage = usageSummary(usage, agent.lastUsageDate);
+  // Skill risk review runs here, when the detail page opens (not during inventory sync).
+  const skillSecurity = analyzeSkillSecurity({ poweredBy: agent.poweredBy, skillsPayload: agent.components.skills });
 
   return {
     agent,
-    governance: governance(agent),
+    governance: governance(agent, skillSecurity),
+    skillSecurity,
     billedCredits: usage.reduce((sum, row) => sum + row.billedCredits, 0),
     nonBilledCredits: usage.reduce((sum, row) => sum + row.nonBilledCredits, 0),
     lastUsage: usage.map((row) => row.usageDate).filter((value): value is string => Boolean(value)).sort().at(-1) ?? agent.lastUsageDate,
