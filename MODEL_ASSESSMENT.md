@@ -75,7 +75,28 @@ An agent can be assessed with either of two test engines. **Their results are ne
 
 ## 3. Setup Instructions
 
+> [!TIP]
+> Choose **one** of the setup methods below. Both methods configure the same connection references and cloud flows in the Copilot Agent Kit environment. You do not need to configure the same resources twice.
+
+**Option A: Use the Setup screen in the app**
+
+1. Select the **Setup** (gear) icon in the Model Assessment header.
+2. Under **Connection References**, select a connection for each reference:
+   - **Copilot Studio Kit - Dataverse**: select a Microsoft Dataverse connection.
+   - **Copilot Agent Kit - Automated Tests**: select a Microsoft Copilot Studio connection. The connection's user must have access to the agents you want to assess.
+
+   If you need to create a connection, select **New connection**. Power Apps opens in a new browser tab. After creating the connection, return to **Setup**, select **Refresh** under **Connection References**, and select the new connection for the reference.
+
+3. After the connections are set, use the switches under **Cloud Flows** or select **Turn on all** to turn on both **Model Assessment | Run Copilot Agent Kit Tests** and **Model Assessment | Run Copilot Studio Evaluations**.
+4. Confirm that both flows show **On**, then continue to [3.3 Make an agent eligible](#33-make-an-agent-eligible). You do not need to repeat the manual steps in sections 3.1 and 3.2.
+
+**Option B: Use Power Apps (manual alternative)**
+
+Follow [3.2 Set up the connection references](#32-set-up-the-connection-references) first, then [3.1 Turn on the Model Assessment flows](#31-turn-on-the-model-assessment-flows). After both connection references are configured and both flows are on, continue to [3.3 Make an agent eligible](#33-make-an-agent-eligible).
+
 ### 3.1 Turn on the Model Assessment flows
+
+These are the manual instructions for Option B. Before turning on the flows, complete [3.2 Set up the connection references](#32-set-up-the-connection-references).
 
 1. Go to [make.powerapps.com](https://make.powerapps.com) and select the Copilot Agent Kit environment.
 2. Open **Solutions** › **Model Assessment** › **Cloud flows**.

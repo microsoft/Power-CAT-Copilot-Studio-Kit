@@ -1,3 +1,5 @@
+import type { SkillSecuritySummary } from '../skill-risk/skillRiskLogic';
+
 export type InventoryChoice = 'yes' | 'no' | 'na' | 'unknown';
 export type AgentStatus = 'Available' | 'Blocked' | 'Draft' | 'NA' | 'Unknown';
 export type AgentPoweredBy = 'Copilot Chat' | 'Microsoft Copilot' | 'Standard' | 'Unknown';
@@ -292,6 +294,8 @@ export interface AgentMetadataRow {
 export interface AgentOverviewModel {
   agent: AgentInventoryRecord;
   governance: GovernancePostureItem[];
+  /** Skill risk review for Microsoft Copilot agents with skills, computed when the detail page opens. */
+  skillSecurity: SkillSecuritySummary;
   billedCredits: number;
   nonBilledCredits: number;
   lastUsage?: string;
