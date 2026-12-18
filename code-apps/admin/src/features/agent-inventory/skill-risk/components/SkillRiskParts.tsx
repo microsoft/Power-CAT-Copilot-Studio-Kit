@@ -1,14 +1,20 @@
 import {
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
   Badge,
   Body1,
   Body1Strong,
+  Button,
   Caption1,
   makeStyles,
   mergeClasses,
   tokens,
 } from '@fluentui/react-components';
-import type { GroundedSkillFinding } from '../art/contracts';
+import { DocumentSearchRegular } from '@fluentui/react-icons';
+import type { GroundedSkillFinding } from '../scanner/contracts/Findings';
 import { SEVERITY_LABEL } from '../skillRiskLogic';
+import type { SkillFindingLocation } from '../skillRiskLogic';
 
 type BadgeColor = 'danger' | 'severe' | 'warning' | 'important' | 'informative' | 'subtle';
 
@@ -29,27 +35,41 @@ export function SeverityBadge({ severity, size = 'medium', risk = false }: { sev
 }
 
 const useStyles = makeStyles({
-  card: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: tokens.spacingVerticalXS,
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM} ${tokens.spacingVerticalM}`,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-    borderLeftWidth: '4px',
+  row: {
+    minWidth: 0,
+    borderLeft: `3px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusMedium,
     backgroundColor: tokens.colorNeutralBackground1,
-    minWidth: 0,
+    boxShadow: `inset 0 0 0 ${tokens.strokeWidthThin} ${tokens.colorNeutralStroke3}`,
     overflowWrap: 'anywhere',
   },
   critical: { borderLeftColor: tokens.colorPaletteRedBorderActive },
   high: { borderLeftColor: tokens.colorPaletteDarkOrangeBorderActive },
   medium: { borderLeftColor: tokens.colorPaletteMarigoldBorderActive },
   low: { borderLeftColor: tokens.colorPaletteYellowBorderActive },
-  head: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
-  title: { flexGrow: 1, minWidth: '160px' },
-  muted: { color: tokens.colorNeutralForeground3 },
-  rule: { fontFamily: tokens.fontFamilyMonospace, color: tokens.colorNeutralForeground3, whiteSpace: 'nowrap' },
-  metadata: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spacingHorizontalM },
+  headerButton: {
+    height: 'auto',
+    minHeight: '52px',
+    paddingTop: tokens.spacingVerticalS,
+    paddingBottom: tokens.spacingVerticalS,
+    textAlign: 'left',
+  },
+  head: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    alignItems: 'center',
+    columnGap: tokens.spacingHorizontalM,
+    width: '100%',
+  },
+  headText: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXS, minWidth: 0 },
+  meta: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: tokens.spacingHorizontalM, color: tokens.colorNeutralForeground3 },
+  rule: { fontFamily: tokens.fontFamilyMonospace },
+  panel: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: tokens.spacingVerticalXS,
+    paddingBottom: tokens.spacingVerticalM,
+  },
   label: {
     color: tokens.colorNeutralForeground3,
     fontWeight: tokens.fontWeightSemibold,
@@ -63,60 +83,96 @@ const useStyles = makeStyles({
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
     backgroundColor: tokens.colorNeutralBackground2,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusSmall,
+    borderRadius: tokens.borderRadiusMedium,
   },
   steps: { margin: 0, paddingInlineStart: tokens.spacingHorizontalXL },
-  refs: { display: 'flex', flexWrap: 'wrap', gap: tokens.spacingHorizontalXS, marginTop: tokens.spacingVerticalXS },
+  footer: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spacingHorizontalXS, marginTop: tokens.spacingVerticalXS },
+  viewInFile: { marginLeft: 'auto' },
 });
 
-/** One finding with what was found, why it matters and how to fix it. */
-export function SkillFindingDetail({ finding }: { finding: GroundedSkillFinding }) {
+/** Where a finding is, in words: "run.py · Line 12", "Missing a.json · referenced in SKILL.md", or "SKILL.md · Whole file". */
+function locationLabel(location?: SkillFindingLocation): string | undefined {
+  if (!location) return undefined;
+  const line = location.line !== undefined ? `, line ${location.line}` : '';
+  if (location.missingPath) return `Missing ${location.missingPath} · referenced in ${location.path}${line}`;
+  return `${location.path} · ${location.line !== undefined ? `Line ${location.line}` : 'Whole file'}`;
+}
+
+interface SkillFindingDetailProps {
+  finding: GroundedSkillFinding;
+  location?: SkillFindingLocation;
+  /** Opens the file in the skill content viewer at this finding. */
+  onViewInFile?: () => void;
+}
+
+/**
+ * One finding as a row that expands. The header has what an admin scans for (title, location, severity);
+ * the panel has the evidence, why it matters and how to fix it. Place it inside an Accordion.
+ */
+export function SkillFindingDetail({ finding, location, onViewInFile }: SkillFindingDetailProps) {
   const styles = useStyles();
   const severityClass = (styles as Record<string, string>)[finding.severity];
   const steps = [...(finding.fixSteps ?? [])].sort((a, b) => a.order - b.order);
+  const where = locationLabel(location);
   return (
-    <article className={mergeClasses(styles.card, severityClass)} aria-label={`${finding.title}, ${finding.severity}`}>
-      <div className={styles.head}>
-        <Body1Strong className={styles.title}>{finding.title}</Body1Strong>
-        <SeverityBadge severity={finding.severity} size="small" />
-      </div>
-      <div className={styles.metadata}>
-        {finding.resourcePath && <Caption1 className={styles.muted}>File: {finding.resourcePath}</Caption1>}
-        <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>
-      </div>
-
-      {finding.evidence && (
-        <>
-          <Caption1 className={styles.label}>Matched evidence</Caption1>
-          <pre className={styles.evidence}>{finding.evidence}</pre>
-        </>
-      )}
-      {finding.why && (
-        <>
-          <Caption1 className={styles.label}>Why it matters</Caption1>
-          <Body1>{finding.why}</Body1>
-        </>
-      )}
-      {(steps.length > 0 || finding.fix) && (
-        <>
-          <Caption1 className={styles.label}>How to fix</Caption1>
-          {steps.length > 0 ? (
-            <ol className={styles.steps}>
-              {steps.map((step) => <li key={step.order}><Body1>{step.action}</Body1></li>)}
-            </ol>
-          ) : (
-            <Body1>{finding.fix}</Body1>
+    <article className={mergeClasses(styles.row, severityClass)} aria-label={`${finding.title}, ${finding.severity}`}>
+      <AccordionItem value={finding.id}>
+        <AccordionHeader expandIconPosition="end" button={{ className: styles.headerButton }}>
+          <span className={styles.head}>
+            <span className={styles.headText}>
+              <Body1Strong>{finding.title}</Body1Strong>
+              <span className={styles.meta}>
+                {where && <Caption1>{where}</Caption1>}
+                <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>
+              </span>
+            </span>
+            <SeverityBadge severity={finding.severity} size="small" />
+          </span>
+        </AccordionHeader>
+        <AccordionPanel className={styles.panel}>
+          {finding.evidence && (
+            <>
+              <Caption1 className={styles.label}>Matched evidence</Caption1>
+              <pre className={styles.evidence}>{finding.evidence}</pre>
+            </>
           )}
-        </>
-      )}
-      {finding.referenceIds.length > 0 && (
-        <div className={styles.refs}>
-          {finding.referenceIds.map((ref) => (
-            <Badge key={ref} appearance="tint" color="brand" size="small">{ref}</Badge>
-          ))}
-        </div>
-      )}
+          {finding.why && (
+            <>
+              <Caption1 className={styles.label}>Why it matters</Caption1>
+              <Body1>{finding.why}</Body1>
+            </>
+          )}
+          {(steps.length > 0 || finding.fix) && (
+            <>
+              <Caption1 className={styles.label}>How to fix</Caption1>
+              {steps.length > 0 ? (
+                <ol className={styles.steps}>
+                  {steps.map((step) => <li key={step.order}><Body1>{step.action}</Body1></li>)}
+                </ol>
+              ) : (
+                <Body1>{finding.fix}</Body1>
+              )}
+            </>
+          )}
+          <div className={styles.footer}>
+            {finding.referenceIds.map((ref) => (
+              <Badge key={ref} appearance="tint" color="brand" size="small">{ref}</Badge>
+            ))}
+            {onViewInFile && location && (
+              <Button
+                className={styles.viewInFile}
+                appearance="subtle"
+                size="small"
+                icon={<DocumentSearchRegular />}
+                onClick={onViewInFile}
+                aria-label={`View in file: ${location.path}${location.line !== undefined ? `, line ${location.line}` : ''}`}
+              >
+                View in file
+              </Button>
+            )}
+          </div>
+        </AccordionPanel>
+      </AccordionItem>
     </article>
   );
 }
