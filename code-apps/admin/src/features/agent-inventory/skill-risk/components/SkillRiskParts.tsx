@@ -7,12 +7,14 @@ import {
   Body1Strong,
   Button,
   Caption1,
+  Link,
   makeStyles,
   mergeClasses,
   tokens,
 } from '@fluentui/react-components';
-import { DocumentSearchRegular } from '@fluentui/react-icons';
+import { DocumentRegular, DocumentSearchRegular, OpenRegular } from '@fluentui/react-icons';
 import type { GroundedSkillFinding } from '../scanner/contracts/Findings';
+import { REFERENCES, type ReferenceEntry } from '../scanner/contracts/references';
 import { SEVERITY_LABEL } from '../skillRiskLogic';
 import type { SkillFindingLocation } from '../skillRiskLogic';
 
@@ -42,6 +44,11 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
     boxShadow: `inset 0 0 0 ${tokens.strokeWidthThin} ${tokens.colorNeutralStroke3}`,
     overflowWrap: 'anywhere',
+  },
+  flush: {
+    borderRadius: 0,
+    boxShadow: 'none',
+    ':not(:last-child)': { borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}` },
   },
   critical: { borderLeftColor: tokens.colorPaletteRedBorderActive },
   high: { borderLeftColor: tokens.colorPaletteDarkOrangeBorderActive },
@@ -86,16 +93,46 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusMedium,
   },
   steps: { margin: 0, paddingInlineStart: tokens.spacingHorizontalXL },
+  refs: {
+    margin: 0,
+    padding: 0,
+    listStyle: 'none',
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusMedium,
+    overflow: 'hidden',
+  },
+  ref: {
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+    alignItems: 'center',
+    columnGap: tokens.spacingHorizontalS,
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
+    ':not(:last-child)': { borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}` },
+    ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover },
+  },
+  refIcon: { color: tokens.colorNeutralForeground3, fontSize: '16px' },
+  refText: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  refUrl: { color: tokens.colorNeutralForeground3, whiteSpace: 'nowrap' },
   footer: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spacingHorizontalXS, marginTop: tokens.spacingVerticalXS },
   viewInFile: { marginLeft: 'auto' },
 });
 
+/** The finding's references resolved against the curated catalogue; unknown ids are dropped. */
+function officialReferences(ids: readonly string[]): (ReferenceEntry & { id: string })[] {
+  const catalogue = REFERENCES as Record<string, ReferenceEntry>;
+  return [...new Set(ids)].filter((id) => id in catalogue).map((id) => ({ id, ...catalogue[id] }));
+}
+
 /** Where a finding is, in words: "run.py · Line 12", "Missing a.json · referenced in SKILL.md", or "SKILL.md · Whole file". */
-function locationLabel(location?: SkillFindingLocation): string | undefined {
+function locationLabel(location?: SkillFindingLocation, withFile = true): string | undefined {
   if (!location) return undefined;
-  const line = location.line !== undefined ? `, line ${location.line}` : '';
-  if (location.missingPath) return `Missing ${location.missingPath} · referenced in ${location.path}${line}`;
-  return `${location.path} · ${location.line !== undefined ? `Line ${location.line}` : 'Whole file'}`;
+  const line = location.line !== undefined ? `line ${location.line}` : undefined;
+  if (location.missingPath) {
+    const where = [withFile ? `referenced in ${location.path}` : 'referenced', line].filter(Boolean).join(', ');
+    return `Missing ${location.missingPath} · ${where}`;
+  }
+  const at = line ? `Line ${location.line}` : 'Whole file';
+  return withFile ? `${location.path} · ${at}` : at;
 }
 
 interface SkillFindingDetailProps {
@@ -103,19 +140,26 @@ interface SkillFindingDetailProps {
   location?: SkillFindingLocation;
   /** Opens the file in the skill content viewer at this finding. */
   onViewInFile?: () => void;
+  /** Row sits in a group: no box of its own, divider between rows. */
+  flush?: boolean;
+  /** Hide what the enclosing group already says. */
+  showSeverity?: boolean;
+  showFile?: boolean;
+  showRule?: boolean;
 }
 
 /**
  * One finding as a row that expands. The header has what an admin scans for (title, location, severity);
  * the panel has the evidence, why it matters and how to fix it. Place it inside an Accordion.
  */
-export function SkillFindingDetail({ finding, location, onViewInFile }: SkillFindingDetailProps) {
+export function SkillFindingDetail({ finding, location, onViewInFile, flush = false, showSeverity = true, showFile = true, showRule = true }: SkillFindingDetailProps) {
   const styles = useStyles();
   const severityClass = (styles as Record<string, string>)[finding.severity];
   const steps = [...(finding.fixSteps ?? [])].sort((a, b) => a.order - b.order);
-  const where = locationLabel(location);
+  const where = locationLabel(location, showFile);
+  const references = officialReferences(finding.referenceIds);
   return (
-    <article className={mergeClasses(styles.row, severityClass)} aria-label={`${finding.title}, ${finding.severity}`}>
+    <article className={mergeClasses(styles.row, flush && styles.flush, severityClass)} aria-label={`${finding.title}, ${finding.severity}`}>
       <AccordionItem value={finding.id}>
         <AccordionHeader expandIconPosition="end" button={{ className: styles.headerButton }}>
           <span className={styles.head}>
@@ -123,10 +167,10 @@ export function SkillFindingDetail({ finding, location, onViewInFile }: SkillFin
               <Body1Strong>{finding.title}</Body1Strong>
               <span className={styles.meta}>
                 {where && <Caption1>{where}</Caption1>}
-                <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>
+                {showRule && <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>}
               </span>
             </span>
-            <SeverityBadge severity={finding.severity} size="small" />
+            {showSeverity && <SeverityBadge severity={finding.severity} size="small" />}
           </span>
         </AccordionHeader>
         <AccordionPanel className={styles.panel}>
@@ -154,11 +198,27 @@ export function SkillFindingDetail({ finding, location, onViewInFile }: SkillFin
               )}
             </>
           )}
-          <div className={styles.footer}>
-            {finding.referenceIds.map((ref) => (
-              <Badge key={ref} appearance="tint" color="brand" size="small">{ref}</Badge>
-            ))}
-            {onViewInFile && location && (
+          {references.length > 0 && (
+            <>
+              <Caption1 className={styles.label}>{references.length === 1 ? 'Official reference' : 'Official references'}</Caption1>
+              <ul className={styles.refs}>
+                {references.map((ref) => (
+                  <li key={ref.id} className={styles.ref}>
+                    <DocumentRegular className={styles.refIcon} aria-hidden="true" />
+                    <span className={styles.refText}>
+                      <Link href={ref.url} target="_blank" rel="noopener noreferrer" title={ref.url}>
+                        {ref.title}
+                        <OpenRegular aria-label=" (opens in a new tab)" style={{ marginLeft: tokens.spacingHorizontalXXS, verticalAlign: 'middle' }} />
+                      </Link>
+                    </span>
+                    <Caption1 className={styles.refUrl}>{ref.source} · {new URL(ref.url).hostname.replace(/^www\./, '')}</Caption1>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {onViewInFile && location && (
+            <div className={styles.footer}>
               <Button
                 className={styles.viewInFile}
                 appearance="subtle"
@@ -169,8 +229,8 @@ export function SkillFindingDetail({ finding, location, onViewInFile }: SkillFin
               >
                 View in file
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </AccordionPanel>
       </AccordionItem>
     </article>

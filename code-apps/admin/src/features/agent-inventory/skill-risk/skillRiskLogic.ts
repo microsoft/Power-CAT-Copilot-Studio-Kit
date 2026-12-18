@@ -10,6 +10,8 @@
  */
 import type { GroundedSkillFinding } from './scanner/contracts/Findings';
 import { scanSkill } from './scanner/scanSkill';
+import { allSkillScannerRuleEntries } from './scanner/rules/skill-scanner.all';
+import { skillBundleIntegrityRuleEntries } from './scanner/rules/skill-bundle-integrity.rules';
 import type { GovernancePostureItem } from '../contracts/types';
 import { isRootSkillMd, normSkillPath } from './paths';
 import type { Skill } from './types';
@@ -280,6 +282,62 @@ export function findingLocations(files: SkillFileView[]): Map<string, SkillFindi
     }
   }
   return locations;
+}
+
+export type FindingGroupBy = 'severity' | 'rule' | 'file';
+
+export interface FindingGroup {
+  key: string;
+  label: string;
+  /** The rule id, for a check-type group. */
+  ruleId?: string;
+  findings: GroundedSkillFinding[];
+}
+
+let ruleTitles: Map<string, string> | undefined;
+
+/** The rule's own name, e.g. BND-02 "Every referenced resource exists in the bundle". */
+function ruleTitle(ruleId: string, findings: GroundedSkillFinding[]): string {
+  ruleTitles ??= new Map(
+    [...allSkillScannerRuleEntries, ...skillBundleIntegrityRuleEntries].map((entry) => [entry.rule.id, entry.rule.title]),
+  );
+  const known = ruleTitles.get(ruleId);
+  if (known) return known;
+  const titles = new Set(findings.map((finding) => finding.title));
+  return titles.size === 1 ? findings[0].title : ruleId;
+}
+
+const worst = (findings: GroundedSkillFinding[]) =>
+  Math.min(...findings.map((finding) => SEVERITY_ORDER[finding.severity] ?? SEVERITY_ORDER.info));
+
+/**
+ * Findings grouped for display, keeping their order inside each group.
+ * Severity groups run worst first; check-type and file groups run by their worst finding, then by size.
+ */
+export function groupFindings(
+  findings: GroundedSkillFinding[],
+  groupBy: FindingGroupBy,
+  locations: Map<string, SkillFindingLocation>,
+): FindingGroup[] {
+  const groups = new Map<string, GroundedSkillFinding[]>();
+  const keyOf = (finding: GroundedSkillFinding) => {
+    if (groupBy === 'severity') return finding.severity;
+    if (groupBy === 'rule') return finding.ruleId;
+    return locations.get(finding.id)?.path ?? '';
+  };
+  for (const finding of findings) {
+    const key = keyOf(finding);
+    groups.set(key, [...(groups.get(key) ?? []), finding]);
+  }
+  const result = [...groups].map(([key, items]): FindingGroup => {
+    if (groupBy === 'severity') return { key, label: SEVERITY_LABEL[key] ?? key, findings: items };
+    if (groupBy === 'rule') return { key, label: ruleTitle(key, items), ruleId: key, findings: items };
+    return { key: key || '(skill)', label: key || 'Whole skill', findings: items };
+  });
+  return result.sort((a, b) =>
+    groupBy === 'severity'
+      ? (SEVERITY_ORDER[a.key] ?? 9) - (SEVERITY_ORDER[b.key] ?? 9)
+      : worst(a.findings) - worst(b.findings) || b.findings.length - a.findings.length || a.label.localeCompare(b.label));
 }
 
 /** Every file of a skill, SKILL.md first, with its findings and flagged lines. */
