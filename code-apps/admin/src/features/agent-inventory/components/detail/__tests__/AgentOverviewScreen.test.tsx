@@ -183,6 +183,8 @@ describe('agent detail reference layout', () => {
     expect(disclosure.querySelectorAll('article')).toHaveLength(model.skillSecurity.skills[0].findings.length);
     expect(disclosure.textContent).toContain('Why it matters');
     expect(disclosure.textContent).toContain('How to fix');
+    expect(disclosure.textContent).toContain('Official reference');
+    expect(disclosure.querySelector('a[href^="https://"][target="_blank"]')).not.toBeNull();
     const contentTab = [...disclosure.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) => tabLabel(tab)?.startsWith('Skill content'));
     expect(contentTab).toBeDefined();
     await act(async () => contentTab!.click());

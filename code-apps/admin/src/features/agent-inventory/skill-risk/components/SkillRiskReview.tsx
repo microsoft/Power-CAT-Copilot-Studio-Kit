@@ -11,6 +11,8 @@ import {
   Caption1,
   Card,
   CounterBadge,
+  Dropdown,
+  Option,
   Subtitle2,
   Tab,
   TabList,
@@ -19,11 +21,11 @@ import {
   mergeClasses,
   tokens,
 } from '@fluentui/react-components';
-import { CheckmarkCircleRegular } from '@fluentui/react-icons';
+import { CheckmarkCircleRegular, ChevronRightRegular, DocumentRegular, ShieldTaskRegular } from '@fluentui/react-icons';
 import { SeverityBadge, SkillFindingDetail } from './SkillRiskParts';
 import { SkillFilesView } from './SkillFilesView';
-import { SEVERITY_LABEL, findingLocations, skillFiles } from '../skillRiskLogic';
-import type { SkillFindingLocation, SkillRiskEntry, SkillSecuritySummary } from '../skillRiskLogic';
+import { SEVERITY_LABEL, findingLocations, groupFindings, skillFiles } from '../skillRiskLogic';
+import type { FindingGroupBy, SkillFindingLocation, SkillRiskEntry, SkillSecuritySummary } from '../skillRiskLogic';
 
 const useStyles = makeStyles({
   root: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalL, width: '100%' },
@@ -126,14 +128,62 @@ const useStyles = makeStyles({
   tabCount: { marginLeft: tokens.spacingHorizontalXS },
   detailPanel: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
   toolbar: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spacingHorizontalXS },
-  toggleAll: { marginLeft: 'auto' },
-  findingList: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },
+  toolbarEnd: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, marginLeft: 'auto' },
+  groupBy: { minWidth: '140px' },
+  findingList: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
+  group: {
+    margin: 0,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusLarge,
+    overflow: 'hidden',
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  groupHeading: { margin: 0 },
+  groupHead: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalS,
+    width: '100%',
+    minWidth: 0,
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalM}`,
+    border: 'none',
+    backgroundColor: tokens.colorNeutralBackground2,
+    color: tokens.colorNeutralForeground1,
+    fontFamily: tokens.fontFamilyBase,
+    fontSize: tokens.fontSizeBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    lineHeight: tokens.lineHeightBase300,
+    textAlign: 'left',
+    cursor: 'pointer',
+    ':hover': { backgroundColor: tokens.colorNeutralBackground2Hover },
+    ':focus-visible': { outline: `${tokens.strokeWidthThick} solid ${tokens.colorStrokeFocus2}`, outlineOffset: `-${tokens.strokeWidthThick}` },
+  },
+  groupOpen: { borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}` },
+  chevron: { flexShrink: 0, color: tokens.colorNeutralForeground3, transitionProperty: 'transform', transitionDuration: tokens.durationFaster },
+  chevronOpen: { transform: 'rotate(90deg)' },
+  groupLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  groupRule: { fontFamily: tokens.fontFamilyMonospace, fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3, flexShrink: 0 },
+  groupCount: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalM,
+    marginLeft: 'auto',
+    flexShrink: 0,
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForeground3,
+  },
+  groupSev: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalXS },
+  groupSevCount: { color: tokens.colorNeutralForeground1, fontWeight: tokens.fontWeightSemibold },
+  groupIcon: { flexShrink: 0, fontSize: '16px', color: tokens.colorNeutralForeground3 },
+  groupDot: { width: '10px', height: '10px', borderRadius: tokens.borderRadiusCircular, flexShrink: 0 },
   clean: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, color: tokens.colorPaletteGreenForeground1 },
 });
 
 type SkillView = 'findings' | 'content';
 
 const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'info'];
+
+const GROUP_BY_LABEL: Record<FindingGroupBy, string> = { severity: 'Severity', rule: 'Check type', file: 'File' };
 
 /** Findings and Skill content (files) for one skill. */
 function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
@@ -150,9 +200,25 @@ function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
   );
   const severities = SEVERITY_ORDER.filter((severity) => findings.some((f) => f.severity === severity));
   const [severityFilter, setSeverityFilter] = useState<string>();
-  const shown = severityFilter ? sorted.filter((f) => f.severity === severityFilter) : sorted;
+  const shown = useMemo(
+    () => (severityFilter ? sorted.filter((f) => f.severity === severityFilter) : sorted),
+    [sorted, severityFilter],
+  );
   const [openItems, setOpenItems] = useState<string[]>(sorted.length > 0 ? [sorted[0].id] : []);
   const allOpen = shown.length > 0 && shown.every((f) => openItems.includes(f.id));
+  const [groupBy, setGroupBy] = useState<FindingGroupBy>('severity');
+  const groups = useMemo(() => groupFindings(shown, groupBy, locations), [shown, groupBy, locations]);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const toggleGroup = (key: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const changeGroupBy = (next: FindingGroupBy) => {
+    setGroupBy(next);
+    setCollapsed(new Set());
+  };
 
   const selectView = (next: SkillView) => {
     setTarget(undefined);
@@ -217,14 +283,27 @@ function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
                     {SEVERITY_LABEL[severity] ?? severity} ({findings.filter((f) => f.severity === severity).length})
                   </ToggleButton>
                 ))}
-                <Button
-                  className={styles.toggleAll}
-                  size="small"
-                  appearance="transparent"
-                  onClick={() => setOpenItems(allOpen ? [] : shown.map((f) => f.id))}
-                >
-                  {allOpen ? 'Collapse all' : 'Expand all'}
-                </Button>
+                <span className={styles.toolbarEnd}>
+                  <Caption1 id={`${id}-group-by`} className={styles.muted}>Group by</Caption1>
+                  <Dropdown
+                    className={styles.groupBy}
+                    size="small"
+                    aria-labelledby={`${id}-group-by`}
+                    value={GROUP_BY_LABEL[groupBy]}
+                    selectedOptions={[groupBy]}
+                    onOptionSelect={(_, data) => data.optionValue && changeGroupBy(data.optionValue as FindingGroupBy)}
+                  >
+                    {(Object.keys(GROUP_BY_LABEL) as FindingGroupBy[]).map((key) => (
+                      <Option key={key} value={key}>{GROUP_BY_LABEL[key]}</Option>
+                    ))}
+                  </Dropdown>
+                  <Button size="small" appearance="transparent" onClick={() => {
+                    setOpenItems(allOpen ? [] : shown.map((f) => f.id));
+                    if (!allOpen) setCollapsed(new Set());
+                  }}>
+                    {allOpen ? 'Collapse all' : 'Expand all'}
+                  </Button>
+                </span>
               </div>
               <Accordion
                 className={styles.findingList}
@@ -233,15 +312,61 @@ function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
                 openItems={openItems}
                 onToggle={(_, data) => setOpenItems(data.openItems.map(String))}
               >
-                {shown.map((finding) => {
-                  const location = locations.get(finding.id);
+                {groups.map((group) => {
+                  const open = !collapsed.has(group.key);
+                  const bodyId = `${id}-group-${group.key}`;
                   return (
-                    <SkillFindingDetail
-                      key={finding.id}
-                      finding={finding}
-                      location={location}
-                      onViewInFile={location ? () => viewInFile(location) : undefined}
-                    />
+                    <section key={group.key} className={styles.group} aria-label={`${group.label}, ${group.findings.length} findings`}>
+                      <h4 className={styles.groupHeading}>
+                        <button
+                          type="button"
+                          className={mergeClasses(styles.groupHead, open && styles.groupOpen)}
+                          aria-expanded={open}
+                          aria-controls={bodyId}
+                          onClick={() => toggleGroup(group.key)}
+                        >
+                          <ChevronRightRegular className={mergeClasses(styles.chevron, open && styles.chevronOpen)} aria-hidden="true" />
+                          {groupBy === 'severity' && (
+                            <span className={mergeClasses(styles.groupDot, (styles as Record<string, string>)[group.key])} aria-hidden="true" />
+                          )}
+                          {groupBy === 'file' && <DocumentRegular className={styles.groupIcon} aria-hidden="true" />}
+                          {groupBy === 'rule' && <ShieldTaskRegular className={styles.groupIcon} aria-hidden="true" />}
+                          <span className={styles.groupLabel} title={group.label}>{group.label}</span>
+                          {group.ruleId && <Caption1 className={styles.groupRule}>{group.ruleId}</Caption1>}
+                          <span className={styles.groupCount}>
+                            {groupBy === 'severity'
+                              ? <Caption1>{group.findings.length} {group.findings.length === 1 ? 'finding' : 'findings'}</Caption1>
+                              : SEVERITY_ORDER.map((severity) => {
+                                const count = group.findings.filter((f) => f.severity === severity).length;
+                                return count > 0 && (
+                                  <Caption1 key={severity} className={styles.groupSev} title={`${count} ${SEVERITY_LABEL[severity] ?? severity}`}>
+                                    <span className={mergeClasses(styles.dot, (styles as Record<string, string>)[severity])} aria-hidden="true" />
+                                    <span className={styles.groupSevCount}>{count}</span>
+                                    {SEVERITY_LABEL[severity] ?? severity}
+                                  </Caption1>
+                                );
+                              })}
+                          </span>
+                        </button>
+                      </h4>
+                      <div id={bodyId} hidden={!open}>
+                        {open && group.findings.map((finding) => {
+                          const location = locations.get(finding.id);
+                          return (
+                            <SkillFindingDetail
+                              key={finding.id}
+                              finding={finding}
+                              location={location}
+                              flush
+                              showSeverity={groupBy !== 'severity'}
+                              showFile={groupBy !== 'file'}
+                              showRule={groupBy !== 'rule'}
+                              onViewInFile={location ? () => viewInFile(location) : undefined}
+                            />
+                          );
+                        })}
+                      </div>
+                    </section>
                   );
                 })}
               </Accordion>

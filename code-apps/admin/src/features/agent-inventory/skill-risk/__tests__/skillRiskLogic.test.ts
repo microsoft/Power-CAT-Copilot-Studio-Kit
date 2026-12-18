@@ -4,9 +4,11 @@ import { assessAgentSkillRisk, compareSkillRisk, skillRiskText } from '../agentS
 import {
   analyzeSkillSecurity,
   findingLocations,
+  groupFindings,
   highest,
   hasCheckedSkills,
   parseSkills,
+  SEVERITY_ORDER,
   skillFiles,
   skillSecurityGovernanceItem,
 } from '../skillRiskLogic';
@@ -227,6 +229,29 @@ describe('deterministic skill checks', () => {
     const missing = files[0].findings.find((f) => f.ruleId === 'BND-02')!;
     const location = findingLocations(files).get(missing.id);
     expect(location).toEqual({ path: 'SKILL.md', line: 6, missingPath: 'scripts/missing.py' });
+  });
+
+  it('groups findings by severity, check type and file', () => {
+    const broken = {
+      Name: 'broken', Description: '', HasPackage: true,
+      Content: `<!-- bic:bundle=abc -->\n${frontmatter('broken')}Run scripts/one.py, then scripts/two.py.`,
+      Package: [{ Name: './scripts/run.py', Encoding: 'text', Content: 'import os\nos.system(cmd)' }],
+    };
+    const [entry] = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: skillsJson([broken]) }).riskySkills;
+    const locations = findingLocations(skillFiles(entry));
+
+    const bySeverity = groupFindings(entry.findings, 'severity', locations);
+    const order = bySeverity.map((group) => SEVERITY_ORDER[group.key]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+
+    // Both missing files share one check-type group, named after the rule rather than one file.
+    const missing = groupFindings(entry.findings, 'rule', locations).find((group) => group.ruleId === 'BND-02')!;
+    expect(missing.findings).toHaveLength(2);
+    expect(missing.label).toBe('Every referenced resource exists in the bundle');
+
+    const byFile = groupFindings(entry.findings, 'file', locations);
+    expect(byFile.map((group) => group.key).sort()).toEqual(['SKILL.md', 'scripts/run.py']);
+    expect(byFile.flatMap((group) => group.findings)).toHaveLength(entry.findings.length);
   });
 
   it('flags capabilities the skill invokes that the agent does not have (SKL-15)', () => {
