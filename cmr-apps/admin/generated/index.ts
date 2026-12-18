@@ -7,9 +7,15 @@
 export * as BotsModel from './models/BotsModel';
 export * as CommonModels from './models/CommonModels';
 export * as MicrosoftDataverseModel from './models/MicrosoftDataverseModel';
+export * as Office365UsersModel from './models/Office365UsersModel';
 export * as PowerAppsforMakersModel from './models/PowerAppsforMakersModel';
+export * as PowerPlatformforAdminsModel from './models/PowerPlatformforAdminsModel';
+export * as PowerPlatformforAdminsV2Model from './models/PowerPlatformforAdminsV2Model';
 
 // Services
 export * from './services/BotsService';
 export * from './services/MicrosoftDataverseService';
+export * from './services/Office365UsersService';
 export * from './services/PowerAppsforMakersService';
+export * from './services/PowerPlatformforAdminsService';
+export * from './services/PowerPlatformforAdminsV2Service';

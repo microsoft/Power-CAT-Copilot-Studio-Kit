@@ -20,8 +20,8 @@ export default defineConfig([
     },
   },
   {
-    // Same levels as code-apps/admin, where the Agent Debugger comes from. These patterns need runtime changes.
-    files: ['src/features/agent-debugger/**/*.{ts,tsx}'],
+    // Same levels as code-apps/admin, where these features come from. These patterns need runtime changes.
+    files: ['src/features/agent-debugger/**/*.{ts,tsx}', 'src/features/agent-inventory/**/*.{ts,tsx}'],
     rules: {
       'react-hooks/immutability': 'warn',
       'react-hooks/preserve-manual-memoization': 'warn',

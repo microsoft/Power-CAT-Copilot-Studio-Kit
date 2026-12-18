@@ -17,6 +17,8 @@ export default defineConfig({
       'src/features/agent-debugger/agent-analysis/__tests__/ui.test.tsx',
       'src/features/agent-debugger/agent-analysis/__tests__/scan-start.test.tsx',
       'src/features/agent-debugger/agent-analysis/__tests__/environments.test.ts',
+      'src/features/agent-inventory/**/__tests__/*.test.{ts,tsx}',
+      'src/shared/services/__tests__/*.test.ts',
     ],
     environment: 'node',
   },

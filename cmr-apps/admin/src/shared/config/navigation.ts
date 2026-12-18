@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 import type { NavigationConfig } from '../types/navigation';
-import { BrainSparkle20Regular, BrainSparkle20Filled } from '@fluentui/react-icons';
+import { BrainSparkle20Regular, BrainSparkle20Filled, Grid20Regular, Grid20Filled } from '@fluentui/react-icons';
 
 export const navigationConfig: NavigationConfig = {
   sections: [
@@ -8,6 +8,14 @@ export const navigationConfig: NavigationConfig = {
       id: 'administration',
       label: 'Administration',
       routes: [
+        {
+          path: '/agent-inventory/*',
+          label: 'Agent Inventory',
+          iconRegular: Grid20Regular,
+          iconFilled: Grid20Filled,
+          section: 'administration',
+          component: lazy(() => import('../../features/agent-inventory/AgentInventoryPage')),
+        },
         {
           path: '/agent-debugger',
           label: 'Agent Debugger',
