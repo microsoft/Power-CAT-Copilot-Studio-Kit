@@ -162,7 +162,6 @@ const useStyles = makeStyles({
   chevron: { flexShrink: 0, color: tokens.colorNeutralForeground3, transitionProperty: 'transform', transitionDuration: tokens.durationFaster },
   chevronOpen: { transform: 'rotate(90deg)' },
   groupLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  groupRule: { fontFamily: tokens.fontFamilyMonospace, fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3, flexShrink: 0 },
   groupCount: {
     display: 'flex',
     alignItems: 'center',
@@ -332,7 +331,6 @@ function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
                           {groupBy === 'file' && <DocumentRegular className={styles.groupIcon} aria-hidden="true" />}
                           {groupBy === 'rule' && <ShieldTaskRegular className={styles.groupIcon} aria-hidden="true" />}
                           <span className={styles.groupLabel} title={group.label}>{group.label}</span>
-                          {group.ruleId && <Caption1 className={styles.groupRule}>{group.ruleId}</Caption1>}
                           <span className={styles.groupCount}>
                             {groupBy === 'severity'
                               ? <Caption1>{group.findings.length} {group.findings.length === 1 ? 'finding' : 'findings'}</Caption1>
@@ -360,7 +358,6 @@ function SkillDetails({ entry }: { entry: SkillRiskEntry }) {
                               flush
                               showSeverity={groupBy !== 'severity'}
                               showFile={groupBy !== 'file'}
-                              showRule={groupBy !== 'rule'}
                               onViewInFile={location ? () => viewInFile(location) : undefined}
                             />
                           );

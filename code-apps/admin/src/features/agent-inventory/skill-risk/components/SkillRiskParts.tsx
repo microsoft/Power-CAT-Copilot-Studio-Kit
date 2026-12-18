@@ -70,7 +70,6 @@ const useStyles = makeStyles({
   },
   headText: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXS, minWidth: 0 },
   meta: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: tokens.spacingHorizontalM, color: tokens.colorNeutralForeground3 },
-  rule: { fontFamily: tokens.fontFamilyMonospace },
   panel: {
     display: 'flex',
     flexDirection: 'column',
@@ -145,14 +144,13 @@ interface SkillFindingDetailProps {
   /** Hide what the enclosing group already says. */
   showSeverity?: boolean;
   showFile?: boolean;
-  showRule?: boolean;
 }
 
 /**
  * One finding as a row that expands. The header has what an admin scans for (title, location, severity);
  * the panel has the evidence, why it matters and how to fix it. Place it inside an Accordion.
  */
-export function SkillFindingDetail({ finding, location, onViewInFile, flush = false, showSeverity = true, showFile = true, showRule = true }: SkillFindingDetailProps) {
+export function SkillFindingDetail({ finding, location, onViewInFile, flush = false, showSeverity = true, showFile = true }: SkillFindingDetailProps) {
   const styles = useStyles();
   const severityClass = (styles as Record<string, string>)[finding.severity];
   const steps = [...(finding.fixSteps ?? [])].sort((a, b) => a.order - b.order);
@@ -167,7 +165,6 @@ export function SkillFindingDetail({ finding, location, onViewInFile, flush = fa
               <Body1Strong>{finding.title}</Body1Strong>
               <span className={styles.meta}>
                 {where && <Caption1>{where}</Caption1>}
-                {showRule && <Caption1 className={styles.rule}>{finding.ruleId}</Caption1>}
               </span>
             </span>
             {showSeverity && <SeverityBadge severity={finding.severity} size="small" />}
