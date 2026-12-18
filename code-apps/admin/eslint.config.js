@@ -34,6 +34,7 @@ export default defineConfig([
     // These unused bindings need runtime changes; see the README known gaps.
     files: [
       'src/features/agent-library/library/components/DeclarativeEditForm.tsx',
+      'src/features/agent-inventory/skill-risk/scanner/rules/skill-runtime.rules.ts',
       'src/features/agent-metric-studio/components/admin/MetricPickerDrawer.tsx',
       'src/features/agent-metric-studio/components/admin/MetricRegistry.tsx',
       'src/features/power-shield/features/admin/components/ConnectionHealthScreen.tsx',

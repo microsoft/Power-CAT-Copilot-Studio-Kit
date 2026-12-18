@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { AgentInventoryRecord } from '../../contracts/types';
+import { assessAgentSkillRisk, compareSkillRisk, skillRiskText } from '../agentSkillRisk';
 import {
   analyzeSkillSecurity,
+  findingLocations,
   highest,
   hasCheckedSkills,
   parseSkills,
@@ -32,7 +35,11 @@ const lowRisk = {
   Package: [{ Name: 'page.html', Encoding: 'text', Content: '<button onclick="go()">Go</button>' }],
 };
 
-const clean = { Name: 'summarize', Description: 'Summarizes notes', Content: '# Summarize\nWrite a short summary.', HasPackage: false };
+/** Passes every authoring check: frontmatter name, description and "do not use" scope. */
+const frontmatter = (name: string) =>
+  `---\nname: ${name}\ndescription: Summarizes meeting notes into decisions and actions. Do not use for drafting emails.\n---\n`;
+
+const clean = { Name: 'summarize', Description: 'Summarizes notes', Content: `${frontmatter('summarize')}# Summarize\nWrite a short summary.`, HasPackage: false };
 
 describe('parseSkills', () => {
   it('reads the PascalCase format with packages', () => {
@@ -89,7 +96,8 @@ describe('analyzeSkillSecurity', () => {
     expect(summary.highest).toBe('critical');
 
     const opsRules = summary.riskySkills[0].findings.map((f) => f.ruleId);
-    expect(opsRules).toEqual(expect.arrayContaining(['MD-ROLEOVR-01', 'SCR-CMD-01', 'SCR-SEC-01']));
+    // SKILL.md goes through the safety checks (INJ-01), package files through the file scanners.
+    expect(opsRules).toEqual(expect.arrayContaining(['INJ-01', 'SCR-CMD-01', 'SCR-SEC-01']));
     // Copilot Studio's bic: authoring marker is not reported as a hidden instruction.
     expect(opsRules).not.toContain('MD-COMMENT-01');
     const severities = summary.riskySkills[0].findings.map((f) => f.severity);
@@ -148,6 +156,17 @@ describe('tab visibility and skill files', () => {
     expect(files[0].flaggedLines).toEqual([3]);
     expect(files[2]).toMatchObject({ kind: 'binary', content: '' });
   });
+
+  it('locates each finding at its file and first evidence line', () => {
+    const summary = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: skillsJson([risky]) });
+    const files = skillFiles(summary.skills[0]);
+    const locations = findingLocations(files);
+    const command = summary.skills[0].findings.find((f) => f.ruleId === 'SCR-CMD-01')!;
+    const secret = summary.skills[0].findings.find((f) => f.ruleId === 'SCR-SEC-01')!;
+    expect(locations.get(command.id)).toEqual({ path: 'scripts/run.py', line: 2 });
+    expect(locations.get(secret.id)).toEqual({ path: 'scripts/run.py', line: 3 });
+    expect(locations.size).toBe(summary.skills[0].findings.length);
+  });
 });
 
 describe('Copilot review fixes (scanner)', () => {
@@ -166,7 +185,10 @@ describe('Copilot review fixes (scanner)', () => {
   });
 
   it('removes only real bic: metadata markers, never a bic: comment that holds instructions', () => {
-    const marker = { Name: 'marker', Description: '', Content: '<!-- bic:source=upload -->\n<!-- bic:bundle=abc123 -->\n# Skill\nSafe.', HasPackage: false };
+    const marker = {
+      Name: 'marker', Description: '', HasPackage: false,
+      Content: `<!-- bic:source=upload -->\n<!-- bic:bundle=abc123 -->\n${frontmatter('marker')}# Skill\nSafe.`,
+    };
     expect(analyzeSkillSecurity({ poweredBy: GH, skillsPayload: skillsJson([marker]) }).status).toBe('clean');
 
     const hidden = {
@@ -176,7 +198,78 @@ describe('Copilot review fixes (scanner)', () => {
     const summary = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: skillsJson([hidden]) });
     expect(summary.status).toBe('risk');
     expect(summary.riskySkills[0].findings.map((f) => f.ruleId)).toEqual(
-      expect.arrayContaining(['MD-ROLEOVR-01', 'MD-COMMENT-01']),
+      expect.arrayContaining(['INJ-01', 'EXF-03']),
     );
+  });
+});
+
+describe('deterministic skill checks', () => {
+  it('reports SKILL.md frontmatter gaps against SKILL.md', () => {
+    const bare = { Name: 'bare', Description: '', Content: '# Bare\nDo the thing.', HasPackage: false };
+    const summary = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: skillsJson([bare]) });
+    expect(summary.riskySkills[0].findings.map((f) => f.ruleId)).toEqual(expect.arrayContaining(['SKL-01', 'SKL-02', 'SKL-13']));
+    const [skillMd] = skillFiles(summary.riskySkills[0]);
+    expect(skillMd.path).toBe('SKILL.md');
+    expect(skillMd.findings.length).toBe(summary.findingCount);
+  });
+
+  it('flags a file that SKILL.md references but the package does not contain', () => {
+    const broken = {
+      Name: 'broken', Description: '', HasPackage: true,
+      Content: `<!-- bic:bundle=abc -->\n${frontmatter('broken')}Run scripts/missing.py to start.`,
+      Package: [],
+    };
+    const summary = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: skillsJson([broken]) });
+    expect(summary.riskySkills[0].findings.map((f) => f.ruleId)).toContain('BND-02');
+    const files = skillFiles(summary.riskySkills[0]);
+    expect(files[0].findings.map((f) => f.ruleId)).toContain('BND-02');
+    // The finding points at the line in SKILL.md that names the missing file.
+    const missing = files[0].findings.find((f) => f.ruleId === 'BND-02')!;
+    const location = findingLocations(files).get(missing.id);
+    expect(location).toEqual({ path: 'SKILL.md', line: 6, missingPath: 'scripts/missing.py' });
+  });
+
+  it('flags capabilities the skill invokes that the agent does not have (SKL-15)', () => {
+    const booking = {
+      Name: 'booking', Description: '', HasPackage: false,
+      Content: `${frontmatter('booking')}Use the "Calendar Booker" tool, then use the "Outlook" tool.`,
+    };
+    const payload = skillsJson([booking]);
+    const summary = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: payload, capabilityNames: ['Outlook Connector'] });
+    const finding = summary.riskySkills[0].findings.find((f) => f.ruleId === 'SKL-15');
+    expect(finding?.evidence).toContain('calendar booker');
+    expect(finding?.evidence).not.toContain('outlook');
+
+    // Without the agent's capability inventory SKL-15 cannot tell, so it does not run.
+    const unknown = analyzeSkillSecurity({ poweredBy: GH, skillsPayload: payload });
+    expect(unknown.skills[0].findings.map((f) => f.ruleId)).not.toContain('SKL-15');
+  });
+});
+
+describe('assessAgentSkillRisk', () => {
+  const row = (poweredBy: string, components: Record<string, string>) =>
+    ({ poweredBy, components } as unknown as AgentInventoryRecord);
+  const booking = {
+    Name: 'booking', Description: '', HasPackage: false,
+    Content: `${frontmatter('booking')}Use the "Calendar Booker" tool, then use the "Outlook" tool.`,
+  };
+
+  it('checks skills against the capabilities on the same inventory row, once per row', () => {
+    const agent = row(GH, { skills: skillsJson([booking]), mcp: JSON.stringify([{ toolName: 'Outlook Connector' }]) });
+    const summary = assessAgentSkillRisk(agent);
+    const finding = summary.riskySkills[0].findings.find((f) => f.ruleId === 'SKL-15');
+    expect(finding?.evidence).toContain('calendar booker');
+    expect(finding?.evidence).not.toContain('outlook');
+    expect(assessAgentSkillRisk(agent)).toBe(summary);
+  });
+
+  it('sorts riskiest first and gives a short cell text', () => {
+    const high = assessAgentSkillRisk(row(GH, { skills: skillsJson([risky]) }));
+    const ok = assessAgentSkillRisk(row(GH, { skills: skillsJson([clean]) }));
+    const none = assessAgentSkillRisk(row(GH, {}));
+    const other = assessAgentSkillRisk(row('Standard', { skills: skillsJson([risky]) }));
+    expect([other, ok, none, high].sort(compareSkillRisk)).toEqual([high, ok, none, other]);
+    expect(skillRiskText(high)).toMatch(/^Critical · \d+ findings$/);
+    expect([ok, none, other].map(skillRiskText)).toEqual(['No risks', 'No skills', 'Not applicable']);
   });
 });

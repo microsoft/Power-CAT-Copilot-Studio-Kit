@@ -1,4 +1,4 @@
-/** Skill shape read from the Agent Details `cat_skills` JSON. The ART scanner (art/scanSkill) uses it as is. */
+/** Skill shape read from the Agent Details `cat_skills` JSON. The scanner (scanner/scanSkill) uses it as is. */
 export interface SkillPackageFile {
   name: string;
   encoding?: string;

@@ -13,12 +13,8 @@
  * (no truncation) and is used by the persistence layer for non-evidence text
  * fields (rationale, summary, purpose statements) that must not be shortened.
  */
-// Ported from Agent Review Tool (CopilotStudioKitMakers):
-//   src/features/agent-review-tool/services/skill/resourceScanners.ts
-// Only the three import paths below were changed. Keep the rest identical to
-// the ART source so the two can be compared and kept in sync.
-import type { GroundedSkillFinding, SkillFindingSeverity } from "./contracts";
-import type { SkillBundleResource } from "./contracts";
+import type { GroundedSkillFinding, SkillFindingSeverity } from "../contracts/Findings";
+import type { SkillBundleResource } from "../contracts/SkillBundle";
 import { createRegisteredFinding, getRule } from "./skillRuleRegistry";
 
 /**

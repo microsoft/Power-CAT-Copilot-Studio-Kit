@@ -32,8 +32,7 @@ import type { ActionCompletionSummary } from '../services/actionCompletionServic
 import { AgentOverviewTab } from '../components/detail/AgentOverviewTab';
 import { AgentUsageTab } from '../components/detail/AgentUsageTab';
 import { AgentMetadataTab } from '../components/detail/AgentMetadataTab';
-import { AgentSkillRiskTab } from '../components/detail/AgentSkillRiskTab';
-import { hasCheckedSkills } from '../skill-risk/skillRiskLogic';
+import { SkillRiskReview, hasCheckedSkills } from '../skill-risk';
 
 const ComponentsTab = lazy(() => import('../components/detail/ComponentsTab'));
 
@@ -193,7 +192,7 @@ export default function AgentOverviewScreen() {
   } else if (activeTab === 'metadata') {
     tabContent = <AgentMetadataTab rows={model.metadata} />;
   } else if (activeTab === 'skillRisk') {
-    tabContent = <AgentSkillRiskTab summary={model.skillSecurity} />;
+    tabContent = <SkillRiskReview summary={model.skillSecurity} />;
   } else {
     tabContent = (
       <AgentOverviewTab
@@ -261,12 +260,12 @@ export default function AgentOverviewScreen() {
             {showUsage && (
               <Tab icon={<ChartMultipleRegular />} value="usage">Usage</Tab>
             )}
+            <Tab icon={<DocumentBulletListRegular />} value="metadata">Metadata</Tab>
             {showSkillRisk && (
               <Tab icon={skillRiskFlagged ? <ShieldErrorRegular /> : <ShieldRegular />} value="skillRisk">
                 Skill risk review
               </Tab>
             )}
-            <Tab icon={<DocumentBulletListRegular />} value="metadata">Metadata</Tab>
           </TabList>
         </nav>
         <div className={styles.content}>{tabContent}</div>

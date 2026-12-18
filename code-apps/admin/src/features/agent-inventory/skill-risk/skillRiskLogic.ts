@@ -2,14 +2,14 @@
  * Skill security check, run in the app when an agent's detail page opens.
  *
  * Applies only to Microsoft Copilot (formerly GitHub Copilot) agents that have skills. Each skill (SKILL.md plus
- * its package files) goes through the Agent Review Tool deterministic scanner
- * (art/scanSkill). No flow, no Dataverse writes and no AI call: the result is
- * computed from the Agent Details record already loaded for the page.
+ * its package files) goes through the deterministic checks in ./scanner: SKILL.md frontmatter and safety, bundle
+ * integrity, file scanners and SKL-15. No flow, no Dataverse writes and no AI call: the result is computed from
+ * the Agent Details record. For an inventory row, use `assessAgentSkillRisk(agent)` from ./agentSkillRisk.
  *
  * Pure functions: no React and no Dataverse, so they are unit-tested.
  */
-import type { GroundedSkillFinding } from './art/contracts';
-import { scanSkill } from './art/scanSkill';
+import type { GroundedSkillFinding } from './scanner/contracts/Findings';
+import { scanSkill } from './scanner/scanSkill';
 import type { GovernancePostureItem } from '../contracts/types';
 import { isRootSkillMd, normSkillPath } from './paths';
 import type { Skill } from './types';
@@ -118,6 +118,8 @@ export interface SkillSecuritySummary {
 export interface SkillSecurityInput {
   poweredBy?: string;
   skillsPayload?: string;
+  /** Names of the agent's tools, skills, connected agents and knowledge sources, for SKL-15. */
+  capabilityNames?: readonly string[];
 }
 
 /**
@@ -127,16 +129,16 @@ export interface SkillSecurityInput {
 export const isSkillCheckedAgent = (poweredBy?: string) => poweredBy === 'Microsoft Copilot' || poweredBy === 'GitHub Copilot';
 
 /** Scans one skill; a scanner failure on one skill never breaks the page. */
-function scanOne(skill: Skill): GroundedSkillFinding[] {
+function scanOne(skill: Skill, capabilityNames?: readonly string[]): GroundedSkillFinding[] {
   try {
-    return scanSkill(skill);
+    return scanSkill(skill, { capabilityNames });
   } catch (err) {
     console.warn(`[SkillSecurity] Could not scan skill ${skill.Name}`, err);
     return [];
   }
 }
 
-export function analyzeSkillSecurity({ poweredBy, skillsPayload }: SkillSecurityInput): SkillSecuritySummary {
+export function analyzeSkillSecurity({ poweredBy, skillsPayload, capabilityNames }: SkillSecurityInput): SkillSecuritySummary {
   const empty = { skillsChecked: 0, skills: [], riskySkills: [], findingCount: 0 };
   if (!isSkillCheckedAgent(poweredBy)) return { status: 'not-applicable', ...empty };
 
@@ -147,7 +149,7 @@ export function analyzeSkillSecurity({ poweredBy, skillsPayload }: SkillSecurity
   const riskySkills: SkillRiskEntry[] = [];
   const cleanSkills: SkillRiskEntry[] = [];
   for (const skill of skills) {
-    const findings = scanOne(skill)
+    const findings = scanOne(skill, capabilityNames)
       .filter((f) => f.severity !== 'info')
       .sort((a, b) => rank(a.severity) - rank(b.severity));
     if (findings.length > 0) riskySkills.push({ skill, findings, highest: findings[0].severity });
@@ -227,23 +229,74 @@ function evidenceProbe(evidence: string): string {
   return firstLine.split('[REDACTED]')[0].split('[URL-REDACTED]')[0].replace(/\.\.\.$/, '').trim().slice(0, 60);
 }
 
-function flaggedLinesFor(content: string, findings: GroundedSkillFinding[]): number[] {
+function linesContaining(lines: string[], probe: string): number[] {
+  if (probe.length < 3) return [];
+  const matches: number[] = [];
+  lines.forEach((line, i) => {
+    if (line.includes(probe)) matches.push(i + 1);
+  });
+  return matches;
+}
+
+/** The file another file references but the package does not contain (BND: missing resource). */
+function missingResourceOf(finding: GroundedSkillFinding, filePath: string): string | undefined {
+  const resource = normPath(finding.resourcePath ?? '');
+  return resource && resource !== filePath ? resource : undefined;
+}
+
+function linesForFinding(lines: string[], finding: GroundedSkillFinding, filePath: string): number[] {
+  const byEvidence = linesContaining(lines, evidenceProbe(finding.evidence ?? ''));
+  if (byEvidence.length > 0) return byEvidence;
+  // A missing-file finding sits where the file is mentioned.
+  const missing = missingResourceOf(finding, filePath);
+  return missing ? linesContaining(lines, missing.split('/').pop() ?? missing) : [];
+}
+
+function flaggedLinesFor(content: string, findings: GroundedSkillFinding[], filePath: string): number[] {
   const lines = content.split('\n');
-  const flagged = new Set<number>();
-  for (const finding of findings) {
-    const probe = evidenceProbe(finding.evidence ?? '');
-    if (probe.length < 3) continue;
-    lines.forEach((line, i) => {
-      if (line.includes(probe)) flagged.add(i + 1);
-    });
-  }
+  const flagged = new Set(findings.flatMap((finding) => linesForFinding(lines, finding, filePath)));
   return [...flagged].sort((a, b) => a - b);
+}
+
+export interface SkillFindingLocation {
+  path: string;
+  /** First 1-based line that contains the finding's evidence, when it can be found. */
+  line?: number;
+  /** Set when the finding is about a file that `path` references but the package does not contain. */
+  missingPath?: string;
+}
+
+/** Where each finding sits in the skill's files, keyed by finding id. */
+export function findingLocations(files: SkillFileView[]): Map<string, SkillFindingLocation> {
+  const locations = new Map<string, SkillFindingLocation>();
+  for (const file of files) {
+    const lines = file.kind === 'text' ? file.content.split('\n') : [];
+    for (const finding of file.findings) {
+      locations.set(finding.id, {
+        path: file.path,
+        line: linesForFinding(lines, finding, file.path)[0],
+        missingPath: missingResourceOf(finding, file.path),
+      });
+    }
+  }
+  return locations;
 }
 
 /** Every file of a skill, SKILL.md first, with its findings and flagged lines. */
 export function skillFiles(entry: SkillRiskEntry): SkillFileView[] {
   const { skill, findings } = entry;
-  const forPath = (path: string) => findings.filter((f) => normPath(f.resourcePath ?? '') === path);
+  const filePaths = new Set(
+    (skill.package ?? []).map((file) => normPath(file.name ?? '')).filter((path) => path && !isRootSkillMd(path)),
+  );
+  // A finding belongs to its file; otherwise to the file that references it (BND: missing files);
+  // otherwise to SKILL.md (frontmatter, safety and capability checks).
+  const fileFor = (finding: GroundedSkillFinding) => {
+    const resource = normPath(finding.resourcePath ?? '');
+    if (filePaths.has(resource)) return resource;
+    const referencedIn = normPath((finding as { referencedIn?: string }).referencedIn ?? '');
+    return filePaths.has(referencedIn) ? referencedIn : 'SKILL.md';
+  };
+  const forPath = (path: string) => findings.filter((f) => fileFor(f) === path);
   const files: SkillFileView[] = [];
 
   if (skill.content) {
@@ -254,7 +307,7 @@ export function skillFiles(entry: SkillRiskEntry): SkillFileView[] {
       sizeBytes: byteSize(skill.content, false),
       content: skill.content,
       findings: own,
-      flaggedLines: flaggedLinesFor(skill.content, own),
+      flaggedLines: flaggedLinesFor(skill.content, own, 'SKILL.md'),
     });
   }
   for (const file of skill.package ?? []) {
@@ -271,7 +324,7 @@ export function skillFiles(entry: SkillRiskEntry): SkillFileView[] {
       sizeBytes: byteSize(content, kind === 'binary'),
       content: kind === 'text' ? content : '',
       findings: own,
-      flaggedLines: kind === 'text' ? flaggedLinesFor(content, own) : [],
+      flaggedLines: kind === 'text' ? flaggedLinesFor(content, own, path) : [],
     });
   }
   return files;

@@ -79,6 +79,10 @@ function withSkills(contents: string[]) {
   }, [{ id: 'usage-one', billedCredits: 10, nonBilledCredits: 0 }]);
 }
 
+/** SKILL.md frontmatter that passes the skill authoring checks. */
+const frontmatter = (name: string) =>
+  `---\nname: ${name}\ndescription: Summarizes notes into decisions and actions. Do not use for drafting emails.\n---\n`;
+
 async function mount() {
   await act(async () => root.render(<MemoryRouter><AgentOverviewScreen /></MemoryRouter>));
 }
@@ -124,7 +128,7 @@ describe('agent detail reference layout', () => {
   });
 
   it('keeps the overview and skill review inside the centered, padded content region', async () => {
-    withSkills(['# Summarize\nWrite a short summary.']);
+    withSkills([`${frontmatter('summarize')}# Summarize\nWrite a short summary.`]);
     await mount();
     for (const label of ['Overview', 'Skill risk review', 'Metadata']) {
       const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => tabLabel(item) === label)!;
@@ -163,7 +167,7 @@ describe('agent detail reference layout', () => {
     expect(posture?.textContent).toContain(`${count} ${count === 1 ? 'skill' : 'skills'} flagged`);
     expect(host.textContent).not.toContain('Skill risk found');
     expect([...host.querySelectorAll('[role="tab"]')].map(tabLabel)).toEqual([
-      'Overview', 'Components', 'Usage', 'Skill risk review', 'Metadata',
+      'Overview', 'Components', 'Usage', 'Metadata', 'Skill risk review',
     ]);
     const viewDetails = [...posture!.querySelectorAll('button')].find((button) => button.textContent === 'View details');
     expect(viewDetails).toBeDefined();
@@ -173,10 +177,9 @@ describe('agent detail reference layout', () => {
     expect(host.textContent).not.toContain('Skill risk found');
     const skillCards = host.querySelectorAll('.fui-Card[aria-label]');
     expect(skillCards).toHaveLength(count);
-    const visibleFindings = [...host.querySelectorAll('article')].filter((finding) => !finding.closest('details'));
-    expect(visibleFindings).toHaveLength(0);
-    const disclosure = skillCards[0].querySelector('details')!;
-    disclosure.open = true;
+    // Flagged skills open their review straight away.
+    const disclosure = skillCards[0];
+    expect(disclosure.querySelector('.fui-AccordionHeader__button')?.getAttribute('aria-expanded')).toBe('true');
     expect(disclosure.querySelectorAll('article')).toHaveLength(model.skillSecurity.skills[0].findings.length);
     expect(disclosure.textContent).toContain('Why it matters');
     expect(disclosure.textContent).toContain('How to fix');
@@ -194,7 +197,7 @@ describe('agent detail reference layout', () => {
   });
 
   it('keeps skill review available for clean skills without a warning', async () => {
-    withSkills(['# Summarize\nWrite a short summary.']);
+    withSkills([`${frontmatter('summarize')}# Summarize\nWrite a short summary.`]);
     await mount();
     expect([...host.querySelectorAll('[role="tab"]')].some((tab) => tabLabel(tab) === 'Skill risk review')).toBe(true);
     expect(host.textContent).not.toContain('skill flagged');
@@ -213,7 +216,7 @@ describe('agent detail reference layout', () => {
       ...agent,
       components: { skills: JSON.stringify([{
         Name: 'Documentation',
-        Content: '# Document\nSummarize the solution.',
+        Content: `${frontmatter('documentation')}# Document\nWhen asked for documentation, run ${path} to summarize the solution.`,
         HasPackage: true,
         Package: [{ Name: path, Encoding: 'text', Content: 'print("Example documentation")' }],
       }]) },
@@ -221,8 +224,10 @@ describe('agent detail reference layout', () => {
     await mount();
     const skillTab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) => tabLabel(tab) === 'Skill risk review')!;
     await act(async () => skillTab.click());
-    const disclosure = host.querySelector('details')!;
-    disclosure.open = true;
+    const disclosure = host.querySelector('.fui-Card[aria-label="Documentation"]')!;
+    const header = disclosure.querySelector<HTMLButtonElement>('.fui-AccordionHeader__button')!;
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => header.click());
     const files = [...disclosure.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     expect(files).toHaveLength(2);
     const sourceFile = files.find((file) => file.textContent?.includes(path))!;
