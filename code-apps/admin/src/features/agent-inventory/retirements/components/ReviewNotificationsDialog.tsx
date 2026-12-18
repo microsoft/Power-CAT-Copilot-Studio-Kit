@@ -24,27 +24,27 @@ import { useModelAssessmentBase, useSendRetirementNotifications } from '../hooks
 import { planNotifications } from '../services/retirementLogic';
 
 const useStyles = makeStyles({
-  surface: { maxWidth: 'min(860px, 96vw)', width: '860px' },
+  surface: { maxWidth: 'min(1200px, 96vw)', width: '1200px' },
   content: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
   summary: { display: 'flex', gap: tokens.spacingHorizontalS, flexWrap: 'wrap', alignItems: 'center' },
-  layout: { display: 'grid', gridTemplateColumns: '240px 1fr', gap: tokens.spacingHorizontalL, minHeight: '320px' },
-  list: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXS },
+  layout: {
+    display: 'grid', gridTemplateColumns: '200px minmax(0, 1fr)', gap: tokens.spacingHorizontalL,
+    minHeight: '320px',
+    '@media (max-width: 600px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+  },
   preview: {
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusMedium,
-    padding: tokens.spacingHorizontalM,
+    padding: tokens.spacingHorizontalL,
     display: 'flex',
     flexDirection: 'column',
     gap: tokens.spacingVerticalS,
     minWidth: 0,
   },
   body: {
-    whiteSpace: 'pre-wrap',
-    fontFamily: tokens.fontFamilyBase,
-    fontSize: tokens.fontSizeBase200,
-    maxHeight: '360px',
-    overflowY: 'auto',
-    margin: 0,
+    width: '100%',
+    height: '420px',
+    border: 'none',
   },
   muted: { color: tokens.colorNeutralForeground3 },
   excluded: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXS },
@@ -57,7 +57,7 @@ interface ReviewNotificationsDialogProps {
   onSent: () => void;
 }
 
-/** Preview owner emails (one per owner) before recording them. */
+/** Preview formatted owner emails before sending them. */
 export function ReviewNotificationsDialog({ open, rows, onClose, onSent }: ReviewNotificationsDialogProps) {
   const styles = useStyles();
   const assessmentBase = useModelAssessmentBase();
@@ -117,7 +117,12 @@ export function ReviewNotificationsDialog({ open, rows, onClose, onSent }: Revie
                   <div className={styles.preview}>
                     <Caption1 className={styles.muted}>To: {group.recipient}</Caption1>
                     <Body1Strong>{group.subject}</Body1Strong>
-                    <pre className={styles.body}>{group.body}</pre>
+                    <iframe
+                      className={styles.body}
+                      title={`Email preview for ${group.owner}`}
+                      sandbox="allow-popups allow-popups-to-escape-sandbox"
+                      srcDoc={group.htmlBody}
+                    />
                   </div>
                 )}
               </div>

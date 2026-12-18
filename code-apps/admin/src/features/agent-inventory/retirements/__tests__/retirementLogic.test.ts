@@ -3,6 +3,7 @@ import {
   assessmentLink,
   buildAssessmentBase,
   buildOwnerEmail,
+  buildOwnerEmailHtml,
   buildCatalogRows,
   buildImpactRows,
   cleanAgentState,
@@ -25,6 +26,7 @@ import type {
   RetirementCatalogEntry,
   RetirementImpact,
   RetirementScan,
+  RetirementNotification,
 } from '../contracts/types';
 
 const AS_OF = new Date(2026, 11, 2); // 2 Dec 2026, local time
@@ -213,6 +215,87 @@ describe('summarize', () => {
 });
 
 describe('notifications and assessment', () => {
+  it('uses the table layout and Model Assessment test link even for one impact', () => {
+    const [row] = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
+    const html = buildOwnerEmailHtml([row], 'https://kit.example/assessment');
+    expect(html).toContain('<table');
+    expect(html.match(/data-impact-id=/g)).toHaveLength(1);
+    expect(html).toContain('1 impacted agent');
+    expect(html).toContain('What you need to do');
+    expect(html).toContain('Test in Model Assessment');
+    expect(html).toContain('environmentId=e1&amp;agentId=a1');
+    expect(html).toContain('current model as the baseline');
+    expect(html).toContain('replacement as the candidate');
+    expect(html).toContain('Usage (180d)');
+    expect(html).toContain('36 credits');
+    expect(html).toContain('MC1506318');
+    expect(html).not.toContain('{{impacts}}');
+  });
+
+  it('includes each impact in a digest table and preserves notification history matching', () => {
+    const rows = buildImpactRows(
+      [impact({ id: 'I1' }), impact({ id: 'I2', agentId: 'A2' })],
+      [entry({})],
+      [agents[0], { ...agents[1], ownerEmail: 'fin@contoso.com' }],
+      AS_OF,
+    );
+    const html = buildOwnerEmailHtml(rows, 'https://kit.example/assessment');
+    expect(html.match(/data-impact-id=/g)).toHaveLength(2);
+    expect(html.match(/>Test in Model Assessment<\/a>/g)).toHaveLength(2);
+    const notification: RetirementNotification = {
+      id: 'N1', name: 'Digest', impactId: 'I1', recipient: 'FIN@contoso.com',
+      audience: 'Owner', result: 'Sent', impactCount: 2, body: html,
+    };
+    expect(notificationsForImpact(rows[1], [notification])).toEqual([notification]);
+    expect(notificationsForImpact({ ...rows[1], id: 'I-other' }, [notification])).toEqual([]);
+    expect(notificationsForImpact({ ...rows[1], ownerEmail: 'other@example.com' }, [notification])).toEqual([]);
+  });
+
+  it('escapes editable text and inventory values and gives guidance when links are unavailable', () => {
+    const [row] = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
+    const html = buildOwnerEmailHtml([{
+      ...row, owner: '<img src=x onerror=alert(1)>', agentName: '<script>Agent</script>',
+      sourceUrl: 'javascript:alert(1)', usageCredits: undefined, lastUsedOn: undefined,
+    }], '', 'Hello {{owner}},\n\n<b>Review</b>\n{{impacts}}');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('href="javascript:');
+    expect(html).toContain('&lt;b&gt;Review&lt;/b&gt;');
+    expect(html).toContain('&lt;script&gt;Agent&lt;/script&gt;');
+    expect(html).toContain('Open Model Assessment in the Kit and select this agent.');
+    expect(html).toContain('No usage data');
+    expect(html).toContain('No usage recorded');
+    expect(html).toContain('(link unavailable)');
+  });
+
+  it('personalizes an edited template for every owner while retaining all impact details', () => {
+    const rows = buildImpactRows(
+      [impact({ id: 'I1' }), impact({ id: 'I2', agentId: 'A2' })],
+      [entry({})],
+      [agents[0], { ...agents[1], owner: 'Travel Ops', ownerEmail: 'travel@contoso.com' }],
+      AS_OF,
+    );
+    const template = 'Dear {{owner}},\n\nPlease review {{agent}}.\n\n{{impacts}}\n\nThank you,\nAdmin team';
+    const original = planNotifications(rows);
+    const edited = planNotifications(rows, 'https://kit.example/assessment', template);
+    expect(edited.groups).toHaveLength(2);
+    for (const [index, group] of edited.groups.entries()) {
+      expect(group.body).toContain(`Dear ${group.owner},\n\nPlease review ${group.rows[0].agentName}.`);
+      expect(group.body).toContain(`Agent: ${group.rows[0].agentName}\nEnvironment: ${group.rows[0].environment}`);
+      expect(group.body).toContain('Retirement date:');
+      expect(group.body).toContain('https://kit.example/assessment');
+      expect(group.body).toMatch(/Thank you,\nAdmin team$/);
+      expect(group.dedupeKey).toBe(original.groups[index].dedupeKey);
+    }
+  });
+
+  it('does not interpret placeholders inside owner names as template tokens', () => {
+    const [row] = buildImpactRows([impact({})], [entry({})], agents, AS_OF);
+    const body = buildOwnerEmail([{ ...row, owner: 'Team {{agent}}' }], '', '{{owner}}\n\n{{impacts}}');
+    expect(body).toMatch(/^Team \{\{agent\}\}/);
+    expect(body).toContain(`Agent: ${row.agentName}`);
+  });
+
   it('groups eligible impacts per owner and excludes the rest with a reason', () => {
     const rows = buildImpactRows(
       [
@@ -227,7 +310,7 @@ describe('notifications and assessment', () => {
     const plan = planNotifications(rows);
     expect(plan.groups).toHaveLength(1);
     expect(plan.groups[0].rows).toHaveLength(2);
-    expect(plan.groups[0].subject).toBe('Action requested: model retirement | 2 agents');
+    expect(plan.groups[0].subject).toBe('Action requested: Model retirement | 2 agents');
     expect(plan.excluded.map((e) => e.reason)).toEqual(['Owner unknown']);
   });
 

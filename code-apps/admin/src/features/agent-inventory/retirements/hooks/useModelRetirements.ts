@@ -192,7 +192,7 @@ export function useSendRetirementNotifications() {
     mutationFn: (groups: NotificationGroup[]) => ModelRetirementService.recordNotifications(groups.map((group) => ({
       recipient: group.recipient,
       subject: group.subject,
-      body: group.body,
+      body: group.htmlBody,
       dedupeKey: group.dedupeKey,
       templateVersion: EMAIL_TEMPLATE_VERSION,
       impactIds: group.rows.map((row) => row.id),

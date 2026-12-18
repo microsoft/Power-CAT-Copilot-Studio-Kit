@@ -5,11 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentUsageRecord } from '../../contracts/types';
 import type { RetirementImpact } from '../contracts/types';
-import { useModelRetirements } from '../hooks/useModelRetirements';
+import { useModelRetirements, useSendRetirementNotifications } from '../hooks/useModelRetirements';
+import { planNotifications } from '../services/retirementLogic';
 
 const mocks = vi.hoisted(() => ({
   usage: vi.fn<(startDate: Date) => Promise<AgentUsageRecord[]>>(),
   impacts: vi.fn<() => Promise<RetirementImpact[]>>(),
+  recordNotifications: vi.fn().mockResolvedValue(1),
 }));
 
 vi.mock('../../services/AgentInventoryUsageService', () => ({
@@ -25,6 +27,7 @@ vi.mock('../services/ModelRetirementService', () => ({
     listImpacts: mocks.impacts,
     listRecentScans: async () => [],
     listAgentsFallback: async () => [],
+    recordNotifications: mocks.recordNotifications,
   },
 }));
 
@@ -32,10 +35,12 @@ let root: Root;
 let host: HTMLDivElement;
 let client: QueryClient;
 let model: ReturnType<typeof useModelRetirements> | undefined;
+let sender: ReturnType<typeof useSendRetirementNotifications> | undefined;
 
 function Probe() {
   const result = useModelRetirements();
-  useEffect(() => { model = result; }, [result]);
+  const send = useSendRetirementNotifications();
+  useEffect(() => { model = result; sender = send; }, [result, send]);
   return null;
 }
 
@@ -68,6 +73,8 @@ beforeEach(() => {
   root = createRoot(host);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   model = undefined;
+  sender = undefined;
+  mocks.recordNotifications.mockClear();
 });
 
 afterEach(async () => {
@@ -78,6 +85,21 @@ afterEach(async () => {
 });
 
 describe('retirement usage history', () => {
+  it('records the formatted HTML body for delivery rather than the plain-text fallback', async () => {
+    await mount();
+    if (!model || !sender) throw new Error('Retirement hooks did not initialize');
+    const { groups } = planNotifications([{
+      ...model.impactRows[0], owner: 'Sample owner', ownerEmail: 'owner@example.com',
+      ownerUnknown: false, eligible: true,
+    }], 'https://kit.example/assessment');
+    const send = sender;
+    await act(async () => { await send.mutateAsync(groups); });
+    expect(mocks.recordNotifications).toHaveBeenCalledWith([
+      expect.objectContaining({ body: groups[0].htmlBody, impactIds: [groups[0].rows[0].id] }),
+    ]);
+    expect(groups[0].htmlBody).toContain('<table');
+  });
+
   it('fetches the last 180 days from Usage History and includes the totals and date in impacted rows', async () => {
     await mount();
     expect(mocks.usage).toHaveBeenCalledWith(new Date('2026-06-19T00:00:00Z'));
