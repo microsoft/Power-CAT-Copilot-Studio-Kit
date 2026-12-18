@@ -33,10 +33,10 @@ export const MODEL_LIFECYCLE_GUIDANCE_URL =
 export const SELECT_AGENT_MODEL_URL =
   'https://learn.microsoft.com/en-us/microsoft-copilot-studio/authoring-select-agent-model';
 
-/** Owner email template. {{owner}} and {{agent}} are replaced. */
+/** Owner email template. {{impacts}} retains the generated details and assessment links. */
 export const OWNER_EMAIL_TEMPLATE =
   'Hello {{owner}},\n\nA model used by your agent is retiring. Please review the impact below, then test the planned '
-  + 'replacement in Model Assessment with representative conversations before you publish the change.';
+  + 'replacement in Model Assessment with representative conversations before you publish the change.\n\n{{impacts}}';
 export const EMAIL_TEMPLATE_VERSION = 'v1';
 
 /** Agent models that are never flagged as retiring. */

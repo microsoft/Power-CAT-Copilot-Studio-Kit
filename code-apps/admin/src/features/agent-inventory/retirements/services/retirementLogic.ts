@@ -30,6 +30,7 @@ import {
   MODEL_LIFECYCLE_GUIDANCE_URL,
   OWNER_EMAIL_TEMPLATE,
   URGENT_DAYS,
+  USAGE_LOOKBACK_DAYS,
 } from '../retirementConfig';
 
 /** Kept for callers and tests; equals URGENT_DAYS. */
@@ -450,6 +451,7 @@ export interface NotificationGroup {
   rows: ImpactRow[];
   subject: string;
   body: string;
+  htmlBody: string;
   dedupeKey: string;
 }
 
@@ -492,14 +494,13 @@ export function notificationsForImpact(row: ImpactRow, notifications: Retirement
   return notifications.filter((n) => {
     if (n.impactId?.toLowerCase() === id) return true;
     if (!email || (n.recipient ?? '').trim().toLowerCase() !== email) return false;
-    return (n.body ?? '').replace(/\r\n/g, '\n').includes(agentLine);
+    const body = n.body ?? '';
+    return body.replace(/\r\n/g, '\n').includes(agentLine)
+      || body.includes(`data-impact-id="${escapeEmailHtml(id)}"`);
   });
 }
-export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = ''): string {
+export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = '', template = OWNER_EMAIL_TEMPLATE): string {
   const first = rows[0];
-  const intro = OWNER_EMAIL_TEMPLATE
-    .split('{{owner}}').join(first.owner || 'agent owner')
-    .split('{{agent}}').join(first.agentName);
   const sections = rows.map((row) => [
     `Agent: ${row.agentName}`,
     `Environment: ${row.environment}`,
@@ -507,6 +508,7 @@ export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = ''): string 
     `Current model: ${row.currentModel}`,
     `Planned replacement: ${row.replacementModel}`,
     `Retirement date: ${formatDateOnly(row.migrationDate)}${row.daysLeft !== null ? ` (${row.daysLeft} days remaining)` : ''}`,
+    '',
     'On this date, the platform is scheduled to migrate the published agent to the replacement model automatically. An untested model change may reach production.',
     `Continue using retired AI models: ${row.extension || 'Not specified; verify the source announcement'}.`,
     `Exceptions: ${row.exceptions || 'None recorded; verify the source announcement.'}`,
@@ -517,6 +519,7 @@ export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = ''): string 
     '  3. Test representative conversations: frequent tasks, business-critical flows, answers that depend on tools or knowledge, and known edge cases.',
     '  4. Review differences in answers, tool use and tone. Adjust instructions if needed.',
     `  5. Publish the intended model or configuration change before ${formatDateOnly(row.migrationDate)}.`,
+    '',
     assessmentLink(row, assessmentBase)
       ? `Open Model Assessment for this agent (Kit access required): ${assessmentLink(row, assessmentBase)}`
       : 'Open Model Assessment in the Copilot Studio Kit app and select this agent (Kit access required).',
@@ -525,14 +528,92 @@ export function buildOwnerEmail(rows: ImpactRow[], assessmentBase = ''): string 
     `Source: ${row.sourceId ?? 'Not recorded'}${row.sourceUrl ? ` - ${row.sourceUrl}` : ''}`,
     'Impact is based on the published configuration. Unpublished changes may not appear.',
   ].join('\n'));
-  return `${intro}\n\n${sections.join('\n\n--------------------------------\n\n')}`;
+  const replacements: Record<string, string> = {
+    owner: first.owner || 'agent owner',
+    agent: first.agentName,
+    impacts: sections.join('\n\n--------------------------------\n\n'),
+  };
+  return template.replace(/\{\{(owner|agent|impacts)\}\}/g, (_match, key: string) => replacements[key]);
+}
+
+function escapeEmailHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character] ?? character);
+}
+
+function emailLink(label: string, url: string): string {
+  if (!/^https?:\/\/\S+$/i.test(url)) return `${escapeEmailHtml(label)} (link unavailable)`;
+  return `<a href="${escapeEmailHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:#5b2c83">${escapeEmailHtml(label)}</a>`;
+}
+
+/** Email-safe table layout, with one assessment hand-off per impacted agent. */
+export function buildOwnerEmailHtml(rows: ImpactRow[], assessmentBase = '', template = OWNER_EMAIL_TEMPLATE): string {
+  const first = rows[0];
+  const headingStyle = 'font-size:16px;margin:24px 0 12px;font-weight:600';
+  const cellStyle = 'border:1px solid #c8c6c4;padding:10px;text-align:left;vertical-align:top';
+  const headers = ['Agent', 'Environment', 'Model to replacement', 'Harness', 'Retirement date',
+    `Usage (${USAGE_LOOKBACK_DAYS}d)`, 'Last used', 'Model Assessment'];
+  const tableRows = rows.map((row) => {
+    const link = assessmentLink(row, assessmentBase);
+    const cells = [
+      `<strong>${escapeEmailHtml(row.agentName)}</strong>`,
+      escapeEmailHtml(environmentLabel(row)),
+      `${escapeEmailHtml(row.currentModel)} &rarr;<br>${escapeEmailHtml(row.replacementModel)}`,
+      escapeEmailHtml(row.harness),
+      `${escapeEmailHtml(formatDateOnly(row.migrationDate))}${row.daysLeft !== null ? `<br>${escapeEmailHtml(timingLabel(row.timing, row.daysLeft))}` : ''}`,
+      escapeEmailHtml(formatCredits(row.usageCredits)),
+      escapeEmailHtml(row.lastUsedOn ? formatDateOnly(toDateOnly(row.lastUsedOn)) : 'No usage recorded'),
+      link ? emailLink('Test in Model Assessment', link) : 'Open Model Assessment in the Kit and select this agent.',
+    ];
+    return `<tr data-impact-id="${escapeEmailHtml(row.id.toLowerCase())}">${cells.map((cell) => `<td style="${cellStyle}">${cell}</td>`).join('')}</tr>`;
+  }).join('');
+  const details = rows.map((row) => `<li style="margin-bottom:12px">
+    <strong>${escapeEmailHtml(row.agentName)} (${escapeEmailHtml(environmentLabel(row))})</strong><br>
+    Continue using retired AI models: ${escapeEmailHtml(row.extension || 'Not specified; verify the source announcement.')}<br>
+    Exceptions: ${escapeEmailHtml(row.exceptions || 'None recorded; verify the source announcement.')}<br>
+    ${row.sourceUrl ? emailLink(`Message Center post: ${row.sourceId || 'Source announcement'}`, row.sourceUrl) : `Message Center post: ${escapeEmailHtml(row.sourceId || 'Not recorded')}`}
+  </li>`).join('');
+  const agentCount = new Set(rows.map((row) => `${row.environmentId || row.environment}|${row.copilotAgentId || row.agentName}`)).size;
+  const nextRetirement = rows.filter((row) => row.migrationDate && row.daysLeft !== null)
+    .sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity))[0];
+  const impacts = `<p><strong>${agentCount} impacted ${agentCount === 1 ? 'agent' : 'agents'}</strong>${nextRetirement
+    ? ` &mdash; next retirement: <strong>${escapeEmailHtml(formatDateOnly(nextRetirement.migrationDate))}</strong> (${escapeEmailHtml(timingLabel(nextRetirement.timing, nextRetirement.daysLeft))})`
+    : ' &mdash; retirement dates are shown below when announced.'}</p>
+    <h2 style="${headingStyle}">Your impacted agents</h2>
+    <table style="border-collapse:collapse;width:100%;font-size:13px">
+      <thead><tr>${headers.map((header) => `<th scope="col" style="${cellStyle};background:#f3f2f1">${escapeEmailHtml(header)}</th>`).join('')}</tr></thead>
+      <tbody>${tableRows}</tbody>
+    </table>
+    <h2 style="${headingStyle}">What you need to do</h2>
+    <ol style="padding-left:24px">
+      <li style="margin-bottom:8px">Open each agent in Copilot Studio in the environment shown and confirm its replacement model is selectable.</li>
+      <li style="margin-bottom:8px">Use <strong>Test in Model Assessment</strong> in the table (Kit access required). Set the current model as the baseline and the replacement as the candidate.</li>
+      <li style="margin-bottom:8px">Test representative conversations: frequent tasks, business-critical flows, tool and knowledge use, and known edge cases. Compare answers, tool use and tone; adjust instructions if needed.</li>
+      <li style="margin-bottom:8px">Publish the intended model or configuration change before the retirement date shown for each agent. Test before automatic migration so an untested model change does not reach production.</li>
+      <li style="margin-bottom:8px">If an agent is no longer needed, follow your organization's agent retirement process.</li>
+    </ol>
+    <h2 style="${headingStyle}">Retirement notes and source announcements</h2>
+    <p>On the retirement date, the platform is scheduled to migrate the published agent to the replacement model automatically.</p>
+    <ul style="padding-left:24px">${details}</ul>
+    <p>${emailLink('Official model lifecycle guidance (no Kit access needed)', MODEL_LIFECYCLE_GUIDANCE_URL)}</p>
+    <p style="font-size:12px;color:#605e5c">Model Retirements provides notifications and the assessment hand-off. It does not run Model Assessment or change your agent's model. Impact is based on the published configuration; unpublished changes may not appear.</p>
+    <p style="font-size:12px;color:#605e5c">You are receiving this because you own these agents in the Kit inventory. Questions? Contact your Power Platform environment administrator.</p>`;
+  const replacements: Record<string, string> = {
+    owner: escapeEmailHtml(first.owner || 'agent owner'),
+    agent: escapeEmailHtml(first.agentName),
+    impacts,
+  };
+  const content = escapeEmailHtml(template).replace(/\r\n|\r|\n/g, '<br>')
+    .replace(/\{\{(owner|agent|impacts)\}\}/g, (_match, key: string) => replacements[key]);
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:20px;background:#ffffff;color:#242424;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5">${content}</body></html>`;
 }
 
 /**
  * Groups the selected impacts into one email per owner. Closed, owner-unknown, exception and
  * already-notified impacts are excluded with a reason.
  */
-export function planNotifications(selected: ImpactRow[], assessmentBase = ''): NotificationPlan {
+export function planNotifications(selected: ImpactRow[], assessmentBase = '', template = OWNER_EMAIL_TEMPLATE): NotificationPlan {
   const excluded: NotificationPlan['excluded'] = [];
   const byOwner = new Map<string, ImpactRow[]>();
   for (const row of selected) {
@@ -547,8 +628,9 @@ export function planNotifications(selected: ImpactRow[], assessmentBase = ''): N
     recipient,
     owner: rows[0].owner || recipient,
     rows,
-    subject: `Action requested: model retirement | ${rows.length === 1 ? rows[0].agentName : `${rows.length} agents`}`,
-    body: buildOwnerEmail(rows, assessmentBase),
+    subject: `Action requested: Model retirement | ${rows.length === 1 ? rows[0].agentName : `${rows.length} agents`}`,
+    body: buildOwnerEmail(rows, assessmentBase, template),
+    htmlBody: buildOwnerEmailHtml(rows, assessmentBase, template),
     dedupeKey: `${recipient}|${EMAIL_TEMPLATE_VERSION}|${hashText(rows.map((r) => `${r.id}:${r.migrationDate}:${r.replacementModel}`).sort().join(';'))}`,
   }));
   return { groups, excluded };
