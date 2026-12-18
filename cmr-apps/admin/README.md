@@ -15,7 +15,8 @@ This app runs the Agent Debugger on Microsoft Copilot Managed Runtime (CMR), whi
 ## Known gaps
 
 - Feature telemetry is turned off.
-- Hand testing in CMR isn't finished yet.
+- Basic hand testing is done. Debugging an agent in another environment hasn't been tested yet.
+- Deep links don't work when you open them in a new window. CMR doesn't pass the page address to the app, so the app opens on the agents list. The **Debug** links inside the app work.
 - The CMR data source doesn't generate the Dataverse `GetOrganizations` operation, so the app calls it by name.
 - The `turn-timing` test in `src/features/agent-debugger/utils/__tests__` doesn't run. It also fails in the Admins code app.
 - There's no install guide yet.
