@@ -1,15 +1,14 @@
-# Agent Inventory V2 (Preview)
+# Agent Inventory (Preview)
 
 Agent Inventory gives administrators tenant-wide visibility into custom and declarative agents across Power Platform environments. It combines lifecycle and ownership metadata with configuration, capability adoption, governance signals, and usage metrics.
 
-Agent Inventory V2 is the default experience. It is a responsive Power Apps code app with a dashboard, advanced agents grid, per-agent details, governance actions, and centralized synchronization settings. For the legacy experience, see [Agent Inventory V1](./AGENT_INVENTORY_V1.md).
+Agent Inventory is a responsive Power Apps code app with a dashboard, advanced agents grid, per-agent details, governance actions, and centralized synchronization settings.
 
 > [!NOTE]
 > This feature is currently in **Preview** and may change in the future. Please review it carefully to ensure it meets your organization's support, security, compliance, and production requirements before using it in a live environment.
 
 ## Contents
 
-- [Use the legacy Agent Inventory experience](#use-the-legacy-agent-inventory-experience)
 - [Overview](#overview)
 - [Dashboard](#dashboard)
 - [Synchronize or refresh inventory data](#synchronize-or-refresh-inventory-data)
@@ -22,27 +21,11 @@ Agent Inventory V2 is the default experience. It is a responsive Power Apps code
 - [Data collection modes](#data-collection-modes)
 - [Permissions and connector requirements](#permissions-and-connector-requirements)
 - [Operational guidance](#operational-guidance)
-- [Agent Inventory V1](#agent-inventory-v1)
 - [Data source reference](#data-source-reference)
-
-## Use the legacy Agent Inventory experience
-
-Agent Inventory navigation is controlled by the Dataverse environment variable **Enable Agent Inventory V2**.
-
-The Copilot Agent Kit solution is configured to show Agent Inventory V2 by default.
-
-| Environment variable value | Agent Inventory destination |
-| --- | --- |
-| **Yes** | Opens the Agent Inventory V2 code-app experience documented below. This is the default solution configuration. |
-| **No** | Opens the legacy Agent Inventory V1 custom-page experience. |
-
-The Admin app resolves this setting once per app session. If the value changes while the app is open, reload the app before selecting **Agent Inventory**.
-
-For guidance on the legacy custom-page experience, see [Agent Inventory V1](./AGENT_INVENTORY_V1.md).
 
 ## Overview
 
-Agent Inventory V2 provides a tenant-wide view of:
+Agent Inventory provides a tenant-wide view of:
 
 - Custom and declarative agents discovered across Power Platform environments.
 - Agent lifecycle status, ownership, authentication, and environment metadata.
@@ -50,7 +33,7 @@ Agent Inventory V2 provides a tenant-wide view of:
 - Agent usage and Copilot credit consumption when usage collection is enabled.
 - Governance signals that help administrators identify agents requiring attention.
 
-V2 improves on the earlier Agent Inventory experience with:
+Agent Inventory includes:
 
 - A responsive dashboard organized around governance and adoption.
 - Direct drill-through from dashboard metrics and charts into filtered grid views.
@@ -62,9 +45,9 @@ V2 improves on the earlier Agent Inventory experience with:
 
 ## Dashboard
 
-The V2 dashboard summarizes the current inventory and provides drill-through navigation.
+The dashboard summarizes the current inventory and provides drill-through navigation.
 
-![Agent Inventory V2 dashboard](./media/agent-inventory/v2/inventory-v2-dashboard.png)
+![Agent Inventory dashboard](./media/agent-inventory/v2/inventory-v2-dashboard.png)
 
 ### Inventory context
 
@@ -106,7 +89,7 @@ Percentages depend on the environments for which the configured connection ident
 
 ## Synchronize or refresh inventory data
 
-Agent Inventory V2 separates synchronization from dashboard refresh.
+Agent Inventory separates synchronization from dashboard refresh.
 
 ### Sync agents
 
@@ -137,7 +120,7 @@ Refresh:
 
 Select **View full inventory** from the dashboard to open the agents grid.
 
-![Agent Inventory V2 agents grid](./media/agent-inventory/v2/inventory-v2-all-agents-grid.png)
+![Agent Inventory agents grid](./media/agent-inventory/v2/inventory-v2-all-agents-grid.png)
 
 ### Filter, sort, group, and customize the grid
 
@@ -151,7 +134,7 @@ Select an agent name from the grid to open the Agent Details experience.
 
 The header shows the agent identity, environment context, lifecycle status, ownership, and available actions. An information banner explains whether the record has full Dataverse enrichment or limited configuration details.
 
-![Agent Inventory V2 agent details](./media/agent-inventory/v2/inventory-v2-all-agent-details.png)
+![Agent Inventory agent details](./media/agent-inventory/v2/inventory-v2-all-agent-details.png)
 
 ### Overview
 
@@ -218,7 +201,7 @@ If any selected record is incompatible with an operation, that operation is hidd
 
 The grid uses the status captured during the latest inventory sync. On the Agent Details page, quarantine and unquarantine availability is based on the agent's live status.
 
-![Agent Inventory V2 bulk actions](./media/agent-inventory/v2/inventory-v2-all-agents-bulk-actions.png)
+![Agent Inventory bulk actions](./media/agent-inventory/v2/inventory-v2-all-agents-bulk-actions.png)
 
 ### Reassign
 
@@ -236,9 +219,9 @@ Bulk actions support up to **50 agents** per operation and are available only wh
 
 ## Configure Agent Inventory
 
-Select **Settings** from the V2 dashboard header to open **Agent sync configuration**.
+Select **Settings** from the dashboard header to open **Agent sync configuration**.
 
-![Agent Inventory V2 sync configuration settings](./media/agent-inventory/v2/inventory-v2-settings.png)
+![Agent Inventory sync configuration settings](./media/agent-inventory/v2/inventory-v2-settings.png)
 
 ### Environment types
 
