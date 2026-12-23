@@ -164,20 +164,9 @@ The **Components** tab is shown only when component data exists. Use it to:
 
 ### Usage
 
-The **Usage** tab is shown only when usage records exist. It includes:
+The **Usage** tab is shown only when usage records exist. It shows Copilot credit consumption, users, trends, and recent usage records for the agent. For details, see [Agent Inventory usage data tracking](./AGENT_INVENTORY_USAGE_DATA_TRACKING.md#view-agent-usage).
 
-- Month-to-date, the two preceding calendar months, last-three-months, and last-six-months ranges. **Last six months** is selected by default.
-- Total Copilot credits and average credits per active week.
-- Reported users and primary usage feature.
-- Weekly credit trends.
-- Usage highlights.
-- Credits by feature and channel.
-- Recent usage records.
-- Agent-specific Excel export.
-
-![Agent usage overview](./media/agent-inventory/v2/inventory-v2-all-agent-details-usage.png)
-
-![Agent usage details](./media/agent-inventory/v2/inventory-v2-all-agent-details-usage-2.png)
+![Agent details Usage tab](./media/agent-inventory/usage-data/01-agent-details-usage-tab.png)
 
 ### Metadata
 
@@ -348,31 +337,8 @@ If no group is enabled, all environments allowed by the other settings are inclu
 Select **Save** to persist changes. The button is disabled while no setting has changed, while a save is in progress, or while settings are unavailable during an active sync.
 
 ## Usage metrics
-> **Note:** Usage metrics are temporarily unavailable due to a dependency on usage data endpoints that are currently restricted. Usage metrics will remain disabled until access to these endpoints is restored.
 
-Usage metrics are included in the Copilot Agent Kit main solution. Agent Inventory can retain and display up to **180 days** of agent usage data.
-
-To make usage analytics available:
-
-1. Ensure the required solution connections are configured and permitted by data loss prevention policies.
-2. Open **Agent sync configuration**.
-3. Turn on **Include usage metrics**.
-4. Save the configuration.
-5. Select **Sync agents** or wait for the daily automatic sync.
-
-> **Important:** Usage data is collected only when **Include usage metrics** is enabled and the **Usage Data Load** and **Usage Data Load (Child)** processes are activated.
-
-Usage data are stored in the **Agent Details** and **Agent Usage History** tables. An agent's **Usage** tab appears only when matching usage-history records are available.
-
-### HTTP connection configuration
-
-The **HTTP with Microsoft Entra ID (preauthorized)** connection values depend on the tenant cloud.
-
-| Cloud | Base Resource URL | Microsoft Entra ID Resource URI |
-| --- | --- | --- |
-| **Commercial** | `https://licensing.powerplatform.microsoft.com/` | `https://licensing.powerplatform.microsoft.com/` |
-| **GCC** | `https://gov.licensing.powerplatform.microsoft.us/` | `https://gov.licensing.powerplatform.microsoft.us/` |
-| **GCC High** | `https://high.licensing.powerplatform.microsoft.us/` | `https://high.licensing.powerplatform.microsoft.us/` |
+Agent Inventory collects daily Copilot credit usage for the agents in the inventory and keeps it for **6 months**. For setup, how the data is collected and stored, retention, and the agent **Usage** tab, see [Agent Inventory usage data tracking](./AGENT_INVENTORY_USAGE_DATA_TRACKING.md).
 
 ## Data collection modes
 
@@ -422,7 +388,6 @@ All required connectors must be allowed by the data loss prevention policies app
 | Microsoft Dataverse |
 | Power Platform for Admins |
 | Power Platform for Admins V2 |
-| HTTP with Microsoft Entra ID (preauthorized) |
 
 See [Prerequisites - Connector requirements](./PREREQUISITES.md#connector-requirements) for the full list across the Kit.
 
