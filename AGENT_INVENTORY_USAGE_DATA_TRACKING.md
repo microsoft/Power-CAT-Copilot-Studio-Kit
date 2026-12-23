@@ -28,6 +28,8 @@ Open an agent from the [Agent Inventory](./AGENT_INVENTORY.md#agent-details) gri
 
 The tab shows total, weekly, and latest-week credits, the primary usage feature, a weekly credit trend, key highlights, and credits by feature and channel.
 
+![Agent details Usage tab](./media/agent-inventory/usage-data/01-agent-details-usage-tab.png)
+
 **Recent usage records** lists weekly usage by feature, tool, knowledge source, and model. Use search to filter, and **Export** to download the records to Excel.
 
 ![Recent usage records](./media/agent-inventory/usage-data/02-usage-tab-recent-records.png)
