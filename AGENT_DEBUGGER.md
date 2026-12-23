@@ -19,9 +19,7 @@ The **Agent Debugger** is a diagnostic tool in the **Copilot Agent Kit for Admin
    - [Analyze an agent](#analyze-an-agent)
    - [Read the results](#read-the-results)
    - [How the analysis works](#how-the-analysis-works)
-   - [How findings are produced](#how-findings-are-produced)
-   - [Data, access, and capacity](#data-access-and-capacity)
-   - [Sources](#sources)
+   - [Data and access](#data-and-access)
 5. [Getting Started — Command Bar](#getting-started--command-bar)
    - [Agent](#agent)
    - [Conversation](#conversation)
@@ -88,48 +86,13 @@ Both data sources lead to the same analysis interface.
 
 ### How Agent Runtime Analysis fits in
 
-The diagram above covers debugging one conversation. [Agent Runtime Analysis](#agent-runtime-analysis) works differently. A cloud flow analyzes the conversations on the server and saves the results, so you can leave the page while it runs. The next diagram shows the components involved. You don't need these details to use the feature. For an explanation, see [How the analysis works](#how-the-analysis-works).
-
-```text
-Copilot Agent Kit for Admins (code app)
-  |
-  +-- Agent Debugger
-        |
-        +-- Agent Runtime Analysis              ALL conversations of one agent
-        |     |                                 in a date range (opens first)
-        |     |
-        |     |  Analyze / Analyze again
-        |     v
-        |   cat_agentdebuggeranalysis           one row per environment + agent
-        |     |
-        |     |  row is set to Running
-        |     v
-        |   Agent Debugger | Analyze agent      cloud flow, runs as the
-        |     |                                 Dataverse connection's account
-        |     |  reads conversationtranscript in the agent's environment
-        |     v
-        |   cat_AnalyzeConversations            custom API (plug-in)
-        |     |
-        |     v
-        |   cat_agentdebuggerdigest             one row per conversation
-        |     |
-        |     v
-        |   General | Issues | Conversations | Users |
-        |   Sessions | Tools | Prompts | Topics
-        |     |
-        |     |  select a conversation ID
-        |     v
-        +-- Debug a conversation                ONE conversation, step by step
-              |
-              +-- reads transcripts live, as the signed-in user
-              +-- or opens an uploaded snapshot or transcript file
-```
+The diagram above covers debugging one conversation. [Agent Runtime Analysis](#agent-runtime-analysis) works differently: a cloud flow analyzes the conversations on the server and saves the results, so you can leave the page while it runs. From the results, you can open any conversation in the debugger. For details, see [How the analysis works](#how-the-analysis-works).
 
 ---
 
 ## Prerequisites
 
-> **Agent Inventory is no longer required.** Earlier versions of the Agent Debugger listed agents from the Agent Inventory and needed the **Is Transcript Available** flag to be set by an inventory sync. The Agent Debugger now discovers agents and transcripts directly from Dataverse, using the signed-in user's identity. What you see depends entirely on your own Dataverse permissions.
+> The Agent Debugger discovers agents and transcripts directly from Dataverse, using the signed-in user's identity. No sync is needed first. What you see depends entirely on your own Dataverse permissions.
 
 ### 1. Kit access
 
@@ -174,22 +137,15 @@ For more information, see [Create or edit a security role](https://learn.microso
 
 ### 4. Additional requirements for Agent Runtime Analysis
 
-The requirements above are enough to debug a single conversation. To analyze all of an agent's conversations, you also need the following:
+To analyze all of an agent's conversations, you also need the following. For roles, access, the connection, and the cloud flow, see [Set up Agent Runtime Analysis](#set-up-agent-runtime-analysis).
 
 | Requirement | Details |
 |---|---|
-| **Kit version** | Agent Runtime Analysis is included in the [December 2026 release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/tag/CopilotAgentKit-December2026), solution `CopilotStudioAccelerator` version `20261221.2`. There's no separate solution or app to install. |
-| **Role to start and view analyses** | **CAK - Administrator** or **System Administrator** in the kit environment. **CAK - Maker** has no privileges on the two tables that store the results. The user must also exist as a user in the kit environment. |
-| **Read access to the agent** | The signed-in user needs the access in [section 2](#2-signed-in-user-permissions-in-the-target-environment) in the agent's environment. Agents that the user can't read aren't listed. |
-| **Dataverse connection** | A connection for the **Copilot Studio Kit - Dataverse** connection reference (`cat_CopilotStudioAcceleratorDataverse`). Every analysis runs as **this connection's account**, not as the user who starts it. |
-| **Access for the connection's account** | In each environment with agents to analyze: **Read** on `conversationtranscript`, at **Organization** level to cover all of an agent's conversations. In the kit environment: create, read, and write on `cat_agentdebuggeranalysis` and `cat_agentdebuggerdigest`. **CAK - Administrator** includes the kit environment privileges. |
-| **Cloud flow** | **Agent Debugger \| Analyze agent** must be on. |
+| **Kit version** | The [December 2026 release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/tag/CopilotAgentKit-December2026) (version `20261221.2`) or later. There's no separate solution or app to install. |
+| **Transcripts** | [Saving conversation transcripts in Dataverse](https://learn.microsoft.com/microsoft-copilot-studio/admin-transcript-controls) must be allowed for the agent's environment. By default, transcripts are deleted after 30 days. To analyze a longer period, [change the retention period](https://learn.microsoft.com/microsoft-copilot-studio/analytics-transcripts-powerapps#change-the-default-retention-period). Transcripts that are already deleted aren't included. |
 | **Data policy** | The kit environment's data policy must allow the Microsoft Dataverse connector. |
-| **Transcripts** | [Saving conversation transcripts in Dataverse](https://learn.microsoft.com/microsoft-copilot-studio/admin-transcript-controls) must be allowed for the agent's environment. By default, transcripts are deleted after 30 days. To analyze a longer period, [change the retention period](https://learn.microsoft.com/microsoft-copilot-studio/analytics-transcripts-powerapps#change-the-default-retention-period). |
-| **Licensing** | The kit's [licensing prerequisites](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-prerequisites) apply. The flow uses Microsoft Dataverse, a [premium connector](https://learn.microsoft.com/power-platform/admin/power-automate-licensing/types), and people who open a code app need a [Power Apps Premium or equivalent license](https://learn.microsoft.com/power-apps/developer/code-apps/overview#license-end-users-with-power-apps-premium). The analysis runs no AI prompts, so it doesn't use AI Builder or Copilot credits. |
-| **Capacity** | Results are saved in a Dataverse [elastic table](https://learn.microsoft.com/power-apps/maker/data-platform/create-edit-elastic-tables), which uses **log** capacity. |
-
-Agent Runtime Analysis doesn't use environment variables, Application Insights, or Agent Inventory.
+| **Licensing** | The kit's [licensing prerequisites](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-prerequisites) apply. The flow uses a [premium connector](https://learn.microsoft.com/power-platform/admin/power-automate-licensing/types), and people who open the app need a [Power Apps Premium or equivalent license](https://learn.microsoft.com/power-apps/developer/code-apps/overview#license-end-users-with-power-apps-premium). The analysis doesn't use AI Builder or Copilot credits. |
+| **Capacity** | Results are saved in a Dataverse [elastic table](https://learn.microsoft.com/power-apps/maker/data-platform/create-edit-elastic-tables), which uses **log** capacity. Each analyzed conversation uses one row. To use less, choose a shorter date range. |
 
 ---
 
@@ -197,7 +153,7 @@ Agent Runtime Analysis doesn't use environment variables, Application Insights, 
 
 Agent Runtime Analysis looks at **all** of an agent's recorded conversations in a date range. It shows where the agent fails, how often, how long users wait, and which tools, topics, and prompts are involved. From any finding, you can open the conversation in the debugger to see what happened step by step.
 
-It's the first screen you see when you open Agent Debugger. The release notes call it the **Analyzer**. It isn't the same as **Conversation Analyzer**, which is a separate item in the app's menu.
+It's the first screen you see when you open Agent Debugger. The release notes call it the **Analyzer**.
 
 **When to use it:**
 
@@ -210,31 +166,33 @@ To investigate a conversation that you've already identified, go straight to [De
 **What it doesn't do:**
 
 - It doesn't check whether answers are correct, and it gives no overall score.
-- It doesn't use AI. See [How findings are produced](#how-findings-are-produced).
+- It doesn't use AI. See [How the analysis works](#how-the-analysis-works).
 - It doesn't run on a schedule. A person starts each analysis.
 - It only sees conversations that have a transcript in Dataverse.
 - It doesn't analyze uploaded files. Snapshots and transcript files open in the single-conversation debugger.
 
-> **Not the same as Model Assessment.** [Model Assessment](./MODEL_ASSESSMENT.md) is a separate feature that runs test sets against an agent to compare AI models. It has its own flows, tables, and AI prompts. Agent Runtime Analysis reads conversations that already took place. It doesn't use Model Assessment's flows, tables, or AI prompts.
-
 ### Set up Agent Runtime Analysis
 
-Before you start, read [Data, access, and capacity](#data-access-and-capacity). Results from every environment are saved in the kit environment, and everyone with **CAK - Administrator** can read them there.
+Before you start, read [Data and access](#data-and-access). Results from every environment are saved in the kit environment, and everyone with **CAK - Administrator** can read them there.
 
 **Required steps**
 
 An administrator of the kit environment does these steps once. For step 2, an administrator of each agent's environment might need to help. When new users or environments are added, repeat step 2, and share the app with the new users.
 
-1. Install or upgrade the kit. Follow [Install Copilot Studio Kit](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-install), and use `CopilotAgentKit_20261221.2_managed.zip` from the [December 2026 release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/tag/CopilotAgentKit-December2026) or a later version. You don't need any other file from the release.
-2. Give access to the people and to the connection's account. The connection's account is the account of the Dataverse connection that you select in step 5.
+1. Install or upgrade the kit. Follow [Install Copilot Studio Kit](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-install), and use `CopilotAgentKit_20261221.2_managed.zip` from the December 2026 release, or a later version.
+2. Give access to the people and to the connection's account. The connection's account is the account of the Dataverse connection that you select in step 5. Every analysis runs as this account, not as the person who starts it.
 
    | Who | In the kit environment | In each environment with agents to analyze |
    |---|---|---|
-   | Each person who runs or views analyses | **CAK - Administrator** role | The read access in [section 2](#2-signed-in-user-permissions-in-the-target-environment) |
+   | Each person who runs or views analyses | **CAK - Administrator** or **System Administrator** role | The read access in [section 2](#2-signed-in-user-permissions-in-the-target-environment) |
    | The connection's account | **CAK - Administrator** role | **Organization**-level **Read** on `conversationtranscript` |
 
    If you analyze agents in the kit environment, the last column applies there too.
-3. Share the **Copilot Agent Kit for Admins** app with the people from step 2. Pick the app with type **Code**. For the steps, see **App sharing** in the [Agent Insights Hub prerequisites](./AGENT_INSIGHTS_HUB.md#2-prerequisites).
+3. Share the app with the people from step 2:
+   1. Go to [make.powerapps.com](https://make.powerapps.com/), select the kit environment, and then select **Apps**.
+   2. Find **Copilot Agent Kit for Admins** with type **Code**.
+   3. Select **...** next to the app, and then select **Share**.
+   4. Add the people or security groups, and then select **Share**.
 4. In the app, go to **Administration** > **Agent Debugger**, and select **Setup** (the gear icon).
 5. Under **Connection References**, open the list for **Copilot Studio Kit - Dataverse** and select a connection. If you don't have one:
    1. In the same list, select **New connection**. Power Apps opens in a new browser tab.
@@ -246,11 +204,7 @@ An administrator of the kit environment does these steps once. For step 2, an ad
 
 *Setup shows the only connection reference and the only flow that this feature uses. The account name is replaced in this image.*
 
-> Other kit features also use the **Copilot Studio Kit - Dataverse** connection reference. If you change its connection, those features use the new account too.
-
-**Optional step**
-
-- To analyze more than the last 30 days, extend the transcript retention period in the agent's environment. Transcripts that are already deleted aren't included.
+> The **Copilot Studio Kit - Dataverse** connection reference is shared across the kit. If you change its connection, everything that uses it runs with the new account.
 
 **Check the setup**
 
@@ -281,7 +235,7 @@ Results are shared. There's one set per agent, and a new analysis replaces it fo
 
 **Follow the progress**
 
-While an analysis runs, the agent's page shows **Starting**, then **Finding conversations**, and then **N of M conversations analyzed** with a percentage. The analysis runs on the server, so you can leave the page. To stop it, select **Stop**. Only the person who started the analysis can stop it.
+While an analysis runs, the agent's page shows **Starting**, then **Finding conversations**, and then **N of M conversations analyzed** with a percentage. The analysis runs on the server, so you can leave the page. To stop it, select **Stop**. Only the person who started the analysis can stop it. If the agent already had results, they stay available.
 
 ![Status card for a running analysis of Contoso IT Help Desk showing 0 of 150 conversations analyzed, 0%, a progress bar, and the Stop button](./media/agent-debugger/agent-debugger-analysis-running.png)
 
@@ -298,7 +252,7 @@ On the **Agent Debugger** screen, the **Analysis** column shows the status of ea
 | **N issues** | No conversations failed, but the **Issues** tab lists N problems. |
 | **No issues** | No problems were found. |
 | **Analyzed** | The analysis finished, but it found no production conversations with 2 or more turns. This can also appear briefly while the counts load. |
-| **Didn't finish** | The analysis failed or was interrupted. Select **Try again**. |
+| **Didn't finish** | The analysis failed, or made no progress for 60 minutes. Select **Try again**. |
 | **Expired** | The results are more than 30 days old and are no longer available. Select **Analyze again**. |
 
 ### Read the results
@@ -328,7 +282,7 @@ These conversations are left out of the results:
 
 #### Issues
 
-The **Issues** tab is the best place to start. Problems are split into **Errors**, **Latency**, **Knowledge**, and **Feedback**. A group only appears when it has entries. **Feedback** lists both liked and disliked replies. The number on the **Issues** tab counts only problems, so it leaves out liked replies and can be lower than the sum of the groups.
+The **Issues** tab is the best place to start. Problems are split into **Errors**, **Latency**, **Knowledge**, and **Feedback**. A group only appears when it has entries. Errors that affect the most conversations are listed first. **Feedback** lists both liked and disliked replies. The number on the **Issues** tab counts only problems, so it leaves out liked replies and can be lower than the sum of the groups.
 
 ![Issues tab for Zava Workplace Assistant with an expanded connector error showing example conversations, the reported message, the cause, and the recommendation](./media/agent-debugger/agent-debugger-analysis-issues.png)
 
@@ -365,143 +319,37 @@ In this example, the **Reported** message is a 404 for the resource `manager`. T
 
 ### How the analysis works
 
-The cloud flow **Agent Debugger | Analyze agent** does the work. It starts when the app sets an analysis row to **Running**.
-
-```text
-User selects Analyze
-  |
-  v
-Is someone else analyzing this agent? --yes--> Message; nothing starts
-  | no
-  v
-App saves the cat_agentdebuggeranalysis row
-(status Running, new pending run ID, date range)
-  |
-  v
-FLOW: Agent Debugger | Analyze agent
-Trigger: When_an_analysis_starts
-Status is Running AND a pending run ID is set? --no--> Flow doesn't run
-  | yes
-  v
-+-- Try ----------------------------------------------------------+
-|  List_conversations     transcripts for the agent in the range, |
-|    |                    newest first                            |
-|    v                                                            |
-|  Record_total           saves how many conversations were found |
-|    |                    (one run analyzes 10,000 at most)       |
-|    v                                                            |
-|  Each_batch             250 conversations each, 3 at a time     |
-|    |  Read_conversations -> Analyze_conversations               |
-|    |  A batch fails? --> Batch_missed; the others continue      |
-|    v                                                            |
-|  Retry_deferred         conversations that ran out of time get  |
-|                         one more try, 50 each, 3 at a time      |
-+-----------------------------------------------------------------+
-  |                                      |
-  | succeeded                            | failed or timed out
-  v                                      v
-Not_replaced                           Not_replaced_after_failure
-Is this still the current run?         Is this still the current run?
-  |            |                         |              |
-  | yes        | no                      | yes          | no
-  v            v                         v              v
-Publish_run    Nothing is              Record_failure   Nothing is
-status         published               status Failed,   saved
-Succeeded                              with the step
-                                       and the error
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 380}}}%%
+flowchart TD
+    select["You select Analyze"] --> other{"Is someone else<br>analyzing this agent?"}
+    other -->|"Yes"| message["A message appears. Nothing starts."]
+    other -->|"No"| flow["The app starts the cloud flow<br>Agent Debugger | Analyze agent"]
+    flow --> find["The flow finds the agent's transcripts<br>Newest first, up to 10,000 conversations"]
+    find -->|"Fails"| failed["The app shows Didn't finish"]
+    find -->|"Succeeds"| batches["The flow analyzes the conversations in batches<br>If a batch fails, the others continue"]
+    batches --> save["The results are saved in the kit environment"]
+    save --> show["The app shows the results"]
 ```
 
-**1. Start.** The app checks that no one else is analyzing the agent, and then creates or updates the agent's row in `cat_agentdebuggeranalysis`.
+**No AI is used.** Fixed rules produce every finding:
 
-**2. Read.** The flow lists the agent's transcripts in the date range from the **agent's** environment. A long conversation can have several transcript records, and these are combined.
-
-**3. Analyze.** For each batch, the flow calls the custom API `cat_AnalyzeConversations`. It extracts the turns, steps, failures, timings, and outcome of each conversation, and saves them as one row in `cat_agentdebuggerdigest`. Each conversation gets one of these results:
-
-| Result | Reason |
-|---|---|
-| Saved | The conversation was read, and its results were saved. |
-| Couldn't be analyzed | The transcript has no name or content, isn't valid JSON, has no activities, or belongs to another agent. Or, the result was too large or couldn't be saved. |
-| Deferred | The API call reached its 90-second limit before it read the conversation. The flow tries these conversations once more. |
-
-**4. Publish.** The flow counts the results, saves the totals, and sets the status.
-
-| Status in the table | Set when | In the **Analysis** column |
-|---|---|---|
-| **Running** | An analysis starts. | **Analyzing… N%** or **Being analyzed** |
-| **Succeeded** | The flow published the results, even if some conversations or batches were missed. | **N failures**, **N issues**, **No issues**, or **Analyzed** |
-| **Failed** | A step outside the batches failed, for example listing the transcripts. | **Didn't finish** |
-| **Cancelled** | The person who started the analysis selected **Stop**. | The previous result, or **Not analyzed** |
-
-If a row stays **Running** for 60 minutes without changes, the app shows **Didn't finish**, even though the status in the table is still **Running**.
+- **Each conversation gets one label.** The first match wins: a tool, step, or agent failed (**Failed**), it waited for the user's consent (**Consent wait**), or a reply or step took 30 seconds or more (**Slow**). Otherwise, it has no issues.
+- **Errors are grouped by tool and error code.** The **Cause** and **Recommendation** come from a fixed list of error codes. If a code isn't in the list, general text is shown.
+- **Hidden failures are counted.** If a tool finishes but its result reports an error, it counts as a failure.
 
 **Good to know:**
 
-- **Partial results are possible.** If a batch fails, the others are still published. The page then shows how many conversations weren't analyzed. Select **Analyze again** to include them.
-- **There are no automatic retries** other than the second try for deferred conversations. Retries are turned off for the flow's batch reads and API calls.
+- **Partial results are possible.** If some conversations can't be analyzed, the page shows how many, and why. Select **Analyze again** to try them again.
 - **Stop doesn't cancel the flow run.** The run can continue in Power Automate, but it no longer saves or publishes results.
-- **Transcript content is hidden in the flow's run history**, because the inputs and outputs that contain it are secured.
+- **Transcript content is hidden in the flow's run history.**
 
-### How findings are produced
+### Data and access
 
-Agent Runtime Analysis uses **no AI prompts and no AI model**. Fixed rules in the custom API and the app produce every finding.
-
-```text
-conversationtranscript records
-  |
-  v
-cat_AnalyzeConversations                  FIXED RULES, SERVER
-  |  extracts turns, steps, timings, failures, feedback, outcome
-  |  gives each failure an error code
-  v
-cat_agentdebuggerdigest
-  |
-  v
-Agent Debugger (app)                      FIXED RULES, BROWSER
-  |
-  +-- filters: production only, 2 or more turns, not greeting-only
-  |
-  +-- label for each conversation (first match wins)
-  |     1. a tool, step, or agent failed     --> Failed
-  |     2. waited for the user's consent     --> Consent wait
-  |     3. a reply or step took 30 s or more --> Slow
-  |     4. the user sent a message           --> No issues
-  |     5. anything else                     --> Greeting only
-  |
-  +-- problems, grouped
-        same tool + same error code          --> Errors
-        reply or step of 30 s or more        --> Latency
-        search that found nothing            --> Knowledge
-        thumbs up or thumbs down             --> Feedback
-              |
-              v
-        Cause and Recommendation
-        Errors: looked up by error code, or general
-                text when the code isn't in the list
-        Latency, Knowledge: fixed text for each type
-        Feedback: the user's comment, if any
-```
-
-- **Error codes** come from the transcript when it has one. Otherwise, the message is matched against HTTP status codes and keywords, such as timeout, consent, or throttled.
-- **Hidden failures are counted.** If a tool finishes but its result reports an error, it counts as a failure.
-- **Errors are sorted by how many conversations they affect**, not by a severity score.
-
-> The kit's assessment prompts (**Explain Copilot Studio Assessment**, **Explain Copilot Agent Kit Assessment**, and **Recommend Model from Assessment Comparison**) belong to Model Assessment. See [AI Prompts](./MODEL_ASSESSMENT.md#6-ai-prompts).
-
-### Data, access, and capacity
-
-- **Where results are saved.** Always in the kit environment, even when the agent is in another environment. If you analyze agents across regions, check that this meets your data residency rules.
+- **Where results are saved.** Always in the kit environment, in the `cat_agentdebuggeranalysis` and `cat_agentdebuggerdigest` tables, even when the agent is in another environment. If you analyze agents across regions, check that this meets your data residency rules.
 - **What is saved.** User prompts, rated replies, feedback comments, error messages, timings, and the user's Microsoft Entra object ID. Long texts can be shortened. The user's name isn't saved as a separate field, but it can appear in a message.
-- **Who can see results.** In Dataverse, everyone with **CAK - Administrator** in the kit environment can read all saved results, for every analyzed agent in every environment. The app only lists agents that the user can read, but that doesn't stop someone from opening the saved results directly in Dataverse. Give this role only to people who are allowed to see conversations from all analyzed agents.
-- **How long results are kept.** 30 days. This is separate from transcript retention, so results can outlive the transcripts. If a transcript is deleted, you can still see the finding but can't open the conversation.
-- **Viewing can update saved rows.** When you open the list of agents or an agent's results, the app saves the failure and issue counts if they're missing or out of date.
-- **Auditing** isn't turned on for the two tables that store the results.
-- **Capacity.** Each analyzed conversation uses one elastic table row, with up to 1 million characters of results. Each analysis also uses Power Automate requests. To use less of both, choose a shorter date range.
-
-### Sources
-
-- **Release:** [Copilot Agent Kit December 2026](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/tag/CopilotAgentKit-December2026). The flow, tables, custom API, connection reference, and roles in this section are from solution version `20261221.2`.
-- **App source:** [`agent-analysis`](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/tree/CopilotAgentKit-December2026/code-apps/admin/src/features/agent-debugger/agent-analysis). The rules for outcomes are in [`analysis.ts`](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/CopilotAgentKit-December2026/code-apps/admin/src/features/agent-debugger/agent-analysis/lib/analysis.ts). The issues, causes, and recommendations are in [`review.ts`](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/CopilotAgentKit-December2026/code-apps/admin/src/features/agent-debugger/agent-analysis/lib/review.ts).
-- **Microsoft Learn:** [kit prerequisites](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-prerequisites), [kit installation](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-install), [transcript controls](https://learn.microsoft.com/microsoft-copilot-studio/admin-transcript-controls), and [elastic tables](https://learn.microsoft.com/power-apps/maker/data-platform/create-edit-elastic-tables).
+- **Who can see results.** Everyone with **CAK - Administrator** in the kit environment can read all saved results in Dataverse, for every analyzed agent. The app only lists agents that the user can read, but people can still open the saved results in Dataverse directly. Give this role only to people who are allowed to see conversations from all analyzed agents.
+- **How long results are kept.** 30 days. This is separate from transcript retention. If a transcript is deleted, you can still see the finding but can't open the conversation.
 
 ---
 
@@ -692,8 +540,6 @@ When no issues are found, the panel shows **No issues detected in this conversat
 4. With **Bot Viewer** + **Bot Transcript Viewer**, you only see agents you own or that are shared with you. To see every agent in the environment, ask an administrator for a role with **Organization**-level read on those tables. See the [custom "Agent Debugger" role](#3-optional-custom-agent-debugger-security-role).
 5. Make sure you're a user in the target environment. Environments you can't access aren't discovered.
 
-> Agent Inventory sync and the **Is Transcript Available** flag no longer affect which agents are listed.
-
 ### "Access denied. Your account cannot read agents or transcripts in this environment."
 
 **Cause:** The signed-in user doesn't have read privileges on the `bot` or `conversationtranscript` tables in that environment.
@@ -778,29 +624,17 @@ When no issues are found, the panel shows **No issues detected in this conversat
 
 ### Problems with Agent Runtime Analysis
 
-Start with these diagnostics:
+Start with the message on the agent's page. It shows why an analysis failed, or why conversations weren't analyzed. For more detail, open the flow's run history: in **Setup**, select the open icon next to **Agent Debugger | Analyze agent**.
 
-- **The message on the agent's page.** It shows why an analysis failed, or up to five reasons why conversations weren't analyzed.
-- **The flow's run history.** In **Setup**, select the open icon next to **Agent Debugger | Analyze agent** to see its runs in Power Automate. Messages about a failed analysis include the name of the flow run.
-- **The saved rows.** In the kit environment, open the `cat_agentdebuggeranalysis` table and check `cat_runstatuscode` and `cat_runmessage`. For a single conversation, check `cat_errormessage` in `cat_agentdebuggerdigest`.
+Causes that start with **Possibly** are suggestions to check. The others are known causes.
 
-In the table, causes that start with **Possibly** are suggestions to check. The other causes are known, based on how the app, flow, and custom API work.
-
-| Symptom | Cause | What to check | Resolution |
-|---|---|---|---|
-| Setup shows **Not installed** | The flow or connection reference isn't in the environment. | The version of the `CopilotStudioAccelerator` solution. | Install or upgrade the kit. |
-| The flow can't be turned on | No connection is selected. **Possibly:** A data policy blocks the Dataverse connector, or your account can't change the flow. | **Connection References** in **Setup**, the data policy, and your role. | Select a connection first. Otherwise, ask an administrator to update the policy or turn on the flow. |
-| "Analysis is off" in the **Analyze** dialog | The flow is off. | **Cloud Flows** in **Setup**. | Select **Open Setup** and turn on the flow. |
-| **Analyze** isn't available in the dialog | There are no conversations in the range, the dates aren't valid, the flow is off, or someone else is analyzing the agent. | The message in the dialog. | Change the dates, turn on the flow, or wait for the other analysis to finish. |
-| "You aren't a user in the app's environment." | Your account isn't a Dataverse user in the kit environment. | The environment's users in the Power Platform admin center. | Ask an administrator to add you and assign **CAK - Administrator**. |
-| "You don't have access to…" for an environment | You can't read agents or transcripts there. | Your roles in that environment. | See [Signed-in user permissions](#2-signed-in-user-permissions-in-the-target-environment). |
-| An agent isn't listed | It's inactive, or has no transcripts from the last 90 days that you can read. **Possibly:** Saving transcripts is turned off. | The agent's records in `conversationtranscript`, and the environment's transcript setting. | Allow transcripts, and then have a new conversation. Transcripts take some time to be written. |
-| The analysis fails, and the message names `List_conversations` | The flow couldn't list the transcripts. **Possibly:** The connection's account has no access to the agent's environment. | The error for `List_conversations` in the flow run. | Give the account read access to `conversationtranscript`, and then select **Try again**. |
-| Fewer conversations are analyzed than the dialog estimated | The estimate counts transcript records that **you** can read. The flow reads as the connection's account, and combines records from the same conversation. | The read level of the connection's account. | If the account can't read all transcripts, give it **Organization**-level read. Otherwise, no action is needed. |
-| **Didn't finish** | The flow recorded a failure, or the row didn't change for 60 minutes. **Possibly:** The flow was turned off, or its connection expired. | The message on the page, the flow's status, and its run history. | Fix the cause, and then select **Try again**. |
-| "N conversations weren't analyzed because a batch failed" | One or more batches failed, and the rest were published. | `Read_conversations` and `Analyze_conversations` in the flow run. | Select **Analyze again**. |
-| "Not analyzed in time" | The conversation didn't fit in the time limit on either try. | How many conversations have this message. | Select **Analyze again**. If it happens again, try a shorter date range. |
-| "N conversations couldn't be analyzed" | The transcripts are empty, incomplete, or not valid, or their results couldn't be saved. | The reasons in the message. | Fix any save error, and then select **Analyze again**. Transcripts that aren't valid stay out of the results. |
-| "No conversations with 2 or more turns" | Only short or test-pane conversations were found. | The **Production only** switch. | If test-pane conversations were found, select **Include test-pane sessions**. Otherwise, choose a longer date range. |
-| The **Users** tab is missing, or shows "No signed-in users" | No conversation recorded a Microsoft Entra user. | The **Channels** card on the **General** tab. | This is expected for web chat and Direct Line. |
-| "These results have expired" | Results are kept for 30 days. | The date of the analysis. | Select **Analyze again**. |
+| Symptom | Cause | Resolution |
+|---|---|---|
+| The flow can't be turned on, or **Setup** shows **Not installed** | No connection is selected, or the kit version is too old. **Possibly:** A data policy blocks the Dataverse connector, or your account can't change the flow. | Select a connection, or upgrade the kit. Otherwise, ask an administrator to check the data policy or turn on the flow. |
+| **Analyze** isn't available in the dialog | The flow is off, there are no conversations in the range, the dates aren't valid, or someone else is analyzing the agent. | Read the message in the dialog. Turn on the flow in **Setup**, change the dates, or wait for the other analysis to finish. |
+| "You aren't a user in the app's environment." | Your account isn't a Dataverse user in the kit environment. | Ask an administrator to add you and assign **CAK - Administrator**. |
+| An agent isn't listed | It's inactive, or has no transcripts from the last 90 days that you can read. **Possibly:** Saving transcripts is turned off. | Check your [read access](#2-signed-in-user-permissions-in-the-target-environment) and the environment's transcript setting. New transcripts take some time to appear. |
+| **Didn't finish** | The flow recorded a failure, or made no progress for 60 minutes. **Possibly:** The connection's account can't read transcripts in the agent's environment, the connection expired, or the flow was turned off. | Check the failed step in the flow's run history. Fix the access, connection, or flow, and then select **Try again**. |
+| Some conversations weren't analyzed | A batch failed, the conversations took too long to read, their transcripts are empty or not valid, or their results couldn't be saved. | Select **Analyze again**. If it happens again, try a shorter date range. Transcripts that aren't valid stay out of the results. |
+| Fewer conversations are analyzed than the dialog estimated | The estimate counts the transcript records that you can read. The flow reads as the connection's account, and combines records from the same conversation. | If the connection's account can't read all transcripts, give it **Organization**-level **Read**. Otherwise, no action is needed. |
+| "No conversations with 2 or more turns" | Only short or test-pane conversations were found. | If test-pane conversations were found, select **Include test-pane sessions**. Otherwise, choose a longer date range. |
