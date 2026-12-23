@@ -141,7 +141,7 @@ To analyze all of an agent's conversations, you also need the following. For rol
 
 | Requirement | Details |
 |---|---|
-| **Kit version** | The [December 2026 release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/tag/CopilotAgentKit-December2026) (version `20261221.2`) or later. There's no separate solution or app to install. |
+| **Kit version** | The [latest release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/latest). There's no separate solution or app to install. |
 | **Transcripts** | [Saving conversation transcripts in Dataverse](https://learn.microsoft.com/microsoft-copilot-studio/admin-transcript-controls) must be allowed for the agent's environment. By default, transcripts are deleted after 30 days. To analyze a longer period, [change the retention period](https://learn.microsoft.com/microsoft-copilot-studio/analytics-transcripts-powerapps#change-the-default-retention-period). Transcripts that are already deleted aren't included. |
 | **Data policy** | The kit environment's data policy must allow the Microsoft Dataverse connector. |
 | **Licensing** | The kit's [licensing prerequisites](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-prerequisites) apply. The flow uses a [premium connector](https://learn.microsoft.com/power-platform/admin/power-automate-licensing/types), and people who open the app need a [Power Apps Premium or equivalent license](https://learn.microsoft.com/power-apps/developer/code-apps/overview#license-end-users-with-power-apps-premium). The analysis doesn't use AI Builder or Copilot credits. |
@@ -179,7 +179,7 @@ Before you start, read [Data and access](#data-and-access). Results from every e
 
 An administrator of the kit environment does these steps once. For step 2, an administrator of each agent's environment might need to help. When new users or environments are added, repeat step 2, and share the app with the new users.
 
-1. Install or upgrade the kit. Follow [Install Copilot Studio Kit](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-install), and use `CopilotAgentKit_20261221.2_managed.zip` from the December 2026 release, or a later version.
+1. Install or upgrade the kit. Follow [Install Copilot Studio Kit](https://learn.microsoft.com/microsoft-copilot-studio/guidance/kit-install), and use the `CopilotAgentKit_<version>_managed.zip` file from the [latest release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/latest).
 2. Give access to the people and to the connection's account. The connection's account is the account of the Dataverse connection that you select in step 5. Every analysis runs as this account, not as the person who starts it.
 
    | Who | In the kit environment | In each environment with agents to analyze |
