@@ -33,7 +33,7 @@ More information on [Agent Insights Hub](https://github.com/microsoft/Power-CAT-
 
 ## Agent Debugger
 
-**Agent Debugger** is a diagnostic tool inside the **Copilot Agent Kit Admin** app that lets administrators load any recorded conversation and inspect every decision the agent made — step by step, with timing, token usage, knowledge sources, arguments, and observations — without leaving the Power Platform.
+**Agent Debugger** is a diagnostic tool inside the **Copilot Agent Kit for Admins** app that lets administrators load any recorded conversation and inspect every decision the agent made — step by step, with timing, token usage, knowledge sources, arguments, and observations — without leaving the Power Platform. It can also analyze all of an agent's conversations at once to show the most common failures, slow replies, and other problems.
 
 More information on [Agent Debugger](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_DEBUGGER.md)
 
