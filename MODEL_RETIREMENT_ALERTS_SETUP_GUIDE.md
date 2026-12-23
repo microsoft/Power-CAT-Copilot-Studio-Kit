@@ -139,12 +139,20 @@ Set these values before you configure Planner syncing in Message center.
 
 ## 6. Finish Planner syncing
 
-On **Planner syncing is all set up**, under **Set up automatic syncing (optional)**, choose your preferred **Sync start** date and time and how often it **Repeats every** (for example, **1 day**). Then select **Done**.
+1. On **Planner syncing is all set up**, under **Set up automatic syncing (optional)**, choose your preferred **Sync start** date and time and how often it **Repeats every** (for example, **1 day**). Then select **Create flow with Power Automate**.
 
-![Choose the sync start time and frequency, then select Done without creating a flow](./media/model-retirement-alerts/13-message-center-planner-sync-8.png)
+   ![Choose the sync start time and frequency, then select Create flow with Power Automate](./media/model-retirement-alerts/13-message-center-planner-sync-8.png)
 
-> [!IMPORTANT]
-> Don't select **Create flow with Power Automate**. The Kit's Model Retirement flows already read the plan through the **Model Retirement Planner PlanId** and **Model Retirement Planner Group Id** environment variables, so you don't need another flow.
+2. In **Create a flow**, confirm that the **Microsoft 365 message center** connection has a green check. Sign in if required, and then select **Create flow**.
+
+   ![Confirm the Microsoft 365 message center connection and select Create flow](./media/model-retirement-alerts/14-message-center-planner-sync-9.png)
+
+3. After the flow is created, confirm that **Automatic syncing is ready to go** shows your chosen start time and frequency. Select **Done** to close the Planner syncing pane.
+
+   ![Automatic syncing is ready to go; select Done to finish](./media/model-retirement-alerts/15-message-center-planner-sync-10.png)
+
+> [!NOTE]
+> This scheduled flow syncs Message center posts to Planner. It is separate from the Kit's Model Retirement flows, which read the Planner tasks and match retirement announcements to agents.
 
 ## 7. Verify the setup
 
