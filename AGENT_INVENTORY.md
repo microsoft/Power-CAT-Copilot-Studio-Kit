@@ -34,6 +34,7 @@ Agent Inventory provides a tenant-wide view of:
 - Agent usage and Copilot credit consumption when usage collection is enabled.
 - Governance signals that help administrators identify agents requiring attention.
 - Agents affected by upcoming AI model retirements.
+- Risky patterns in the skills of Microsoft Copilot agents.
 
 Agent Inventory includes:
 
@@ -143,7 +144,7 @@ The header shows the agent identity, environment context, lifecycle status, owne
 The **Overview** tab provides:
 
 - Agent summary and environment information.
-- Governance posture and signals.
+- Governance posture and signals, including the skill risk review signal.
 - An AI-generated description for an eligible GitHub Copilot agent when the setting is enabled.
 - A usage snapshot when usage history exists.
 
@@ -189,6 +190,76 @@ The **Metadata** tab is always available. Use it to inspect technical values suc
 
 ![Agent metadata](./media/agent-inventory/v2/inventory-v2-all-agent-details-metadata.png)
 
+
+### Skill Risk Review
+
+The **Skill risk review** feature helps identify potential security risks in skills associated with Microsoft Copilot agents. It analyzes the instructions defined in `SKILL.md` and associated packaged files to detect patterns that could introduce security vulnerabilities, including:
+
+- **Data exposure:** Potential unauthorized access to or disclosure of sensitive information.
+- **Credential leakage:** Exposure of credentials, secrets, or authentication tokens.
+- **Instruction override:** Instructions that could bypass or override the agent's intended behavior.
+- **Destructive actions:** Operations that could modify or delete resources without appropriate oversight.
+
+The analysis uses **deterministic, rule-based checks** and does not require AI calls. It runs automatically when you open an agent's details, using information collected during the inventory synchronization.
+
+> **Note:** Skill risk analysis applies only to Microsoft Copilot agents that have associated skills. Other agent types and agents without skills are excluded from the analysis.
+
+#### Accessing Skill Risk Review
+
+When potential security risks are identified, the **Governance posture** card on the **Overview** tab displays a **Skill risk review** indicator with:
+
+- **Flagged skills:** Number of skills with identified security risks.
+- **Highest severity:** Highest severity level detected across the flagged skills.
+
+Select **View details** to navigate to the **Skill risk review** tab and examine the findings.
+
+![Skill risk signal in Governance posture](./media/agent-inventory/skill-risk-analysis/01-skill-risk-flag-link.png)
+
+#### Reviewing Skill Risk Summary
+
+The **Skill risk review** tab provides an overview of the security analysis, including:
+
+- **Skills scanned:** Total number of skills analyzed.
+- **Skills flagged:** Number of skills with identified security risks.
+- **Total findings:** Total number of security findings detected.
+- **Severity breakdown:** Distribution of findings across **Critical**, **High**, **Medium**, and **Low** severity levels.
+
+Skills with identified risks are displayed first, helping you prioritize their review.
+
+#### Exploring Security Findings
+
+Expand a skill to view its security findings. The following options are available:
+
+- **Filter by severity:** Display findings based on their severity level.
+- **Group findings:** Organize findings by **Severity**, **Check type**, or **File** for easier analysis.
+- **Expand all:** Select **Expand all** to expand every group and view its findings.
+
+![Skill risk review tab](./media/agent-inventory/skill-risk-analysis/02-skill-risk-review.png)
+
+#### Understanding Security Findings
+
+Expand an individual finding to view detailed information, including:
+
+- **Matched evidence:** The specific text that triggered the finding, along with its source file and line number.
+- **Why it matters:** An explanation of the potential security risk associated with the detected pattern.
+- **How to fix:** Recommended remediation steps to address the identified risk.
+- **Official references:** Links to relevant security guidance and industry standards, such as **MITRE CWE** and **OWASP**.
+
+![Skill risk finding details](./media/agent-inventory/skill-risk-analysis/03-skill-risk-finding.png)
+
+#### Viewing Findings in Skill Files
+
+Select **View in file** on a finding to navigate to the **Skill content** tab, which opens the corresponding file at the matched line.
+
+The **Skill content** tab provides:
+
+- **File list:** Displays the files associated with the skill, along with the number of security findings identified in each file.
+- **Highlighted findings:** Highlights detected findings directly within the file viewer, making it easier to locate and review the affected content.
+
+This allows you to examine security findings in their original context and identify the necessary changes to address potential risks.
+
+![Skill content file viewer with the finding highlighted](./media/agent-inventory/skill-risk-analysis/04-skill-risk-file-pointer.png)
+
 ## Governance actions
 
 Agent Inventory supports **Reassign**, **Quarantine**, and **Unquarantine**. Actions appear only when every selected agent is eligible.
@@ -221,81 +292,7 @@ Bulk actions support up to **50 agents** per operation and are available only wh
 
 ## Model retirement alerts
 
-Model retirement alerts help administrators find agents that use an AI model Microsoft plans to retire, notify their owners, and hand off replacement testing to [Model Assessment](./MODEL_ASSESSMENT.md).
-
-> [!NOTE]
-> This feature is in **Preview**.
-
-### Prerequisites
-
-Model retirement alerts don't work until the Message center source is set up. Before you use this feature, complete [Agent Inventory - Message center source setup](./AGENT_INVENTORY_MESSAGE_CENTER_SOURCE_SETUP.md), which covers these steps:
-
-1. Create a Microsoft Planner plan and bucket owned by a Microsoft 365 group.
-2. Set the **Model Retirement Planner Group Id** and **Model Retirement Planner PlanId** environment variables, and turn on the Model Retirement flows.
-3. Sync Microsoft 365 Message center posts to the Planner bucket.
-
-Until setup is complete, the retirement catalog stays empty and no agents are flagged.
-
-### How it works
-
-1. Microsoft 365 Message center posts are synced to a Microsoft Planner bucket.
-2. The Kit reads those posts and builds a **Retirement catalog** of retiring models, planned replacements, and retirement dates.
-3. A retirement scan matches confirmed catalog entries against the agent inventory by model and harness.
-4. Matched agents appear as impacts that administrators can review, notify, and track.
-
-Agents that use the default model or Microsoft 365 Copilot are not flagged. Tool and prompt model retirements are listed as **Manual checks** because they are not matched automatically.
-
-### Dashboard alert
-
-The **Model retirements** strip on the Agent Inventory dashboard shows the number of impacted agents and models, the next retirement date, and the last scan time. A badge shows the number of **urgent** impacts, or **No urgent impacts**. Select **Review** to open the **Model retirements** page.
-
-![Model retirements strip on the Agent Inventory dashboard](./media/agent-inventory/model-retirement-alerts/model-retirement-banner.png)
-
-### Review impacted agents
-
-The **Model retirements** page has four metric cards. Select a card to filter the list.
-
-| Card | Shows |
-| --- | --- |
-| **Impacted agents** | Published agents that use a retiring model, with the number of models and environments affected. |
-| **Urgent** | Impacts with a retirement date in **7 days or fewer**. |
-| **Owner unknown** | Impacted agents without a resolvable owner. Assign an owner before you send a notification. |
-| **Manual checks** | Tool and prompt retirements that need an administrator review. |
-
-![Model retirements page with impacted agents](./media/agent-inventory/model-retirement-alerts/model-retirement-impact-list.png)
-
-The page has three tabs:
-
-- **Impacted agents**: Search and filter by impact status, harness, environment type, and environment. Each row shows the model transition, retirement date, Copilot credits used, and notification status. You can export the list.
-- **Retirement catalog**: Lists each announcement with the retiring model, model type, harness, planned replacement, retirement date, status, and source post. Filter by **Needs review**, **Confirmed**, **Past retirement date**, or **Dismissed**, and dismiss entries that don't apply. You can search and export the catalog.
-
-  ![Retirement catalog tab](./media/agent-inventory/model-retirement-alerts/model-retirement-catalog.png)
-
-- **Notification history**: An audit trail of the owner notifications that were sent, with the recipient, subject, audience, number of impacts, time, template, and result. You can search and export the history.
-
-  ![Notification history tab](./media/agent-inventory/model-retirement-alerts/model-retirement-notification-history.png)
-
-Other page actions:
-
-- **Scan now** matches confirmed retirements against the inventory immediately.
-- **Preview a date** shows how urgency and closed impacts will look on another day. Data and scans don't change, and notifications are turned off while you preview.
-
-### Notify owners and test the replacement
-
-1. Select an agent to open its details panel. The panel shows the planned model transition, the owner, environment, usage, exceptions and extensions, and notification history.
-
-   ![Impact details panel for an agent](./media/agent-inventory/model-retirement-alerts/model-retirement-impact-details.png)
-
-2. Select **Notify owner**. To notify several owners at once, select multiple agents in the **Impacted agents** list, or use the header checkbox for all eligible matches, and then select **Review notifications**.
-3. In **Review owner notifications**, preview each email, and then select **Send** (for example, **Send 3 emails**). Each owner gets one email that lists all of their impacted agents and asks them to test the replacement before the retirement date. Agents that aren't eligible, such as agents without an owner, are excluded.
-
-   ![Review owner notifications dialog](./media/agent-inventory/model-retirement-alerts/model-retirement-notify-owner.png)
-
-4. Select **Test in Model Assessment** to review the values filled in for the owner: the agent, environment, current model as the baseline, replacement model as the candidate, publish-before date, and retirement notice. Select **Copy link** or **Open in Model Assessment**.
-
-   ![Test with Model Assessment panel](./media/agent-inventory/model-retirement-alerts/model-retirement-model-assessment-link.png)
-
-The owner runs representative conversations in Model Assessment, compares the results, and publishes the model change in Copilot Studio before the retirement date. Model retirement alerts don't start the assessment, read its results, or change the agent's model.
+Model retirement alerts find agents in the inventory that use an AI model Microsoft plans to retire, notify their owners, and hand off replacement testing to Model Assessment. The **Model retirements** strip on the dashboard shows impacted agents and the next retirement date. For setup and usage, see [Model Retirement Alerts](./MODEL_RETIREMENT_ALERTS.md).
 
 ## Configure Agent Inventory
 
