@@ -12,6 +12,7 @@ Model retirement alerts help administrators find agents that use an AI model Mic
 - [Dashboard alert](#dashboard-alert)
 - [Review impacted agents](#review-impacted-agents)
 - [Notify owners and test the replacement](#notify-owners-and-test-the-replacement)
+- [Architecture and data flow](#architecture-and-data-flow)
 
 ## Prerequisites
 
@@ -83,3 +84,76 @@ Other page actions:
    ![Test with Model Assessment panel](./media/model-retirement-alerts/model-retirement-model-assessment-link.png)
 
 The owner runs representative conversations in Model Assessment, compares the results, and publishes the model change in Copilot Studio before the retirement date. Model retirement alerts don't start the assessment, read its results, or change the agent's model.
+
+## Architecture and data flow
+
+The architecture has two parts: data preparation, which builds the **Retirement catalog**, and scan and notification, which finds impacted agents and notifies their owners.
+
+### Data preparation
+
+Message center posts are synced to a Planner bucket. The **Ingest from Planner** flow reads the plan configured in the Kit environment variables, extracts the model details from each post, and adds entries to the **Retirement catalog**.
+
+![Model retirement alerts - data preparation](./media/model-retirement-alerts/model-retirement-data-preparation.png)
+
+| Step | What happens |
+| :---: | --- |
+| 1 | Message center **Planner syncing** copies posts from the selected services into the Planner bucket as tasks. |
+| 2 | The **Model Retirement Planner Group Id** and **Model Retirement Planner PlanId** environment variables tell the Kit which plan to read. |
+| 3 | **Model Retirement \| Ingest from Planner** reads the synced tasks. |
+| 4 | The flow extracts the retiring model, replacement model, and retirement date from each post. |
+| 5 | The flow adds entries to the **Retirement catalog** in Dataverse. |
+| 6 | Administrators review the catalog on the **Retirement catalog** tab and dismiss entries that don't apply. Only **Confirmed** entries are scanned. |
+
+### Scan and notification
+
+The scan runs **every day** on a schedule, or **on demand** when an administrator selects **Scan now**. It matches confirmed retirements against published agents by model and harness and records each impact. Administrators review the impacts and notify owners, and owners test the replacement in Model Assessment.
+
+![Model retirement alerts - scan and notification](./media/model-retirement-alerts/model-retirement-scan-and-notification.png)
+
+| Step | What happens |
+| :---: | --- |
+| 7 | **Scheduled:** **Model Retirement \| Daily scan (Scheduler)** starts the scan every day. |
+| 8 | **On demand:** On the Agent Inventory dashboard, select **Review** on the **Model retirements** strip, and then select **Scan now**. |
+| 9 | **Model Retirement \| Scan** reads **Confirmed** catalog entries and published agents from **Agent Details**. Default-model and Microsoft 365 Copilot agents aren't flagged. Tool and prompt retirements become **Manual checks**. |
+| 10 | Matches on model and harness are written to **Model Retirement Impact**, one row per agent and retirement. Impacts that no longer apply are marked **Resolved**. |
+| 11 | The **Model retirements** page and dashboard strip show the impacts: **Urgent** (7 days or fewer), **Owner unknown**, and **Manual checks**. |
+| 12 | **Notify owner** or **Review notifications** queues one notification per owner. Agents without an owner are excluded. |
+| 13 | **Model Retirement \| Send notification** picks up the queued notification. |
+| 14 | Each owner gets **one email** that lists all their impacted agents and asks them to test the replacement before the retirement date. In simulated mode, the notification is recorded as **Simulated** without sending email. |
+| 15 | The notification status changes from **Queued** to **Sent** and appears in **Notification history**. |
+| 16 | The owner selects **Test in Model Assessment** to compare models, and then publishes the change in Copilot Studio. Alerts don't start the assessment or change the agent's model. |
+
+### End-to-end flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant MC as Microsoft 365<br/>Message center
+    participant PL as Planner<br/>bucket
+    participant ING as Flow:<br/>Ingest from Planner
+    participant DV as Dataverse
+    participant DS as Flow:<br/>Daily scan (Scheduler)
+    participant SC as Flow:<br/>Scan
+    actor Admin
+    participant SN as Flow:<br/>Send notification
+    actor Owner
+
+    MC->>PL: Sync posts as tasks (Planner syncing)
+    ING->>PL: Read tasks from the plan through Group Id + PlanId
+    ING->>ING: Extract retiring model, replacement, retirement date
+    ING->>DV: Add Retirement catalog entries
+    Admin->>DV: Review catalog, dismiss entries that don't apply
+    alt Scheduled
+        DS->>SC: Run scan (every day)
+    else On demand
+        Admin->>SC: Scan now (Agent Inventory → Model retirements → Review)
+    end
+    SC->>DV: Read Confirmed entries + published agents (Agent Details)
+    SC->>DV: Write Model Retirement Impact rows (model + harness match)
+    Admin->>DV: Review impacts (Urgent ≤ 7 days, Owner unknown, Manual checks)
+    Admin->>DV: Notify owner – queue one notification per owner
+    DV--)SN: Queued notification
+    SN->>Owner: One email listing all impacted agents
+    SN->>DV: Update status (Notification history)
+    Owner->>Owner: Test in Model Assessment, publish change before retirement date
+```
