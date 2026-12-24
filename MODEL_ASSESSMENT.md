@@ -430,210 +430,167 @@ Model Assessment runs within **Copilot Agent Kit**. The app manages model select
 
 Selecting **Run** creates one row in `cat_evaluationrun` with status **Requested**. Flow 1 always starts; Flow 2 takes over when Kit tests are selected. The app polls the row and shows progress.
 
-```text
- +---------+  select Run   +-----------------------------------------------+
- |  Maker  |-------------->| Copilot Agent Kit app (Model Assessment)      |
- +---------+               | creates the run, then polls its status every  |
-                           | 4 s (slows to 10 s) and shows the result      |
-                           +-----------------------------------------------+
-                                 | create run (Requested)     ^ read status
-                                 v                            |
- +-----------------------------------------------------------------------------------+
- | Dataverse: cat_evaluationrun (status, lock, counts, regression, AI text, Kit      |
- | fields), cat_evaluationresult, cat_modelhistory, cat_trackedagent                 |
- +-----------------------------------------------------------------------------------+
-      | on create         ^ writes                | status update       ^ writes
-      v                   |                       v                     |
- +---------------------------------------+   +---------------------------------------+
- | FLOW 1  Run Copilot Studio Evaluations|   | FLOW 2  Run Copilot Agent Kit Tests   |
- | trigger: run created                  |   | trigger: status -> Evaluation Running |
- | 1 reclaim stale lock, take agent lock |   |   or No Change (acts only in Kit mode)|
- |   (45 min), status Detecting          |   | 1 No Change: Kit status Skipped, stop |
- | 2 read model, pick baseline run       |   | 2 create Kit test run, Kit Running,   |
- | 3 same model + usable baseline:       |   |   lock extended by 45 min             |
- |   No Change, stop                     |   | 3 call Kit action, read results every |
- | 4 status Evaluation Running           |   |   1 min (40 min deadline, 15 min      |
- | 5 Kit tests selected: record model    |   |   grace for result enrichment)        |
- |   history + tracked model, stop       |   | 4 compare with previous Kit run       |
- | 6 else each active MODELCHECK set:    |   | 5 regression, AI prompt, finalize,    |
- |   run, poll every 20 s (max 30 min),  |   |   release lock                        |
- |   write cat_evaluationresult rows     |   +---------------------------------------+
- | 7 regression, AI prompt, history,     |         |                   |
- |   finalize, release lock              |         |                   |
- +---------------------------------------+         |                   |
-      |             |                              |                   |
-      v             v                              v                   v
- +-----------+ +-----------------------+   +----------------+ +-----------------------+
- | Copilot   | | AI prompt: Explain    |   | Kit action     | | AI prompt: Explain    |
- | Studio    | | Copilot Studio        |   | cat_RunAgent-  | | Copilot Agent Kit     |
- | connector | | Assessment            |   | TestsAutomated | | Assessment            |
- +-----------+ +-----------------------+   +----------------+ +-----------------------+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Maker
+    participant App as Copilot Agent Kit app
+    participant DV as Dataverse
+    participant F1 as Flow 1: Run Copilot<br/>Studio Evaluations
+    participant MCS as Copilot Studio<br/>connector
+    participant F2 as Flow 2: Run Copilot<br/>Agent Kit Tests
+    participant Kit as Kit action
+    participant AI as AI prompts
 
- Compare dialog (app only): builds the comparison, decides verdict + confidence in code,
- then calls the AI prompt "Recommend Model from Assessment Comparison" for the wording.
+    Maker->>App: Select Run
+    App->>DV: Create cat_evaluationrun (Requested)
+    DV--)F1: Trigger: run created
+    F1->>DV: Reclaim a stale lock, take the agent lock (45 min), status Detecting
+    F1->>DV: Read the model, pick the baseline run
+    alt Same model and usable baseline
+        F1->>DV: No Change, release lock
+        DV--)F2: Trigger: No Change (acts only in Kit mode)
+        F2->>DV: Kit status Skipped
+    else New model or no baseline
+        F1->>DV: Status Evaluation Running
+        alt Kit tests selected
+            DV--)F2: Trigger: Evaluation Running
+            F1->>DV: Record model history and tracked model
+            F2->>DV: Create Kit test run, Kit Running, extend lock 45 min
+            F2->>Kit: cat_RunAgentTestsAutomated
+            loop Every 1 min (40 min deadline, 15 min enrichment grace)
+                F2->>DV: Read Kit test results
+            end
+            F2->>F2: Compare with the previous Kit run
+            F2->>AI: Explain Copilot Agent Kit Assessment
+            F2->>DV: Regression, AI text, finalize, release lock
+        else Copilot Studio evaluations
+            loop Each active MODELCHECK test set
+                F1->>MCS: Run test set, poll every 20 s (max 30 min)
+                F1->>DV: Write cat_evaluationresult rows
+            end
+            F1->>AI: Explain Copilot Studio Assessment
+            F1->>DV: Regression, model history, finalize, release lock
+        end
+    end
+    loop Meanwhile, every 4 s (slows to 10 s)
+        App->>DV: Read run status
+    end
+    App-->>Maker: Result, AI analysis, model history
 ```
+
+The **Compare** dialog runs in the app only. It builds the comparison, decides the verdict and confidence in code, and then calls the AI prompt **Recommend Model from Assessment Comparison** for the wording (see [6.3](#63-recommend-model-from-assessment-comparison)).
 
 ### 5.2 What the app does when you select Run
 
-```text
- [Select agent in grid]
-          |
-          v
- +---------------------------+  both engines?  +-------------------------------------+
- | Agent drawer opens        |---------------->| Switch: Kit evaluation |            |
- | (reads the live model)    |                 |         Copilot Studio evaluation   |
- +---------------------------+                 | Kit: Agent configuration + Test set |
-          |                                    |      (both required)                |
-          |<-----------------------------------+-------------------------------------+
-          v
- +---------------------------+  no   +--------------------------------------------+
- | Baseline exists?          |------>| "No baseline captured yet." -> Run         |---+
- +---------------------------+       +--------------------------------------------+   |
-          | yes                                                                       |
-          v                                                                           |
- +---------------------------+  yes: "New model detected" ----------------------------+
- | Live model changed?       |                                                        |
- +---------------------------+                                                        |
-          | no                                                                        |
-          v                                                                           |
- +---------------------------+  Kit mode  +--------------------------------+          |
- | Pick a model: save it to  |----------->| Publish agent, check every 5 s |          |
- | the agent (draft)         |            | for up to 5 min; on failure:   |          |
- +---------------------------+            | Retry publishing               |          |
-          |                               +--------------------------------+          |
-          |<-------------------------------------------+                              |
-          v                                                                           |
- [Select Run] <-----------------------------------------------------------------------+
-          |
-          v
- Live model unchanged since the last assessment? --yes--> "Model unchanged since the
-          |                                                last run..." (blocked)
-          v
- Needed flow turned off? --yes--> "Assessment flow is turned off" (no run created)
-          |
-          v
- Active run for this agent? --picked up--> join it and show its progress
-          |                 --never picked up--> cancel it and continue
-          v
- Create cat_evaluationrun: Requested, Analysis Pending, Not Assessed
-          |
-          v
- +-----------------------------------------------+
- | Poll every 4 s (10 s once long-running)       |<---------------- not finished ----+
- +-----------------------------------------------+                                   |
-    |      |                    |                                                    |
-    |      |                    +-- longer than 6 min (never picked up), 60 min      |
-    |      |                        (evaluations) or 45 min (Kit):                   |
-    |      |                        "taking longer than expected" [Refresh status] --+
-    |      |
-    |      +-- still Requested after 2 min:   "Request wasn't picked up"   [Start again]
-    |          Kit: no Kit activity after 2 min: "Kit tests weren't picked up"
-    v
- Final status: Completed | Completed With Errors | No Change | No Evaluations
- Configured | Metadata Unavailable | Failed | Timed Out | Cancelled | Stale
-          |
-          v
- [Result, badges, counts, credits, notices; Model history updated -> Compare]
-
- Cancel at any time: [Cancel] -> "Cancel this assessment?"
-   Cancel assessment -> status Cancelled, analysis Skipped, lock released
-   Run in background -> the panel closes and the run continues
+```mermaid
+flowchart TD
+    A(["Select an agent in the grid"]) --> B["Agent drawer opens<br/>(reads the live model)"]
+    B --> C{"Both engines<br/>available?"}
+    C -->|yes| C1["Choose Kit evaluation or Copilot Studio evaluation<br/>Kit needs an Agent configuration and a Test set"]
+    C -->|no| D
+    C1 --> D{"Baseline exists?"}
+    D -->|no| D1["#quot;No baseline captured yet.#quot;"]
+    D -->|yes| E{"Live model changed?"}
+    E -->|yes| E1["#quot;New model detected#quot;"]
+    E -->|no| F["Pick a model and save it<br/>to the agent (draft)"]
+    F --> F1{"Kit mode?"}
+    F1 -->|yes| F2["Publish the agent, check every 5 s<br/>for up to 5 min, on failure: Retry publishing"]
+    D1 --> RUN
+    E1 --> RUN
+    F1 -->|no| RUN
+    F2 --> RUN
+    RUN(["Select Run"]) --> G{"Live model unchanged<br/>since the last assessment?"}
+    G -->|yes| G1["#quot;Model unchanged since the last run…#quot;<br/>(blocked)"]
+    G -->|no| H{"Needed flow<br/>turned off?"}
+    H -->|yes| H1["#quot;Assessment flow is turned off#quot;<br/>(no run created)"]
+    H -->|no| I{"Active run for<br/>this agent?"}
+    I -->|picked up| I1["Join it and show its progress"]
+    I -->|never picked up| I2["Cancel it and continue"]
+    I -->|no| J["Create cat_evaluationrun<br/>Requested · Analysis Pending · Not Assessed"]
+    I2 --> J
+    J --> K["Poll every 4 s<br/>(10 s once long-running)"]
+    I1 --> K
+    K --> L{"Run finished?"}
+    L -->|not yet| K
+    L -->|"still Requested after 2 min"| L1["#quot;Request wasn't picked up#quot;<br/>Start again"]
+    L -->|"Kit: no activity after 2 min"| L2["#quot;Kit tests weren't picked up#quot;"]
+    L -->|"running too long"| L3["#quot;Taking longer than expected#quot;<br/>after 6 min if never picked up,<br/>60 min for evaluations, 45 min for Kit<br/>Refresh status"]
+    L3 --> K
+    L -->|yes| M["Result, badges, counts, credits and notices<br/>Model history updated → Compare"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class A,RUN app
+    class D1,E1,J,K data
+    class F2 flow
+    class G1,H1,L1,L2 stop
+    class L3 warn
+    class M ok
+    class I1,I2 grey
 ```
+
+- **Final status** is one of: Completed, Completed With Errors, No Change, No Evaluations Configured, Metadata Unavailable, Failed, Timed Out, Cancelled or Stale.
+- **Cancel at any time.** Select **Cancel** and, in **Cancel this assessment?**, choose **Cancel assessment** (status Cancelled, analysis Skipped, lock released) or **Run in background** (the panel closes and the run continues).
 
 ### 5.3 Flow 1: Run Copilot Studio Evaluations
 
 **Model Assessment | Run Copilot Studio Evaluations** starts when a run is created. It owns the per-agent lock, model detection, the baseline decision and, for Copilot Studio evaluations, the whole run. For Kit tests it records the model change and hands over to Flow 2.
 
-```text
-[run row created]
-      |
-      v
-+-------------------------------+  yes  +----------------------------------------------+
-| another run holds this agent's|------>| that run -> Stale                            |
-| lock, and it ended or expired?|       | "Lock auto-reclaimed: prior run was stale..."|
-+-------------------------------+       +----------------------------------------------+
-      | no / after reclaim                               |
-      v<-------------------------------------------------+
-+-------------------------------+ fails +----------------------------------------------+
-| take lock: status Detecting,  |------>| this run -> Failed (Data)                    |
-| lock expires in 45 min        |       | "Run did not complete; lock released..."     |
-+-------------------------------+       +----------------------------------------------+
-      |
-      v
-+-------------------------------+  no   +----------------------------------------------+
-| model found?                  |------>| Metadata Unavailable (Data)                  |
-| harness: agent settings model |       | "Model metadata could not be resolved..."    |
-| standard: model setting       |       +----------------------------------------------+
-+-------------------------------+
-      | yes
-      v
-+-------------------------------+  yes  +----------------------------------------------+
-| same model AND usable         |------>| No Change, analysis Skipped, lock released   |
-| baseline without test-set     |       | (Flow 2 sets Kit status Skipped in Kit mode) |
-| errors?                       |       +----------------------------------------------+
-+-------------------------------+
-      | no
-      v
-  cancelled? --yes--> end (Cancelled)
-      | no
-      v
-  status Evaluation Running  (this also triggers Flow 2)
-      |
-      v
-+-------------------------------+  yes  +----------------------------------------------+
-| Kit tests selected for agent? |------>| record model history + tracked model, end;   |
-+-------------------------------+       | Flow 2 finishes the run                      |
-      | no                              +----------------------------------------------+
-      v
-+-------------------------------+  no   +----------------------------------------------+
-| any active test set with      |------>| record model history + tracked model,        |
-| MODELCHECK in name or         |       | No Evaluations Configured, lock released     |
-| description?                  |       +----------------------------------------------+
-+-------------------------------+
-      | yes
-      v
-+-------------------------------+  no   +----------------------------------------------+
-| exactly one Copilot Studio    |------>| Failed (Connector), analysis Skipped         |
-| connection reference set?     |       | "The Copilot Studio connection used by..."   |
-+-------------------------------+       +----------------------------------------------+
-      | yes
-      v
-+-------------------------------------------------------------------------------------+
-| for each test set: start the evaluation, poll every 20 s (max 60 polls = 30 min)    |
-|   completed -> one result row per test case x metric, tally, compare with baseline  |
-|                nothing scored -> test-set Error row; the run will have errors       |
-|   otherwise -> test-set Error row with the reason; the run will have errors         |
-|   cancelled by the user -> stop                                                     |
-|   harness agent -> add the Copilot Credits that were reported                       |
-+-------------------------------------------------------------------------------------+
-      |
-      v
-  cancelled? --yes--> end (Cancelled)
-      | no
-      v
-  regression status (5.6); status = Completed With Errors if any test set had an
-  error, else Completed
-      |
-      v
-  AI prompt "Explain Copilot Studio Assessment" (failure tolerated)
-      |
-      v
-  model history row (always) + link the run to it
-      |
-      v
-  any test-set error? --yes--> keep the tracked Current Model
-      | no
-      v
-  update the tracked Current Model
-      |
-      v
-  finalize: counts, regression, AI text (Analysis Failed if empty), credits,
-  status, Compared To Run, lock released
-
- Any unexpected step failure -> Failed, analysis Skipped, lock released,
- "The assessment stopped while <stage>. Step "<step>" failed: ..."
- with category Timeout / Authorization / AI / Connector / Data
+```mermaid
+flowchart TD
+    T(["Run row created"]) --> A{"Another run holds this agent's lock,<br/>and it ended or expired?"}
+    A -->|yes| A1["That run → Stale<br/>#quot;Lock auto-reclaimed: prior run was stale…#quot;"]
+    A -->|no| B["Take the lock: status Detecting<br/>lock expires in 45 min"]
+    A1 --> B
+    B -->|fails| B1["This run → Failed (Data)<br/>#quot;Run did not complete, lock released…#quot;"]
+    B --> C{"Model found?<br/>harness: agent settings model<br/>standard: model setting"}
+    C -->|no| C1["Metadata Unavailable (Data)<br/>#quot;Model metadata could not be resolved…#quot;"]
+    C -->|yes| D{"Same model AND a usable<br/>baseline without test-set errors?"}
+    D -->|yes| D1["No Change · analysis Skipped · lock released<br/>(Flow 2 sets Kit status Skipped in Kit mode)"]
+    D -->|no| E{"Cancelled?"}
+    E -->|yes| E1["End (Cancelled)"]
+    E -->|no| F["Status Evaluation Running<br/>(this also triggers Flow 2)"]
+    F --> G{"Kit tests selected<br/>for the agent?"}
+    G -->|yes| G1["Record model history and tracked model<br/>Flow 2 finishes the run"]
+    G -->|no| H{"Any active test set with MODELCHECK<br/>in its name or description?"}
+    H -->|no| H1["Record model history and tracked model<br/>No Evaluations Configured · lock released"]
+    H -->|yes| I{"Exactly one Copilot Studio<br/>connection reference set?"}
+    I -->|no| I1["Failed (Connector) · analysis Skipped<br/>#quot;The Copilot Studio connection used by…#quot;"]
+    I -->|yes| J["For each test set: start the evaluation and<br/>poll every 20 s (max 60 polls = 30 min)"]
+    J --> J1["Completed: one result row per test case × metric,<br/>tally and compare with the baseline<br/>Nothing scored or not completed: test-set Error row<br/>Harness agent: add the reported Copilot Credits"]
+    J1 --> K{"Cancelled?"}
+    K -->|yes| K1["End (Cancelled)"]
+    K -->|no| L["Regression status (5.6)<br/>Completed With Errors if any test set had an error,<br/>otherwise Completed"]
+    L --> M[/"AI prompt: Explain Copilot Studio Assessment<br/>(a failure is tolerated)"/]
+    M --> N["Model history row (always)<br/>and link the run to it"]
+    N --> O{"Any test-set error?"}
+    O -->|yes| O1["Keep the tracked Current Model"]
+    O -->|no| O2["Update the tracked Current Model"]
+    O1 --> P(["Finalize: counts, regression, AI text, credits, status,<br/>Compared To Run, lock released<br/>(Analysis Failed if the AI text is empty)"])
+    O2 --> P
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class T,P app
+    class A1,D1,H1 warn
+    class B1,C1,I1 stop
+    class E1,K1,G1 grey
+    class J,J1 flow
+    class M ai
 ```
+
+If any step fails unexpectedly, the run is set to **Failed**, the analysis to **Skipped**, and the lock is released. The message reads *"The assessment stopped while &lt;stage&gt;. Step "&lt;step&gt;" failed: …"*, with the category Timeout, Authorization, AI, Connector or Data.
 
 Key rules:
 
@@ -646,66 +603,46 @@ Key rules:
 
 **Model Assessment | Run Copilot Agent Kit Tests** starts when a run moves to **Evaluation Running** or **No Change**. It does nothing unless Kit tests are selected for the agent.
 
-```text
-[run status changed to Evaluation Running or No Change]
-      |
-      v
-+--------------------------------+  yes  +--------------------------------------------+
-| cancelled, Kit tests not       |------>| end, nothing changed                       |
-| selected, or Kit status set?   |       +--------------------------------------------+
-+--------------------------------+
-      | no
-      v
-+--------------------------------+  yes  +--------------------------------------------+
-| status No Change?              |------>| Kit status Skipped                         |
-+--------------------------------+       | "No model change was detected, so..."      |
-      | no                               +--------------------------------------------+
-      v
-+--------------------------------+  yes  +--------------------------------------------+
-| Agent Configuration or Kit     |------>| Failed, Kit Skipped, lock released         |
-| test set missing?              |       | "Kit tests are selected for this agent..." |
-+--------------------------------+       +--------------------------------------------+
-      | no
-      v
-  create Kit test run -> Kit Running, lock +45 min -> call cat_RunAgentTestsAutomated
-      |
-      v
-+-------------------------------------------------------------------------------------+
-| every 1 min until: cancelled | Kit run Error | Kit run Complete, nothing pending    |
-| and enrichment done (or 15 min grace over) | 40 min deadline passed                 |
-+-------------------------------------------------------------------------------------+
-      |
-      +-- cancelled ---------------> end
-      +-- Kit run Error -----------> Failed, Kit Failed
-      |                              "The Kit test run ended with an error..."
-      +-- deadline, not Complete --> Timed Out, Kit Timed Out
-      |                              "The Kit tests did not finish within 40 minutes."
-      v
-  Kit run Complete: Kit Analysing
-      |
-      v
-+--------------------------------+  yes  +--------------------------------------------+
-| every test errored?            |------>| Failed, Kit Failed                         |
-+--------------------------------+       | "None of the N Kit tests got a response..."|
-      | no                               +--------------------------------------------+
-      v
-  previous Kit run = newest other run of the agent with Kit Completed (any model)
-  regressed = Failed now, Success before;  improved = Success now, Failed before
-  verdict  = Baseline | Regression Detected | No Regression (existing failures) |
-             No Regression
-      |
-      v
-  AI prompt "Explain Copilot Agent Kit Assessment" (failure tolerated)
-      |
-      v
-  finalize: Kit Completed, Kit counts, Kit message, regression status (5.6),
-  status = Completed With Errors if any test errored or is still pending,
-  else Completed; Analysis Failed if the AI text is empty; lock released
-
- Any step failure in the Kit part -> Kit Failed, lock released, status Failed,
- "The Kit tests stopped while <stage>..." or
- "The Copilot Agent Kit tests could not be started or analysed..."
+```mermaid
+flowchart TD
+    T(["Run status changed to<br/>Evaluation Running or No Change"]) --> A{"Cancelled, Kit tests not selected,<br/>or Kit status already set?"}
+    A -->|yes| A1["End, nothing changed"]
+    A -->|no| B{"Status No Change?"}
+    B -->|yes| B1["Kit status Skipped<br/>#quot;No model change was detected, so…#quot;"]
+    B -->|no| C{"Agent Configuration or<br/>Kit test set missing?"}
+    C -->|yes| C1["Failed · Kit Skipped · lock released<br/>#quot;Kit tests are selected for this agent…#quot;"]
+    C -->|no| D["Create the Kit test run<br/>Kit Running · lock extended by 45 min"]
+    D --> E[/"Call cat_RunAgentTestsAutomated"/]
+    E --> F["Every 1 min: read the Kit test run"]
+    F --> G{"Kit test run state"}
+    G -->|still running| F
+    G -->|cancelled| G1["End"]
+    G -->|Kit run Error| G2["Failed · Kit Failed<br/>#quot;The Kit test run ended with an error…#quot;"]
+    G -->|40 min deadline passed| G3["Timed Out · Kit Timed Out<br/>#quot;The Kit tests did not finish within 40 minutes.#quot;"]
+    G -->|Complete| H["Kit Analysing<br/>(nothing pending, and enrichment done<br/>or the 15 min grace is over)"]
+    H --> I{"Every test errored?"}
+    I -->|yes| I1["Failed · Kit Failed<br/>#quot;None of the N Kit tests got a response…#quot;"]
+    I -->|no| J["Compare with the previous Kit run<br/>(newest other run of the agent with Kit Completed, any model)<br/>regressed = Failed now, Success before<br/>improved = Success now, Failed before"]
+    J --> K["Verdict: Baseline · Regression Detected ·<br/>No Regression (existing failures) · No Regression"]
+    K --> L[/"AI prompt: Explain Copilot Agent Kit Assessment<br/>(a failure is tolerated)"/]
+    L --> M(["Finalize: Kit Completed, Kit counts, Kit message, regression status (5.6)<br/>Completed With Errors if any test errored or is still pending, otherwise Completed<br/>Analysis Failed if the AI text is empty · lock released"])
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class T,M app
+    class A1,G1 grey
+    class B1 warn
+    class C1,G2,G3,I1 stop
+    class D,E,F,H,J,K flow
+    class L ai
 ```
+
+If any step in the Kit part fails, the Kit status is set to **Failed**, the lock is released and the run is set to **Failed**, with *"The Kit tests stopped while &lt;stage&gt;…"* or *"The Copilot Agent Kit tests could not be started or analysed…"*.
 
 ### 5.5 Baseline, No Change and model history
 
@@ -720,29 +657,41 @@ Key rules:
 
 Both flows compute the regression status in the same way. The **worse** of two checks wins:
 
-```text
- scored = pass + fail          (Error, Excluded and pending results are not scored)
-
- ABSOLUTE CHECK (this run)                   DELTA CHECK (compared with the baseline)
- +------------------------------+            +-------------------------------------------+
- | scored = 0 ? -> Not Assessed |            | no baseline, or regressed = 0             |
- | fail   = 0 ? -> Healthy      |            |   -> no effect                            |
- | p = floor(fail x 100/scored) |            | q = floor(regressed x 100 / scored)       |
- | p <= 20     -> Warning       |            | q <= 20     -> Warning                    |
- | p >  20     -> Critical      |            | q >  20     -> Critical                   |
- +------------------------------+            +-------------------------------------------+
-                |                                              |
-                +--------------------+   +---------------------+
-                                     v   v
-                     +------------------------------------------+
-                     | Regression status = worse of the two     |
-                     | Not Assessed < Healthy < Warning <       |
-                     | Critical                                 |
-                     +------------------------------------------+
-
- regressed (evaluations) = check passed on the baseline and fails now (same test case + metric)
- regressed (Kit tests)   = test succeeded in the previous Kit run and failed now
+```mermaid
+flowchart TD
+    S["scored = pass + fail<br/>(Error, Excluded and pending results aren't scored)"]
+    S --> ABS
+    S --> DEL
+    subgraph ABS["Absolute check (this run)"]
+        A0["scored = 0 → Not Assessed"]
+        A1["fail = 0 → Healthy"]
+        A2["p = floor(fail × 100 / scored)<br/>p ≤ 20 → Warning<br/>p #gt; 20 → Critical"]
+        A0 ~~~ A1 ~~~ A2
+    end
+    subgraph DEL["Delta check (compared with the baseline)"]
+        D0["No baseline, or regressed = 0<br/>→ no effect"]
+        D1["q = floor(regressed × 100 / scored)<br/>q ≤ 20 → Warning<br/>q #gt; 20 → Critical"]
+        D0 ~~~ D1
+    end
+    ABS --> R{{"Regression status = the worse of the two<br/>Not Assessed #lt; Healthy #lt; Warning #lt; Critical"}}
+    DEL --> R
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class S data
+    class A0,D0 grey
+    class A1 ok
+    class A2,D1 warn
+    class R ai
 ```
+
+- **Regressed (evaluations):** a check that passed on the baseline and fails now (same test case and metric).
+- **Regressed (Kit tests):** a test that succeeded in the previous Kit run and failed now.
 
 #### Terms used
 
@@ -800,140 +749,125 @@ If either explain prompt fails, the run still finishes with its counts and regre
 
 Flow 1 sends the run's evidence; the prompt writes a short, plain-language analysis for a business reader. The agent's answers are not sent, only the evaluator's results and reasons.
 
-```text
- INPUT  AssessmentData (from Flow 1)
- +-------------------------------------------------------------------------------+
- | regression status, baseline or not, previous and current model,               |
- | whether any test set couldn't run                                             |
- | counts: pass fail error excluded regressed improved stillPassing              |
- |         persistentFailures missingQuestions                                   |
- | failed checks per test set                                                    |
- | evidence per check: question, test set, metric, previous and current result,  |
- |   classification (regressed / improved / persistent / ...), evaluator reason  |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- PROCESSING (9 steps)
- +-------------------------------------------------------------------------------+
- | 1 extract evidence   2 resolve units   3 overall rating                       |
- |   rating = pass / (pass + fail + error) x 100                                 |
- |   >= 95 Healthy | 75 to < 95 Warning | < 75 Critical | no data: qualitative   |
- | 4 interpret each metric   5 establish what changed   6 model-level judgment   |
- | 7 instruction recommendations   8 render   9 verify                           |
- | rules: business language, no numbers or percentages, max 15 lines,            |
- |        no tables or numbered lists, no comparison for a baseline,             |
- |        instructions are the only lever, only evidence-backed claims           |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- OUTPUT  text -> Overall AI Analysis (max 4,000 characters)
- +-------------------------------------------------------------------------------+
- | Overall (always) | Works well | Needs attention | What changed |              |
- | Instruction focus | Evidence limits                (all but Overall optional) |
- +-------------------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    IN["Input: AssessmentData from Flow 1<br/>• regression status, baseline or not, previous and current model<br/>• whether any test set couldn't run<br/>• counts: pass, fail, error, excluded, regressed, improved,<br/>still passing, persistent failures, missing questions<br/>• failed checks per test set<br/>• evidence per check: question, test set, metric, previous and<br/>current result, classification, evaluator reason"]
+    subgraph P["Explain Copilot Studio Assessment (9 steps)"]
+        S1["1 · Extract the evidence<br/>2 · Resolve units"] --> S2["3 · Overall rating = pass / (pass + fail + error) × 100<br/>≥ 95 Healthy · 75 to #lt; 95 Warning · #lt; 75 Critical<br/>no data: qualitative"]
+        S2 --> S3["4 · Interpret each metric<br/>5 · Establish what changed<br/>6 · Model-level judgment"]
+        S3 --> S4["7 · Instruction recommendations<br/>8 · Render · 9 · Verify"]
+    end
+    RULES["Rules<br/>• business language<br/>• no numbers or percentages<br/>• at most 15 lines<br/>• no tables or numbered lists<br/>• no comparison for a baseline<br/>• instructions are the only lever<br/>• only evidence-backed claims"]
+    OUT["Output → Overall AI Analysis (max 4,000 characters)<br/>Overall (always) · Works well · Needs attention ·<br/>What changed · Instruction focus · Evidence limits"]
+    IN --> S1
+    RULES -.-> P
+    S4 --> OUT
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class IN data
+    class RULES grey
+    class S1,S2,S3,S4 ai
+    class OUT ok
 ```
 
 ### 6.2 Explain Copilot Agent Kit Assessment
 
 Flow 2 sends each Kit test with its type, expected and actual behavior, latency and, for multi-turn tests, each turn.
 
-```text
- INPUT  AssessmentData (from Flow 2)
- +-------------------------------------------------------------------------------+
- | agent, previous and current model, baseline or not, Kit test set              |
- | verdict: Baseline / Regression Detected / No Regression (existing failures) / |
- |          No Regression                                                        |
- | counts: tests passed failed pending errored improved regressed                |
- | enrichment still running, enrichment errors                                   |
- | tests[]: type, utterance, expected vs actual (response, topic, tools,         |
- |          attachments, generative answers), threshold, result, previous        |
- |          result, change, reasons, latency, turns of multi-turn tests          |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- PROCESSING (10 steps)
- +-------------------------------------------------------------------------------+
- | 1 extract   2 resolve units (a multi-turn test is one unit)                   |
- | 3 rating = passed / (passed + failed + pending); errors are left out          |
- |   >= 95 Healthy | 75 to < 95 Warning | < 75 Critical | none: Not rated        |
- | 4 classify (pending, unknown or enrichment still running = not final)         |
- | 5 describe behavior per test type   6 establish what changed   7 synthesize   |
- | 8 recommend (only what instructions can change)   9 render   10 verify        |
- | rules: plain text, no numbers, max 15 lines, slow = about 2x median latency   |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- OUTPUT  text -> Kit AI Summary and Overall AI Analysis (max 4,000 characters)
- +-------------------------------------------------------------------------------+
- | Overall | Works well | Latency (optional) | Needs attention [test names] |    |
- | What changed (not for a baseline) | Instruction focus | Evidence limits       |
- +-------------------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    IN["Input: AssessmentData from Flow 2<br/>• agent, previous and current model, baseline or not, Kit test set<br/>• verdict: Baseline, Regression Detected,<br/>No Regression (existing failures) or No Regression<br/>• counts: passed, failed, pending, errored, improved, regressed<br/>• enrichment still running, enrichment errors<br/>• each test: type, utterance, expected and actual behavior,<br/>threshold, result, previous result, change, reasons,<br/>latency and the turns of multi-turn tests"]
+    subgraph P["Explain Copilot Agent Kit Assessment (10 steps)"]
+        S1["1 · Extract<br/>2 · Resolve units (a multi-turn test is one unit)"] --> S2["3 · Rating = passed / (passed + failed + pending)<br/>errors are left out<br/>≥ 95 Healthy · 75 to #lt; 95 Warning · #lt; 75 Critical<br/>none: Not rated"]
+        S2 --> S3["4 · Classify (pending, unknown or enrichment<br/>still running = not final)<br/>5 · Describe behavior per test type"]
+        S3 --> S4["6 · Establish what changed · 7 · Synthesize<br/>8 · Recommend only what instructions can change<br/>9 · Render · 10 · Verify"]
+    end
+    RULES["Rules<br/>• plain text<br/>• no numbers<br/>• at most 15 lines<br/>• slow = about 2× the median latency"]
+    OUT["Output → Kit AI Summary and Overall AI Analysis<br/>(max 4,000 characters)<br/>Overall · Works well · Latency (optional) ·<br/>Needs attention (test names) · What changed (not for a baseline) ·<br/>Instruction focus · Evidence limits"]
+    IN --> S1
+    RULES -.-> P
+    S4 --> OUT
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class IN data
+    class RULES grey
+    class S1,S2,S3,S4 ai
+    class OUT ok
 ```
 
 ### 6.3 Recommend Model from Assessment Comparison
 
 This prompt **explains** a decision; it doesn't make it. The app computes the verdict and confidence in code, so the same two runs always get the same verdict. The prompt runs at temperature 0, must copy the verdict and confidence exactly, and writes the headline, reasons, trade-offs and caveats around them.
 
-```text
- APP (code, before the prompt)
- +-------------------------------------------------------------------------------+
- | shared checks = checks with Pass/Fail in both runs                            |
- | verdict (first match wins, see below)                                         |
- | confidence: Low / Medium / High from sample size, coverage, errors, credits   |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- INPUT  ComparisonData
- +-------------------------------------------------------------------------------+
- | decision {verdict, basis, confidence, confidence factors}, shared-check       |
- | figures, per-run breakdowns, coverage, credit comparison, evidence            |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- PROMPT (GPT-4.1, temperature 0)
- +-------------------------------------------------------------------------------+
- | copy verdict + confidence exactly; never change or question them              |
- | quality claims from shared checks only; quote only the numbers given          |
- | no field names, no "A"/"B", no thresholds, no regression status               |
- | don't repeat figures shown on the card; never say "switch automatically"      |
- | same model in both runs -> "the earlier run" / "the later run"                |
- +-------------------------------------------------------------------------------+
-                                       |
-                                       v
- OUTPUT  JSON
- +-------------------------------------------------------------------------------+
- | verdict, confidence, headline (<= 120 chars), reasons (2-4, <= 160 chars),    |
- | tradeoffs (0-2), caveats (0-3)                                                |
- +-------------------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    APP["App code, before the prompt<br/>• shared checks = checks with Pass or Fail in both runs<br/>• verdict: first matching rule wins (see below)<br/>• confidence: Low, Medium or High from sample size,<br/>coverage, errors and credits"]
+    IN["Input: ComparisonData<br/>decision (verdict, basis, confidence, confidence factors),<br/>shared-check figures, per-run breakdowns, coverage,<br/>credit comparison, evidence"]
+    P{{"Recommend Model from Assessment Comparison<br/>GPT-4.1, temperature 0"}}
+    RULES["Prompt rules<br/>• copy the verdict and confidence exactly, never change or question them<br/>• quality claims from shared checks only, quote only the numbers given<br/>• no field names, no #quot;A#quot; or #quot;B#quot;, no thresholds, no regression status<br/>• don't repeat figures shown on the card<br/>• never say #quot;switch automatically#quot;<br/>• same model in both runs: #quot;the earlier run#quot; and #quot;the later run#quot;"]
+    OUT["Output: JSON<br/>verdict, confidence, headline (≤ 120 characters),<br/>reasons (2–4, ≤ 160 characters each),<br/>tradeoffs (0–2), caveats (0–3)"]
+    APP --> IN --> P --> OUT
+    RULES -.-> P
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class APP app
+    class IN data
+    class P ai
+    class RULES grey
+    class OUT ok
 ```
 
 #### When a recommendation is requested
 
-```text
- [Runs selected in the Compare dialog]
-          |
-          v
- exactly 2 runs? --1 run--> "Select two completed runs to get a recommendation."
-          |      --3 runs-> "A recommendation compares two runs. Select two runs to get one."
-          v
- same kind? --no--> "Copilot Studio evaluations and Copilot Agent Kit tests score
-          |          different things. Select two runs of the same type."
-          v
- Kit results loaded? --failed--> "Kit test results couldn't load, so there's no
-          |                       recommendation."
-          v
- any shared check? --no--> "These runs have no test results scored in both, so there's
-          |                 nothing to compare."
-          v
- decide verdict + confidence -> already cached for this pair? --yes--> show it
-          |
-          v
- call the prompt: Copilot Credits first, AI Builder if no Copilot Credits capacity;
- up to 3 attempts per source with 2 s / 4 s backoff on throttling or transient errors
-          |
-          +-- error --> "Couldn't get a recommendation" + reason  [Try again]
-          v
- Model recommendation card
+```mermaid
+flowchart TD
+    A(["Runs selected in the Compare dialog"]) --> B{"How many runs?"}
+    B -->|1| M1["#quot;Select two completed runs to get a recommendation.#quot;"]
+    B -->|3| M2["#quot;A recommendation compares two runs.<br/>Select two runs to get one.#quot;"]
+    B -->|2| C{"Same kind of run?"}
+    C -->|no| M3["#quot;Copilot Studio evaluations and Copilot Agent Kit tests<br/>score different things. Select two runs of the same type.#quot;"]
+    C -->|yes| D{"Kit results loaded?"}
+    D -->|failed| M4["#quot;Kit test results couldn't load,<br/>so there's no recommendation.#quot;"]
+    D -->|yes| E{"Any shared check?"}
+    E -->|no| M5["#quot;These runs have no test results scored in both,<br/>so there's nothing to compare.#quot;"]
+    E -->|yes| F["Decide the verdict and confidence"]
+    F --> G{"Already cached<br/>for this pair?"}
+    G -->|yes| OK(["Model recommendation card"])
+    G -->|no| H[/"Call the prompt: Copilot Credits first,<br/>AI Builder if there's no Copilot Credits capacity<br/>up to 3 attempts per source, 2 s and 4 s backoff<br/>on throttling or transient errors"/]
+    H -->|success| OK
+    H -->|error| X["#quot;Couldn't get a recommendation#quot; and the reason<br/>Try again"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class A app
+    class M1,M2,M3,M4,M5 grey
+    class F data
+    class H ai
+    class X stop
+    class OK ok
 ```
 
 #### What is a shared check?
@@ -960,18 +894,31 @@ There are 3 shared checks. Run A passed 2 of them (67%), and run B passed 2 of t
 
 #### How the verdict is decided (first matching rule wins)
 
-```text
- 1  fewer than 3 shared checks .................................. Not enough data
- 2  either run has errors on at least half of the checks it ran . Not enough data
- 3  both runs below 75% on the shared checks .................... Neither recommended
- 4  both runs used the same model ............................... No clear winner
- 5  one run is >= 5 points better on the shared checks AND
-    wins at least 2 more checks than it loses ................... Recommended
-                                                                  (better model)
- 6  both runs report credits AND one uses at least 15% more
-    credits per check than the other ............................ Recommended
-                                                                  (cheaper model)
- 7  otherwise ................................................... No clear winner
+```mermaid
+flowchart TD
+    R1{"1 · Fewer than 3 shared checks?"} -->|yes| V1["Not enough data"]
+    R1 -->|no| R2{"2 · Either run has errors on at least<br/>half of the checks it ran?"}
+    R2 -->|yes| V1
+    R2 -->|no| R3{"3 · Both runs below 75%<br/>on the shared checks?"}
+    R3 -->|yes| V3["Neither recommended"]
+    R3 -->|no| R4{"4 · Both runs used<br/>the same model?"}
+    R4 -->|yes| V4["No clear winner"]
+    R4 -->|no| R5{"5 · One run is ≥ 5 points better on the shared checks<br/>AND wins at least 2 more checks than it loses?"}
+    R5 -->|yes| V5["Recommended<br/>(better model)"]
+    R5 -->|no| R6{"6 · Both runs report credits AND one uses<br/>at least 15% more credits per check?"}
+    R6 -->|yes| V6["Recommended<br/>(cheaper model)"]
+    R6 -->|no| V7["7 · No clear winner"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class V1,V4,V7 grey
+    class V3 warn
+    class V5,V6 ok
 ```
 
 Credits only break a quality tie (rule 6). They never override a clear quality difference. Credits are compared per check, so runs that ran a different number of checks can still be compared. Because Kit tests don't report credits, and evaluations report them only for Microsoft Copilot harness agents, most comparisons are decided on quality alone.
@@ -1011,25 +958,16 @@ Each pair of runs is asked once: reopening the same pair within 30 minutes reuse
 
 Alternate keys ensure one active run per agent, one model history row per run, and one result per run, metric and test case.
 
-```text
- +---------------------+ 1         * +---------------------+
- | cat_trackedagent    |-------------| cat_modelhistory    |
- | Tracked Agent       |             | Model History       |
- +---------------------+             +---------------------+
-        | 1                                    ^ 0..1
-        |                                      | Model History
-        | *                                    |
- +---------------------+-----------------------+
- | cat_evaluationrun   |------ Compared To Run --------> cat_evaluationrun (earlier run)
- | Evaluation Run      |------ Kit test run 0..1 ------> cat_copilottestrun (Kit)
- +---------------------+
-        | 1
-        | *
- +---------------------+
- | cat_evaluationresult|
- | Evaluation Result   |
- +---------------------+
+```mermaid
+erDiagram
+    cat_trackedagent ||--o{ cat_modelhistory : "has"
+    cat_trackedagent ||--o{ cat_evaluationrun : "has"
+    cat_evaluationrun ||--o{ cat_evaluationresult : "has"
+    cat_evaluationrun }o--o| cat_modelhistory : "Model History"
+    cat_evaluationrun }o--o| cat_copilottestrun : "Kit test run"
 ```
+
+Each **Evaluation Run** can also point to an earlier run of the same agent through **Compared To Run**. The regression check uses this link.
 
 ---
 
