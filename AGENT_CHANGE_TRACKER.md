@@ -1,302 +1,923 @@
-# Agent Change Tracker
+# Agent Change Tracker (Preview)
 
 ## Table of Contents
 
 - [1. Overview](#1-overview)
+  - [Key capabilities](#key-capabilities)
+  - [Key terms](#key-terms)
 - [2. Prerequisites](#2-prerequisites)
-- [3. Getting Started](#3-getting-started)
-  - [3.1 Run Agent Inventory Sync](#31-run-agent-inventory-sync)
-  - [3.2 Add an Agent for Tracking](#32-add-an-agent-for-tracking)
-  - [3.3 Continuous Change Tracking](#33-continuous-change-tracking)
+- [3. Setup Instructions](#3-setup-instructions)
+  - [3.1 Run Agent Inventory sync](#31-run-agent-inventory-sync)
+  - [3.2 Check the central environment on the Setup screen](#32-check-the-central-environment-on-the-setup-screen)
+  - [3.3 Configure security](#33-configure-security)
   - [3.4 Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment)
-- [4. Properties That Are Not Tracked](#4-properties-that-are-not-tracked)
-- [5. Filters](#5-filters)
-- [6. Change History](#6-change-history)
-- [7. Actions](#7-actions)
-- [8. Current Limitations](#8-current-limitations)
+  - [3.5 Setup checklist](#35-setup-checklist)
+- [4. Using Agent Change Tracker: Step by Step](#4-using-agent-change-tracker-step-by-step)
+  - [4.1 Open Agent Change Tracker](#41-open-agent-change-tracker)
+  - [4.2 Find a tracked agent](#42-find-a-tracked-agent)
+  - [4.3 Track an agent](#43-track-an-agent)
+  - [4.4 Automatic setup on first use](#44-automatic-setup-on-first-use)
+  - [4.5 Read the change history](#45-read-the-change-history)
+  - [4.6 Read the change cards in a save](#46-read-the-change-cards-in-a-save)
+  - [4.7 Compare YAML](#47-compare-yaml)
+  - [4.8 Filter the history](#48-filter-the-history)
+  - [4.9 Read the audit summary for an agent](#49-read-the-audit-summary-for-an-agent)
+  - [4.10 Review all tracked agents](#410-review-all-tracked-agents)
+  - [4.11 Remove an agent from tracking](#411-remove-an-agent-from-tracking)
+  - [4.12 Verify tracking end to end](#412-verify-tracking-end-to-end)
+- [5. How It Works](#5-how-it-works)
+  - [5.1 Architecture](#51-architecture)
+  - [5.2 What happens when you add an agent](#52-what-happens-when-you-add-an-agent)
+  - [5.3 How a saved change is captured](#53-how-a-saved-change-is-captured)
+  - [5.4 Flow 1: Process Outbox](#54-flow-1-process-outbox)
+  - [5.5 Flow 2: Replay Recovery and Cleanup](#55-flow-2-replay-recovery-and-cleanup)
+  - [5.6 Outbox status lifecycle](#56-outbox-status-lifecycle)
+  - [5.7 How changes are shown in the timeline](#57-how-changes-are-shown-in-the-timeline)
+  - [5.8 Versions and save groups](#58-versions-and-save-groups)
+  - [5.9 What happens when you remove tracking](#59-what-happens-when-you-remove-tracking)
+  - [5.10 Timing, refresh and retention](#510-timing-refresh-and-retention)
+- [6. What Is and Isn't Tracked](#6-what-is-and-isnt-tracked)
+- [7. Data Model](#7-data-model)
+- [8. Status Reference](#8-status-reference)
 - [9. Troubleshooting](#9-troubleshooting)
+  - [9.1 Setup and access](#91-setup-and-access)
+  - [9.2 Adding an agent](#92-adding-an-agent)
+  - [9.3 A saved change doesn't appear](#93-a-saved-change-doesnt-appear)
+  - [9.4 Outbox status and Last Error messages](#94-outbox-status-and-last-error-messages)
+  - [9.5 Timeline display](#95-timeline-display)
+  - [9.6 Removing tracking](#96-removing-tracking)
+  - [9.7 Where to look for details](#97-where-to-look-for-details)
+- [10. Current Limitations](#10-current-limitations)
+- [11. Related Links](#11-related-links)
 
 ---
 
 ## 1. Overview
 
-**Agent Change Tracker** helps makers understand what changed in their Microsoft Copilot Studio agents, who made the change, and when it was saved.
+**Agent Change Tracker** shows what changed in your Microsoft Copilot Studio agents, who changed it, and when it was saved.
 
-After an agent is added for tracking, future saved changes automatically appear as grouped events in the Copilot Agent Kit app. Changes can be reviewed by save, user, date, change type, and component type.
+After you add an agent for tracking, every supported change that any maker saves to that agent is captured automatically. The changes appear in the Copilot Agent Kit app as a timeline, grouped by save, with before and after values and YAML comparisons.
 
-The timeline can show:
+Agent Change Tracker works across environments. The agents can be in the environment where the Copilot Agent Kit is installed or in any other environment that's included in Agent Inventory.
 
-- Components or settings that were **Added**, **Updated**, or **Removed**
-- The user who made the change
-- The date and time of the save
-- A version number for each save
-- Before and after values for supported settings
-- Friendly summaries and YAML details for supported agent components
+### Key capabilities
 
-Agent Change Tracker can track agents across inventoried environments when the installed Copilot Agent Kit app supports cross-environment agent selection. Importing the source solution alone does not enable cross-environment selection in app versions limited to the current environment.
+- **Change history**: a timeline of saves, newest first. Each save shows the date and time, the user, the number of items added, updated and removed, and a version number such as `v1.0.0.4`.
+- **Change cards**: one card per change, with friendly before and after values for settings, before and after images for the agent icon, and summaries for components such as topics, tools and knowledge sources.
+- **YAML comparison**: side-by-side or unified comparison of a component's YAML before and after the change.
+- **Filters**: by user, change type (Added, Updated, Removed), date range and component type.
+- **Audit summary**: number of changes, makers and publishes, the most active day, top makers, components changed, change types and activity over time, for one agent or for all tracked agents.
+- **Cross-environment tracking**: track agents in other environments after you set them up as [source environments](#34-set-up-agent-change-tracker-in-a-source-environment).
 
-- The **central environment** is where the **Copilot Agent Kit** app is installed and change history is stored.
-- A **source environment** is where the agents being tracked are located. The central environment can also be a source environment.
+### Key terms
 
-For agents outside the central environment, complete [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment) in each source environment before adding agents for tracking.
+| Term | Meaning |
+|---|---|
+| **Central environment** | The environment where the Copilot Agent Kit app is installed. The tracking configuration, tracked state and change history for every tracked agent are stored here. |
+| **Source environment** | An environment that contains agents you track. The central environment can also be a source environment. |
+| **Tracking configuration** | One row per tracked agent, stored in both the central and the source environment with the same ID. Its status (Initializing, Active or Removed) controls whether changes are captured. |
+| **Baseline** | A snapshot of the agent and its components taken when you add it for tracking. It's the starting point for comparisons and isn't shown as a change. |
+| **Outbox** | A table in the source environment where each captured change waits until a cloud flow copies it to the central environment. |
+| **Save** | One save in Copilot Studio. All changes made in the same save are shown together in one group. |
 
 ---
 
 ## 2. Prerequisites
 
-Before using Agent Change Tracker, ensure the following requirements are met:
-
-1. **Run Agent Inventory sync** - The Agent Inventory sync must complete at least once so Agent Change Tracker can list agents and their environment details.
-
-   See [Agent Inventory documentation](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/blob/main/AGENT_INVENTORY.md).
-
-2. **User security role** - The feature is available to users with the **CSK - Maker** or **CSK - Administrator** security role in the central environment.
-
-3. **Source-environment access** - The signed-in maker must be able to read the agent and its Copilot Studio components in the source Dataverse environment.
-
-4. **App sharing** - The Copilot Agent Kit app must be shared with the maker who will use the feature.
-
-5. **Cross-environment setup** - Each source environment must have Dataverse and Copilot Studio. To import the tracking solution, you must be a **System Administrator** or **System Customizer** in that source environment. The account used by the flow's Dataverse connection must be able to read and write the tracker tables in the central environment. See [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
+| # | Prerequisite | Details |
+|---|---|---|
+| 1 | **Copilot Agent Kit installed** | The Copilot Agent Kit is installed in the central environment. See [Installation instructions](./INSTALLATION_INSTRUCTIONS.md). |
+| 2 | **Agent Inventory sync** | Agent Inventory has run at least once and includes every environment whose agents you want to track. The **Track Agent** list comes from Agent Inventory. See [Agent Inventory](./AGENT_INVENTORY.md). |
+| 3 | **Security role** | Agent Change Tracker is a Makers feature. Users need **CSK - Maker** or **CSK - Administrator** in the central environment. See [3.3 Configure security](#33-configure-security). |
+| 4 | **App sharing** | The Copilot Agent Kit code app is shared with the makers who use the feature. See the [app sharing steps in the Agent Insights Hub guide](./AGENT_INSIGHTS_HUB.md#2-prerequisites). |
+| 5 | **Connection reference and flows** | In every source environment, including the central environment if you track agents there: the **Copilot Studio Kit - Dataverse** connection reference has a connection, and the flows **Agent Change Tracker \| Process Outbox** and **Agent Change Tracker \| Replay Recovery and Cleanup** are on. |
+| 6 | **Base Environment URL** | In every source environment other than the central environment, **Agent Change Tracker Base Environment URL** is set to the central environment's URL. |
+| 7 | **Source-environment solution** | Each source environment other than the central environment has the Agent Change Tracker solution imported. You must be a **System Administrator** or **System Customizer** there to import it. See [3.4](#34-set-up-agent-change-tracker-in-a-source-environment). |
+| 8 | **Access to the agents** | The maker who adds an agent can read the agent and its components in its environment. |
+| 9 | **Permissions for editors** | Every user who edits a tracked agent can read the tracking configuration and write to the outbox in that agent's environment. Otherwise their changes aren't recorded. See [3.3](#33-configure-security). |
 
 ---
 
-## 3. Getting Started
+## 3. Setup Instructions
 
 > [!TIP]
-> Select the **Setup** (gear) icon at the top right of Agent Change Tracker to check the connection references, cloud flows, and environment variables this feature uses. From there you can set connections, turn flows on or off (or all at once with **Turn on all**), and update environment variable values.
+> Set up each environment once. After that, adding an agent takes a few seconds in the app, and changes are captured with no further action.
 
-### 3.1 Run Agent Inventory Sync
+### 3.1 Run Agent Inventory sync
 
-Agent Change Tracker uses Agent Inventory as its source for the agents available in the **Track Agent** dialog.
+Agent Change Tracker uses Agent Inventory to list the agents you can track, across every inventoried environment.
 
-1. Run the Agent Inventory sync with the source environments you want to track included in its scope.
-2. Wait for the sync to complete.
-3. Confirm that the agent appears in Agent Inventory.
-4. Open the **Copilot Agent Kit** app in the central environment.
-5. Select **Agent Change Tracker** under **Productivity**.
+1. Run the Agent Inventory sync, with every environment whose agents you want to track in its scope.
+2. Wait for the sync to finish.
+3. Confirm that the agents appear in Agent Inventory.
 
-If an agent is missing from the selection list, confirm that its source environment is included in Agent Inventory sync, then run the sync again.
+Run the sync again when you create agents or add environments. An agent that isn't in Agent Inventory can't be selected in **Track Agent**.
 
-### 3.2 Add an Agent for Tracking
+### 3.2 Check the central environment on the Setup screen
 
-For an agent outside the central environment, use a Copilot Agent Kit app version that supports cross-environment agent selection and complete [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
+1. Open Agent Change Tracker (see [4.1](#41-open-agent-change-tracker)) and select the **Setup** (gear) icon at the top right.
+2. Under **Connection References**, make sure **Copilot Studio Kit - Dataverse** (`cat_CopilotStudioAcceleratorDataverse`) has a Microsoft Dataverse connection. If it shows **Already set up**, it uses a connection that you don't own, and you can leave it as it is. To create a connection, select **New connection**, create it in the tab that opens, return to **Setup**, select **Refresh** and select it.
+3. Under **Cloud Flows**, turn on **Agent Change Tracker | Process Outbox** and **Agent Change Tracker | Replay Recovery and Cleanup**, or select **Turn on all**. A flow's switch stays disabled until its connection is set.
+4. Under **Environment Variables**, review **Agent Change Tracker Base Environment URL** (`cat_AgentChangeTrackerBaseEnvironmentURL`). In the central environment, it can be empty (the screen shows **Using the default value**) or set to the central environment's own URL. Both send history to the central environment.
+5. Select the back arrow or the **Agent Change Tracker** breadcrumb to return.
 
-1. Open **Agent Change Tracker**.
-2. Select **Track Agent**.
-3. In **Select agent for tracking**, type an agent name to search.
-4. Select the agent, checking its environment to distinguish agents with the same name.
-5. Select **Add**.
+![Agent Change Tracker Setup screen with the Copilot Studio Kit - Dataverse connection reference, both cloud flows turned on and the Base Environment URL variable](media/agent-change-tracker/13-setup.png)
 
-When the agent is added, Agent Change Tracker:
+> [!NOTE]
+> The Setup screen shows the components in the **central** environment only. Set up source environments in those environments, as described in [3.4](#34-set-up-agent-change-tracker-in-a-source-environment).
 
-1. Creates a tracking configuration for the agent.
-2. Reads the agent and its components from the source environment.
-3. Captures the current configuration as the baseline.
-4. Stores the baseline as the agent's tracked state.
-5. Activates change tracking.
+> [!IMPORTANT]
+> Turn on both flows **before** you add agents, and keep them on. A change captured while **Process Outbox** is off stays in the outbox as **Pending** and isn't processed automatically later. See [9.3](#93-a-saved-change-doesnt-appear).
 
-The baseline represents the agent at the moment tracking starts. It does not appear as a change in the timeline.
+### 3.3 Configure security
 
-> On first use, if no agents are tracked, the feature may automatically add up to five frequently used agents from the current environment. An agent is eligible for this first-run setup when it has more than 50 conversation transcripts in the previous 30 days.
+Agent Change Tracker uses the signed-in user's own permissions in the app, and the user who saves a change in Copilot Studio when the change is captured.
 
-### 3.3 Continuous Change Tracking
+**Makers who use the app**
 
-After an agent is added for tracking, tracking continues automatically. Makers can continue updating the agent in Copilot Studio as usual. When any maker saves a supported change to that agent, the change is captured and becomes available in Agent Change Tracker.
+- Assign **CSK - Maker** or **CSK - Administrator** in the central environment. The maker reads and writes **Agent Tracking Configuration** and **Agent Tracked State**, and reads and deletes **Agent Change History** there.
+- In each source environment, makers who add or remove agents also need create, read, update and delete access to **Agent Tracking Configuration**, and read and delete access to **Agent Change Outbox**.
+- Makers need read access to the agent and its components in the agent's environment.
 
-To review the history, select the tracked agent in Agent Change Tracker. The timeline groups related changes by save and shows when the change was made, who made it, and what was added, updated, or removed. Expand a save or an individual change card to view more details, including before and after values or YAML when available.
+**Users who edit tracked agents**
 
-The history refreshes automatically. Select **Refresh** if a recent saved change is not yet visible.
+Changes are captured by a plug-in that runs as the user who saves the change. In every source environment, each user who edits tracked agents needs:
+
+- **Organization-level Read** on **Agent Tracking Configuration**. The configuration row is owned by the maker who added the agent, so user-level Read isn't enough.
+- **Create**, **Read** and **Write** on **Agent Change Outbox**.
+
+If an editor doesn't have these permissions, the save in Copilot Studio still succeeds, but **the change isn't recorded**. Add these privileges to a security role that all agent makers in that environment have.
+
+**The flow connection**
+
+The account used by the **Copilot Studio Kit - Dataverse** connection in each source environment needs:
+
+| Environment | Access |
+|---|---|
+| Source environment | Read, update and delete **Agent Change Outbox** (including its file columns); read users; read environment variables |
+| Central environment | Read **Agent Tracking Configuration**; create **Agent Change History**; create and update **Agent Tracked State** (including file columns) |
+
+> [!CAUTION]
+> Agent Change Tracker stores copies of the agent's settings and component definitions, including authentication configuration, in the central environment. Change history is kept for up to 30 days, and the current values are kept in tracked state until tracking is removed. Values aren't redacted. Grant read access to **Agent Change History** and **Agent Tracked State** only to users who may see this information.
 
 ### 3.4 Set Up Agent Change Tracker in a Source Environment
 
-Follow these steps for each environment whose agents you want to track.
+Follow these steps for each environment, other than the central environment, whose agents you want to track.
 
-> **App requirement:** Use a Copilot Agent Kit app version that supports selecting agents outside the central environment. Installing this solution alone does not enable cross-environment selection in app versions limited to the current environment.
-
-The **central environment** is the one where the **Copilot Agent Kit** app is installed. A **source environment** is one where the agents are.
-
-Before you start, check:
+Before you start, check that:
 
 - The source environment has **Dataverse** and **Copilot Studio**.
 - You're a **System Administrator** or **System Customizer** in the source environment.
-- The person who owns the flow connection can read and write the tracker tables in the central environment.
+- The account you'll use for the flow connection has the access listed in [3.3](#33-configure-security) in both environments.
+- You know the central environment's URL, for example `https://<org>.crm.dynamics.com`. You can copy it from the central environment's Setup screen or from the Power Platform admin center.
 
 Download `AgentChangeTrackerSolution_<version>.zip` from the assets in the [latest release](https://github.com/microsoft/Power-CAT-Copilot-Studio-Kit/releases/latest).
 
+The solution is **unmanaged**. It adds the four tracker tables, a plug-in that records agent changes, the two cloud flows, the **Copilot Studio Kit - Dataverse** connection reference and the **Agent Change Tracker Base Environment URL** environment variable.
+
 #### Import and configure the solution
 
-1. **Import the solution.** In [Power Apps](https://make.powerapps.com/), switch to the **source environment** and select **Solutions > Import solution**. Choose `AgentChangeTrackerSolution_<version>.zip`.
-2. **Connection reference.** When the import asks for **Copilot Studio Kit - Dataverse**, select or create a Dataverse connection.
+1. **Import the solution.** In [Power Apps](https://make.powerapps.com/), switch to the **source environment** and select **Solutions** > **Import solution**. Choose `AgentChangeTrackerSolution_<version>.zip`.
+2. **Connection reference.** When the import asks for **Copilot Studio Kit - Dataverse**, select or create a Microsoft Dataverse connection.
 3. **Environment variable.** When the import asks for **Agent Change Tracker Base Environment URL**, enter the central environment's URL, for example `https://<org>.crm.dynamics.com`. Then select **Import**.
 
-> **Important:** If **Agent Change Tracker Base Environment URL** is empty, history is written to the source environment instead of the central environment.
+> [!IMPORTANT]
+> The variable isn't required, so the import succeeds when it's empty. If **Agent Change Tracker Base Environment URL** is empty, history is written to the source environment, and it doesn't appear in the central app. If it points to the wrong environment, processing fails and the hourly cleanup stops.
 
 #### Turn on the flows
 
-Open the imported solution, select **Cloud flows**, and turn on these flows, in any order:
+Open the imported solution, select **Cloud flows** and turn on both flows, in any order:
 
 - **Agent Change Tracker | Process Outbox**
 - **Agent Change Tracker | Replay Recovery and Cleanup**
 
+Keep both flows on while agents in this environment are tracked.
+
 #### Configure security
 
-Assign the **CSK - Maker** security role in the **central environment** to makers who track agents. The role gives them access to these tables:
+Assign the permissions in [3.3 Configure security](#33-configure-security) in this environment:
 
-- **Agent Tracking Configuration**
-- **Agent Change History**
-
-Makers still need read access to the agent and its Copilot Studio components. The flow connection account must separately be able to read and write the tracker tables in the **central environment**.
+- Makers who add or remove agents: **Agent Tracking Configuration** (create, read, update, delete) and **Agent Change Outbox** (read, delete).
+- Every user who edits tracked agents: **Agent Tracking Configuration** (organization-level read) and **Agent Change Outbox** (create, read, write).
 
 #### Verify tracking
 
-Use an app version that supports cross-environment agent selection for this test.
+1. In the Copilot Agent Kit app in the central environment, open **Agent Change Tracker** and select **Track Agent**.
+2. Select an agent from the source environment. If a warning about **Agent Change Tracker Base Environment URL** appears, fix the variable in the source environment before you continue.
+3. Select **Add**.
+4. In Copilot Studio, edit one of that agent's topics and save it.
+5. Return to Agent Change Tracker and select the agent. A new save should appear within a few minutes. Select **Refresh** if needed.
+6. If no save appears, check the **Agent Change Tracker | Process Outbox** run history in the **source environment**, then see [9.3](#93-a-saved-change-doesnt-appear).
 
-1. In the **Copilot Agent Kit** app in the central environment, open **Agent Change Tracker** and select **Track Agent**.
-2. Select an agent from the source environment and select **Add**.
-3. In Copilot Studio, edit one of that agent's topics and save it.
-4. Return to Agent Change Tracker and select the tracked agent. Within a minute or two, a new change-history row should appear. Select **Refresh** if needed.
-5. If no row appears, check the **Agent Change Tracker | Process Outbox** flow's run history in the **source environment**, then review [Troubleshooting](#9-troubleshooting).
+### 3.5 Setup checklist
 
----
+```text
+ CENTRAL ENVIRONMENT
+ [ ] Copilot Agent Kit is installed and shared with makers
+ [ ] Makers have CSK - Maker or CSK - Administrator
+ [ ] Agent Inventory sync has run and includes every environment you want to track
+ [ ] Setup screen: Copilot Studio Kit - Dataverse has a connection
+ [ ] Setup screen: Process Outbox and Replay Recovery and Cleanup are On
 
-## 4. Properties That Are Not Tracked
-
-Due to current feature limitations, Agent Change Tracker cannot track changes to the following properties:
-
-### Authentication
-
-- **Authentication - Require users to sign in**
-- **Authentication - Redirect URL**
-- **Authentication - Service provider**
-- **Authentication - Federated credential issuer**
-- **Authentication - Federated credential value**
-- **Authentication - Client ID**
-- **Authentication - Token exchange URL**
-- **Authentication - Login URL**
-- **Authentication - Scopes**
-
-Agent Change Tracker records the supported high-level authentication mode, but it does not display the authentication properties listed above.
-
-### Optimized Canvas
-
-- **Optimized Canvas - On/Off**
-- **Optimized Canvas - Activation Threshold**
-
-### Application Insights and advanced telemetry
-
-- **Connection string**
-- **Where can I find my connection string?**
-- **Advanced options**
-- **Log sensitive properties**
-- **Node execution events**
-- **Include node-level details in transcripts**
-- **Enable sentiment analysis**
-
-### Channels
-
-- **Channel display name suffix**
-
-Changes that only affect one of these properties will not produce a corresponding change card in the Agent Change Tracker timeline.
+ EACH OTHER SOURCE ENVIRONMENT
+ [ ] AgentChangeTrackerSolution_<version>.zip is imported
+ [ ] Copilot Studio Kit - Dataverse has a connection with access to both environments
+ [ ] Agent Change Tracker Base Environment URL = central environment URL
+ [ ] Process Outbox and Replay Recovery and Cleanup are On (before adding agents)
+ [ ] Makers: Agent Tracking Configuration CRUD, Agent Change Outbox read + delete
+ [ ] Editors: Agent Tracking Configuration org-level read, Agent Change Outbox create/read/write
+```
 
 ---
 
-## 5. Filters
+## 4. Using Agent Change Tracker: Step by Step
 
-The filter bar appears after selecting a tracked agent.
+The screenshots in this section use the sample **ZAVA** agents.
 
-| Filter | Description |
+### 4.1 Open Agent Change Tracker
+
+1. Open the **Copilot Agent Kit** app (Copilot Agent Kit for Makers) in the central environment.
+2. In the left navigation, under **Productivity**, select **Agent Change Tracker**.
+
+The page has two panes:
+
+- **Tracked agents** (left): the **Track Agent** button, a search box, **All agents** and one row for each tracked agent with its environment.
+- The right pane: the change history and audit summary of the agent you select. Until you select an agent, it shows **No agent selected**.
+
+The **Setup** (gear) icon opens the [Setup screen](#32-check-the-central-environment-on-the-setup-screen), and the **Help** (?) icon opens this guide.
+
+![Agent Change Tracker with the Tracked agents list and No agent selected](media/agent-change-tracker/01-open.png)
+
+### 4.2 Find a tracked agent
+
+Type in **Search by agent or user…** to find a tracked agent. The search matches the agent name, the environment and the users who changed tracked agents.
+
+- Select an **agent** suggestion to open its history.
+- Select a **user** suggestion (shown as *Changed N agents*) to see the agents that user changed.
+
+![Search box with ZAVA typed and two matching agents](media/agent-change-tracker/02-search.png)
+
+### 4.3 Track an agent
+
+1. Select **Track Agent**.
+2. In **Select agent for tracking**, type part of the agent name in **Agent**.
+3. Select the agent. Each option shows the agent name and its environment, for example *ZAVA Store Operations Agent (Contoso Retail)*, so you can tell agents with the same name apart.
+4. Select **Add**.
+
+![Select agent for tracking dialog with ZAVA Store typed and three matching agents in different environments](media/agent-change-tracker/11-track-agent-dialog.png)
+
+The list includes every agent in Agent Inventory, in any inventoried environment, that isn't already tracked. If every agent is tracked, the dialog shows *No additional agents are available to configure.*
+
+After you select an agent, the app checks **Agent Change Tracker Base Environment URL** in the agent's environment. If the variable is empty or points to a different environment, a warning explains the problem and links to [3.4](#34-set-up-agent-change-tracker-in-a-source-environment). You can still add the agent, but its changes won't reach this app until you fix the variable.
+
+When you select **Add**, the dialog closes and the agent appears in the list as **Adding**. The app then:
+
+1. Checks that the agent's environment has the Agent Change Tracker tables and that you can read them.
+2. Creates the tracking configuration in the central environment, with the status **Initializing**.
+3. Creates the matching configuration in the agent's environment, with the same ID.
+4. Reads the agent and its components and saves them as the **baseline** (tracked state).
+5. Sets both configurations to **Active**.
+
+If any step fails, the app removes the partial records and reopens the dialog with the error. See [9.2](#92-adding-an-agent).
+
+The baseline isn't shown as a change. Changes made before you added the agent aren't reconstructed. The timeline starts with the next save.
+
+### 4.4 Automatic setup on first use
+
+If **no** agents are tracked in the organization when you open Agent Change Tracker, the app tries to add some agents for you, at most once per session. A **Setting up agent tracking** dialog appears while it works.
+
+- It picks up to **five** agents from the **current** environment that had at least one conversation in the last 30 days.
+- Agents with more than 50 conversations come first, then the most recently used agents.
+- Each agent is added in the same way as with **Track Agent**.
+
+If the automatic setup can't run, the panel shows an error with **Retry**. You can always add agents with **Track Agent** instead.
+
+### 4.5 Read the change history
+
+Select a tracked agent. The right pane shows:
+
+- **Header**: the agent name with an **Open agent in Copilot Studio** link, the owner, **Published** with the last publish date, the **Refresh** button and the change counters (**+** added, **~** updated, **−** removed).
+- **Filters**: users, change types, date range and component types. See [4.8](#48-filter-the-history).
+- **Change history (n)**: the saves, newest first. *n* is the number of changes, not the number of saves.
+- **Audit summary**: charts for this agent. See [4.9](#49-read-the-audit-summary-for-an-agent).
+
+Each save group shows:
+
+- the date and time of the save, and **by** *user*;
+- colored counts of added (green), updated (amber) and removed (red) items;
+- the version, for example `v1.0.0.14`.
+
+Only the newest save is expanded. Select a save to expand or collapse it.
+
+![Change history for ZAVA Employee IT Service Desk with saves grouped by date, user, counts and version](media/agent-change-tracker/05-agent-timeline.png)
+
+The history refreshes automatically every 20 seconds and when you return to the browser window. Select **Refresh** to check immediately.
+
+### 4.6 Read the change cards in a save
+
+An expanded save shows one card per change. Each card has an **Added**, **Updated** or **Removed** badge, the name of the item and its component type, for example *Tool*, *Settings* or *Agent*.
+
+What the card shows depends on the change:
+
+| Change | What you see |
 |---|---|
-| **User** | Shows saves made by one or more selected users; the default is **All users**. |
-| **Change type** | Shows **Added**, **Updated**, or **Removed** changes; multiple change types can be selected. |
-| **Date** | Limits history to **All time**, **Last 24 hours**, **Last 7 days**, **Last 30 days**, or **Last 90 days**. |
-| **Component type** | Shows only selected categories that exist in the agent's history, such as Settings, Instructions, Topics, Tools, or Knowledge sources. |
+| Agent setting, such as **Greeting message**, **Suggested prompts**, **Instructions**, **Model** or **Web search** | The old value (struck through) and the new value. Switches show **Enabled** or **Disabled**. |
+| **Agent icon** | **Before** and **After** images |
+| Text field of a component, such as a tool's **Description** | The old and new text side by side |
+| Added or removed component | A summary of the component, such as its name, description and trigger |
+| Updated component | A summary of the changed fields, up to five rows, then **+N more** |
+| Component with a YAML definition | A **View YAML** link. See [4.7](#47-compare-yaml). |
 
-Select **Clear filters** to restore all filters to their default values.
+![Expanded save with an updated tool description, greeting message, suggested prompts and agent icon](media/agent-change-tracker/06-save-expanded.png)
 
-The **Search agents** box in the tracked-agents panel filters the tracked list by agent name or environment.
+If a user's name can't be found, the card shows **Unknown user**.
 
----
+### 4.7 Compare YAML
 
-## 6. Change History
+Select **View YAML** on a card to compare the component's YAML before and after the change.
 
-Change history is organized by save transaction. Changes made in the same save are displayed together in one expandable group.
+- **Side by side** shows **Before** and **After** columns, with removed lines in red and added lines in green.
+- **Unified** shows one column with the changes inline, and a **Copy** button.
+- The header shows the component, its type, the version and the number of added and removed lines.
 
-Each save group includes:
+Select **Close** to return to the timeline.
 
-- Save date and time
-- The user who made the change
-- Counts of added, updated, and removed items
-- A sequential agent version such as `v1.0.0.1`
-- One card for each supported change in the save
+![View YAML dialog in Side by side mode for an updated connected agent](media/agent-change-tracker/07-view-yaml.png)
 
-The feature uses `1.0.0.0` for the hidden baseline. The first recorded save is displayed as `1.0.0.1`, the next as `1.0.0.2`, and so on.
+**View YAML** isn't available for simple settings, plain-text fields or removed components without a stored definition.
 
-History is retained for **30 days**. Older change-history records expire automatically.
+### 4.8 Filter the history
 
-For long histories, the timeline initially displays 25 save groups. Additional groups appear automatically as the user scrolls or when **Show earlier changes** is selected.
+Use the filters above the tabs to narrow the history. They apply to both **Change history** and **Audit summary**.
 
----
+| Filter | Default | Options |
+|---|---|---|
+| Users | **All users** | The users who made changes. You can select more than one. |
+| Change types | **All changes** | **Added**, **Updated**, **Removed** |
+| Date | **Last 30 days** | **Last 30 mins**, **Last 24 hours**, **Last 7 days**, **Last 30 days**, **Custom range** |
+| Component types | **All components** | Only the types that exist in this agent's history, such as Agent, Settings, Instructions, Knowledge source, Topic, Tool, Trigger, Child Agent, Skill, MCP or Evaluation |
 
-## 7. Actions
+![Date filter open with Last 30 mins, Last 24 hours, Last 7 days, Last 30 days and Custom range](media/agent-change-tracker/08-date-filter.png)
 
-| Action | Description |
+**Custom range** opens **Set date range**, where you choose a start and end within the last 30 days and select **Apply**.
+
+When any filter isn't at its default, a chip shows the active filter and a **Clear filters** (×) button appears. Filters reset when you select another agent.
+
+![Component type filter open with Agent selected, showing two matching changes and the Clear filters button](media/agent-change-tracker/09-component-filter.png)
+
+> [!NOTE]
+> The date range is calculated when you open the agent. If you keep the page open and a newer save doesn't appear after **Refresh**, select a **Date** option again or reopen Agent Change Tracker.
+
+### 4.9 Read the audit summary for an agent
+
+Select the **Audit summary** tab.
+
+| Card | What it shows |
 |---|---|
-| **Track Agent** | Opens the agent selection dialog and adds the selected agent to change tracking. Selecting agents from other inventoried source environments requires an app version that supports cross-environment agent selection. |
-| **Select tracked agent** | Opens the selected agent's change history. |
-| **Search agents** | Filters the tracked-agent list by agent name or environment. |
-| **Open agent in Copilot Studio** | Opens the selected agent in Copilot Studio in a new browser tab. |
-| **Refresh** | Immediately requests the latest change history instead of waiting for automatic polling. |
-| **View YAML** | Shows the supported component definition for detailed review. |
-| **Remove tracking** | Permanently deletes the tracking configuration, change history, and related records for the agent. This action cannot be undone. |
+| **Overview** | **# Changes**, **# Makers**, **# Publishes** and the **Active day** (the day with the most changes, and how many). The badges compare the most recent half of the date range with the earlier half. |
+| **Top makers** | The seven users with the most changes. Select a user to filter by that user. |
+| **Components changed** | A donut chart of changes by component type. Select a type to filter by it. |
+| **Change types** | Added, Updated, Removed and Published. Select a type, other than Published, to filter by it. |
+| **Activity over time** | Changes over the selected date range. |
 
-Removing tracking does not delete the Copilot Studio agent. It only deletes the Agent Change Tracker records associated with that agent.
+![Audit summary for ZAVA Employee IT Service Desk with Overview, Top makers, Components changed, Change types and Activity over time](media/agent-change-tracker/10-audit-summary-agent.png)
+
+### 4.10 Review all tracked agents
+
+Select **All agents** at the top of the tracked agents list to see the audit summary for every tracked agent together. It has the same filters and cards as [4.9](#49-read-the-audit-summary-for-an-agent), plus **Top agents**, the five agents with the most changes. Select an agent in **Top agents** to open its history.
+
+![All agents audit summary with Overview, Top makers and Components changed](media/agent-change-tracker/03-all-agents.png)
+
+![All agents audit summary showing Change types, Activity over time and Top agents, with a deleted agent in the list](media/agent-change-tracker/04-all-agents-charts.png)
+
+**All agents** appears when more than one agent is tracked. It doesn't refresh automatically. Select it again to reload it.
+
+If an agent was deleted in Copilot Studio, its row shows a **Deleted** badge and its history shows *This agent has been deleted.* The history stays available until it expires or you remove tracking.
+
+### 4.11 Remove an agent from tracking
+
+1. In the tracked agents list, select the **Remove** icon on the agent's row.
+2. In **Remove this agent from tracking?**, select **Remove tracking**.
+
+![Remove this agent from tracking dialog with Cancel and Remove tracking](media/agent-change-tracker/12-remove-dialog.png)
+
+The agent disappears from the list and tracking stops immediately. Its tracking configuration, tracked state, change history and pending outbox rows are then deleted in the background, in both environments. This can't be undone. If you track the agent again later, it starts with a new baseline and an empty history.
+
+Removing tracking doesn't change or delete the agent in Copilot Studio.
+
+### 4.12 Verify tracking end to end
+
+1. Add an agent with **Track Agent** and wait until its row no longer shows **Adding**.
+2. In Copilot Studio, change something in the agent, for example the description of a topic, and save it.
+3. In Agent Change Tracker, select the agent. Within a few minutes, a new save appears at the top of **Change history** with your name and a new version.
+4. Expand the save and confirm the change card shows the old and new values.
 
 ---
 
-## 8. Current Limitations
+## 5. How It Works
 
-- Cross-environment agent selection requires an app version that supports it. Source-solution installation alone does not enable it in app versions limited to the current environment.
-- Cross-environment tracking also requires the tracking solution, maker access to the agent, flow connection permissions, central environment URL, and enabled flows in each source environment.
-- Agents must be available in Agent Inventory before they can be selected for tracking.
-- Tracking begins when the baseline is captured; changes made before the agent was added are not reconstructed.
-- Change history is retained for 30 days.
-- The properties listed in [Properties That Are Not Tracked](#4-properties-that-are-not-tracked) do not appear in the timeline.
-- Some platform-generated or semantically unchanged updates are intentionally suppressed to reduce duplicate or noisy change cards.
+### 5.1 Architecture
+
+```text
+  SOURCE ENVIRONMENT (agent lives here)        CENTRAL ENVIRONMENT (Copilot Agent Kit)
+ +----------------------------------------+     +----------------------------------------+
+ | Copilot Studio: a maker saves an agent |     | Agent Change Tracker page              |
+ |            |                           |     | reads history and state every 20 s     |
+ |            v                           |     |           ^                            |
+ | Dataverse: agent and component rows    |     |           |                            |
+ |            | Create / Update / Delete  |     | +-------------------------------+      |
+ |            v                           |     | | Agent Change History (30 days)|      |
+ | Plug-in (asynchronous)                 |     | | Agent Tracked State           |      |
+ |   reads  Agent Tracking Configuration  |     | | Agent Tracking Configuration  |      |
+ |   writes Agent Change Outbox (Pending) |     | +-------------------------------+      |
+ |            |                           |     |           ^                            |
+ |            v                           |     |           |                            |
+ | Flow: Process Outbox ------------------------------------+                            |
+ |   sends to Base Environment URL        |     |                                        |
+ | Flow: Replay Recovery and Cleanup      |     |                                        |
+ |   hourly: retries and cleans up        |     |                                        |
+ +----------------------------------------+     +----------------------------------------+
+```
+
+- The **app** reads and writes the central environment, and creates the tracking configuration in the agent's environment, using the signed-in maker's permissions.
+- A **plug-in** in the source environment captures each saved change into the outbox, using the permissions of the user who saved it.
+- **Process Outbox** copies each change to the central environment's history and tracked state.
+- **Replay Recovery and Cleanup** retries delayed or failed changes and deletes old outbox rows.
+
+When the central environment is also the source environment, the same components run there, and the Base Environment URL can be left empty.
+
+### 5.2 What happens when you add an agent
+
+```text
+ Maker selects Track Agent
+        |
+        v
+ List agents from Agent Inventory (all inventoried environments, minus tracked agents)
+        |
+        v
+ Maker selects "Agent (Environment)"
+        |
+        +--> Check Base Environment URL in the agent's environment
+        |      empty or different from this environment --> warning (Add still allowed)
+        v
+ Maker selects Add --> dialog closes, row shows "Adding"
+        |
+        v
+ 1. Can the app read Agent Tracking Configuration and Agent Change Outbox
+    in the agent's environment? -- no --> error: required components missing
+        | yes
+        v
+ 2. Create central tracking configuration .................. Status = Initializing
+        |
+        v
+ 3. Create configuration in the agent's environment (same ID) Status = Initializing
+        |       changes saved from now on are captured as "Deferred"
+        v
+ 4. Read the agent and its components ....................... baseline
+        |
+        v
+ 5. Save the baseline as Agent Tracked State (central)
+        |
+        v
+ 6. Set both configurations ................................. Status = Active
+        |       changes saved from now on are captured as "Pending"
+        v
+ Agent is tracked
+        |
+  any step fails --> delete the partial records --> dialog reopens with the error
+```
+
+### 5.3 How a saved change is captured
+
+A plug-in in the source environment runs after each create, update or delete of an agent component, and after each update or delete of an agent. It runs asynchronously, so it never slows down or blocks the save in Copilot Studio.
+
+```text
+ Agent or component is created, updated or deleted in Dataverse
+        |
+        v
+ Is the component part of a component collection? -- yes --> ignore
+        | no
+        v
+ Find the owning agent ------------------------------ not found --> ignore
+        |
+        v
+ Read the tracking configuration for the agent (as the user who saved)
+        |
+        +-- missing, Removed or not readable ---------------------> ignore
+        +-- Initializing --> status for the new row = Deferred
+        +-- Active       --> status for the new row = Pending
+        v
+ Component deleted because its whole agent was deleted? -- yes --> ignore
+        | no                     (the agent deletion is recorded once instead)
+        v
+ Compare the tracked properties before and after the save
+        |
+        v
+ Update that changes no tracked property (for example only the modified time)? -- yes --> ignore
+        | no
+        v
+ Build an event ID from the record, operation and version
+        |
+        v
+ Outbox row with this ID already exists? -- yes --> ignore (duplicate)
+        | no
+        v
+ Payload larger than about 900 KB? -- yes --> create the row as Building,
+        | no                                    store the payload in files,
+        v                                       then set Pending or Deferred
+ Create the Agent Change Outbox row (Pending or Deferred)
+
+ Errors are logged to the plug-in trace log. The maker's save is never blocked.
+```
+
+### 5.4 Flow 1: Process Outbox
+
+**Agent Change Tracker | Process Outbox** runs in the source environment each time an outbox row is set to **Pending**.
+
+```text
+ Trigger: Agent Change Outbox row added or modified with Status = Pending
+        |
+        v
+ Get the Base Environment URL (current value -> default value -> this environment)
+        |
+        v
+ +-- Process event ----------------------------------------------------------------------+
+ |  Look up the display name of the user who made the change                             |
+ |  Set Status = Processing                                                              |
+ |  Get the central tracking configuration with the same ID                              |
+ |        |                                                                              |
+ |  Is it Active?                                                                        |
+ |    yes:                                                                               |
+ |      Create the Agent Change History row (same ID as the outbox row, 30-day expiry)   |
+ |      Copy large payload files, if any                                                 |
+ |      Create or update Agent Tracked State, only if this change is newer               |
+ |      If the whole agent was deleted, mark all its component states as deleted         |
+ |      Set Status = Succeeded, Processed On = now                                       |
+ |    no:                                                                                |
+ |      Set Status = Deferred, Last Error = "Central tracking configuration is not       |
+ |      Active."                                                                         |
+ +---------------------------------------------------------------------------------------+
+        |
+   any step fails or times out
+        v
+ Set Status = Failed, Attempt Count + 1,
+ Last Error = "Agent Change Tracker processor failed. Review the flow run for safe diagnostics."
+```
+
+### 5.5 Flow 2: Replay Recovery and Cleanup
+
+**Agent Change Tracker | Replay Recovery and Cleanup** runs every hour in the source environment.
+
+```text
+ Trigger: every hour
+        |
+        v
+ Get the Base Environment URL (current value -> default value -> this environment)
+        |
+        v
+ 1. Requeue: outbox rows that are
+       Deferred
+    or Failed with Attempt Count < 5
+    or Processing for more than 30 minutes
+        |
+        +--> for each row: is the central configuration Active?
+        |        yes --> Status = Pending (Process Outbox runs again)
+        |        no  --> leave the row as it is
+        v
+ 2. Stale large payloads: rows in Building for more than 30 minutes
+        |
+        +--> Status = Failed, Attempt Count + 1, Last Error =
+        |    "Stale Building event requires plug-in retry or agent recapture."
+        v
+ 3. Clean up: Succeeded rows created more than 14 days ago --> delete
+        |
+        v
+ End
+```
+
+Each step handles up to 5,000 rows per run. If a row's central configuration can't be found at the Base Environment URL, the run fails and the cleanup step is skipped. See [9.4](#94-outbox-status-and-last-error-messages).
+
+> [!NOTE]
+> Rows that are **Pending** aren't requeued, because the hourly flow expects Process Outbox to pick them up. If Process Outbox was off when a row was created, the row stays **Pending**. To recover it, change its **Status** to **Deferred**, and the next hourly run requeues it.
+
+### 5.6 Outbox status lifecycle
+
+```text
+ Plug-in captures a change
+   |
+   +-- configuration Initializing ----------------------> [ Deferred ]
+   |
+   +-- configuration Active, payload over 900 KB -> [ Building ] -- more than 30 min --> [ Failed ]
+   |                                                      |
+   |                                         files stored |
+   |                                                      v
+   +-- configuration Active -----------------------> [ Pending ]
+                                                          |
+                                     Process Outbox flow  |
+                                                          v
+                                                   [ Processing ]
+                                                          |
+            +-------------------------+-------------------+
+            |                         |                   |
+   central configuration       step failed or          success
+       not Active                timed out                |
+            |                         |                   v
+            v                         v             [ Succeeded ]
+      [ Deferred ]               [ Failed ]               |
+                            (Attempt Count + 1)           | created more than 14 days ago
+                                                          v
+                                                       deleted
+
+ Every hour, Replay Recovery and Cleanup sets these rows back to [ Pending ]
+ when the central configuration is Active:
+   - [ Deferred ]
+   - [ Failed ] with Attempt Count below 5
+   - [ Processing ] for more than 30 minutes
+```
+
+### 5.7 How changes are shown in the timeline
+
+```text
+ Agent Change History row
+   operation, component type, old and new values, changed properties,
+   save ID, changed by, changed on
+        |
+        v
+ 1. Change type: Create -> Added | Delete -> Removed | anything else -> Updated
+    (the baseline is never shown)
+        |
+        v
+ 2. Component type: from the component's name and type, confirmed by its YAML "kind"
+    (Agent, Settings, Instructions, Topic, Tool, Knowledge source, Trigger, ...)
+        |
+        v
+ 3. Split into cards
+    Added or Removed component -> one card with the component summary
+    Updated component          -> one card per changed property
+    Agent settings             -> one card per changed setting
+    Skipped: modified on/by, version numbers, unchanged values, voice companion flags
+        |
+        v
+ 4. Group the cards by save -> header with date, user, + ~ - counts and version
+        |
+        v
+ 5. Render each card
+    Setting    -> old value -> new value (Enabled / Disabled, friendly names)
+    Agent icon -> Before / After images
+    Component  -> summary (up to 5 rows, then "+N more"), long text side by side
+    View YAML  -> Side by side or Unified comparison
+```
+
+### 5.8 Versions and save groups
+
+- A **save group** contains all changes made in one save in Copilot Studio.
+- Versions aren't stored. The app numbers the saves it has loaded, oldest first: `1.0.0.0` is the baseline, the first save is `1.0.0.1`, the next is `1.0.0.2`, and so on.
+- Filters don't renumber saves.
+- History older than 30 days expires, so numbering restarts from the oldest remaining save. The same save can show a different version later.
+
+### 5.9 What happens when you remove tracking
+
+```text
+ Remove icon on the agent row --> "Remove this agent from tracking?" --> Remove tracking
+        |
+        v
+ The row disappears from the list
+        |
+        v
+ Set both tracking configurations to Removed (source and central)
+        |        capture stops immediately
+        +-- fails --> the agent reappears in the list
+        v
+ In the background:
+   delete outbox rows ..................... source environment
+   delete tracked state and history ....... central environment
+   delete tracking configurations ......... source, then central
+        |
+        +-- fails --> retried the next time the tracked agents list loads
+        v
+ Done. The agent in Copilot Studio isn't changed.
+```
+
+### 5.10 Timing, refresh and retention
+
+| Item | Behavior |
+|---|---|
+| Time until a change appears | Usually a few minutes after the save. Deferred or failed changes wait for the hourly flow and can take an hour or more, up to five attempts. |
+| Tracked agents list | Refreshes every 20 seconds |
+| Selected agent's history | Refreshes every 20 seconds, when you return to the browser window and when you select **Refresh** |
+| All agents summary | Doesn't refresh automatically. Select **All agents** again. |
+| Change history | Deleted automatically 30 days after it's recorded |
+| Processed outbox rows | Deleted after 14 days by the hourly flow |
+| Failed outbox rows | Not deleted automatically |
+| Tracked state | Kept until tracking is removed |
+
+---
+
+## 6. What Is and Isn't Tracked
+
+### Shown in the timeline
+
+- **Components**: topics, tools, knowledge sources, instructions, triggers, child and connected agents, skills, MCP servers, evaluations and other agent components, when they're added, updated or removed.
+- **Agent settings**, including agent name, icon, status, primary and secondary languages, multi-tenant support, authentication type, generative orchestration, model, memory, web search, general knowledge, semantic search, file uploads, content moderation, use latest models, connected agents, voice, require secured access, channels, greeting message, suggested prompts and instructions.
+- **Publishing**: the publish date and user. Publishes are counted in **# Publishes**.
+- **Agent deletion**: recorded once. The agent is then shown as **Deleted**.
+
+Saves that don't change any tracked property, such as a save that only updates the modified time, aren't recorded. Some changes that make no difference, and the extra settings that Copilot Studio changes when you turn on voice, are hidden.
+
+### Recorded but not shown as change cards
+
+These values are stored in the history, but the timeline doesn't show cards for them:
+
+- **Authentication** details: require users to sign in, redirect URL, service provider, federated credential issuer and value, client ID, token exchange URL, login URL and scopes. The authentication type is shown.
+- **Optimized Canvas**: on or off, and the activation threshold.
+- **Application Insights and advanced telemetry**: the connection string, log sensitive properties, node execution events, node-level details in transcripts and sentiment analysis. Some of these can appear as *Application Insights: …* cards.
+- **Channels**: the channel display name suffix.
+
+### Not recorded
+
+- Agent creation, and any change made before the agent was added for tracking
+- Agent **description**
+- The security group that restricts who can use the agent
+- Component icon, accent color, help link and reuse settings
+- Components that belong to a **component collection**
+- Changes saved by a user who doesn't have the permissions in [3.3](#33-configure-security)
+- Changes saved while tracking is removed, or while the source environment doesn't have a tracking configuration for the agent
+
+---
+
+## 7. Data Model
+
+```text
+ SOURCE ENVIRONMENT                               CENTRAL ENVIRONMENT
++------------------------------+                +-------------------------------+
+| Agent Tracking Configuration |  same row ID   | Agent Tracking Configuration  |
+|  Agent ID, Agent Name        |<==============>|  Agent ID, Agent Name         |
+|  Source Environment ID / URL |                |  Source Environment ID / URL  |
+|  Status                      |                |  Status                       |
++--------------+---------------+                +---------------+---------------+
+               | 1:N                                            | 1:N
+               v                                                v
++------------------------------+                +-------------------------------+
+| Agent Change Outbox          |                | Agent Tracked State           |
+|  Event ID                    |  Process       |  State Key                    |
+|  Source Table / Record ID    |  Outbox ---->  |    (configuration|table|row)  |
+|  Operation, Source Version   |                |  Current Payload (+ file)     |
+|  Changed On / Changed By     |                |  Source Version, Event Rank   |
+|  Changed Columns             |                |  Is Deleted, Deleted On       |
+|  Old / New / Current Payload |                +-------------------------------+
+|  Status, Attempt Count,      |
+|  Last Error, Processed On    |  Process       +-------------------------------+
++------------------------------+  Outbox ---->  | Agent Change History (elastic)|
+                                  same ID as    |  ID = outbox Event ID         |
+                                  outbox row    |  Partition = configuration ID |
+                                                |  Event columns, Changed By    |
+                                                |  Name, expires after 30 days  |
+                                                +-------------------------------+
+```
+
+| Table | Environment | Purpose |
+|---|---|---|
+| **Agent Tracking Configuration** (`cat_agenttrackingconfiguration`) | Both, with the same row ID | One row per tracked agent. Its **Status** controls capture. |
+| **Agent Change Outbox** (`cat_agentchangeoutbox`) | Source | One row per captured change, until it's processed and cleaned up |
+| **Agent Change History** (elastic table) | Central | One row per change, shown in the timeline. Expires after 30 days. |
+| **Agent Tracked State** (`cat_agenttrackedstate`) | Central | The latest known value of the agent and each component, starting from the baseline |
+
+The source-environment solution also contains the history and tracked state tables. They're used only when **Agent Change Tracker Base Environment URL** is empty.
+
+---
+
+## 8. Status Reference
+
+**Tracking configuration status**
+
+| Status | Meaning |
+|---|---|
+| **Initializing** | The agent is being added. Changes are captured as **Deferred**. |
+| **Active** | The agent is tracked. Changes are captured as **Pending**. |
+| **Removed** | Tracking was removed. Changes aren't captured, and the records are being deleted. |
+
+**Outbox status**
+
+| Status | Meaning | What happens next |
+|---|---|---|
+| **Building** | A large payload is being stored in files | Becomes **Pending** or **Deferred**. After 30 minutes, the hourly flow sets it to **Failed**. |
+| **Pending** | Ready to process | **Process Outbox** runs |
+| **Deferred** | Waiting, because the agent was still being added or the central configuration wasn't Active | The hourly flow sets it to **Pending** when the configuration is Active |
+| **Processing** | **Process Outbox** is working on it | **Succeeded**, **Deferred** or **Failed**. After 30 minutes, the hourly flow sets it to **Pending**. |
+| **Succeeded** | Copied to the central environment | Deleted after 14 days |
+| **Failed** | Processing failed | Retried by the hourly flow until **Attempt Count** reaches 5 |
 
 ---
 
 ## 9. Troubleshooting
 
-### An agent does not appear in the Track Agent dialog
+### 9.1 Setup and access
 
-1. Confirm that Agent Inventory sync completed successfully.
-2. Confirm that the agent appears in Agent Inventory.
-3. Confirm that Agent Inventory sync includes the agent's source environment.
-4. Refresh Agent Change Tracker.
-5. If the agent is outside the central environment, confirm that the installed app version supports cross-environment agent selection. App versions limited to the current environment filter out those agents even when they appear in Agent Inventory.
+| Symptom | Cause | Resolution |
+|---|---|---|
+| **Agent Change Tracker** isn't in the left navigation, or the page shows an access error | The user doesn't have the role, or the app isn't shared | Assign **CSK - Maker** or **CSK - Administrator** and share the app |
+| *Tracked agents could not be loaded or set up automatically.* or *Failed to load tracked agents.* with **Retry** | The tracker tables can't be read in the central environment, or the automatic setup failed | Check the user's role, then select **Retry** |
+| *The current environment could not be determined for automatic agent tracking.* | The automatic setup couldn't identify the current environment | Reload the app and select **Retry**, or add agents with **Track Agent** |
+| *Recent agent transcripts could not be loaded for automatic tracking.* | The user can't read conversation transcripts | Select **Retry**, or add agents with **Track Agent** |
+| Setup shows a flow as **Not installed**, or *Couldn't turn on the flow.* | A component is missing, or the connection reference has no connection | Set the connection reference, then select **Turn on all** |
+| Agents you removed are added again automatically | No agents were tracked when the page loaded, so the automatic setup ran | Remove the agents you don't want again, or keep at least one agent tracked |
 
-### A recent save does not appear
+### 9.2 Adding an agent
 
-1. Confirm that the agent was added for tracking before the change was made.
-2. Allow a minute or two for processing and automatic refresh.
-3. Select **Refresh**.
-4. Clear any active filters.
-5. Confirm that the changed property is not listed under [Properties That Are Not Tracked](#4-properties-that-are-not-tracked).
-6. For cross-environment tracking, confirm that both tracking flows are on and check the **Agent Change Tracker | Process Outbox** flow's run history in the source environment.
-7. Confirm that **Agent Change Tracker Base Environment URL** points to the central environment and that the flow connection account can read and write its tracker tables.
+| Symptom | Cause | Resolution |
+|---|---|---|
+| The agent isn't in **Track Agent** | The agent isn't in Agent Inventory, or it's already tracked | Run the Agent Inventory sync with the agent's environment in scope, and check the tracked agents list |
+| *No additional agents are available to configure.* | Every inventoried agent is already tracked, or Agent Inventory hasn't run | Run the Agent Inventory sync |
+| Warning that the environment variable has no value | **Agent Change Tracker Base Environment URL** is empty in the agent's environment | Set it to the central environment's URL, see [3.4](#34-set-up-agent-change-tracker-in-a-source-environment) |
+| Warning that changes to this agent won't reach this tracker | **Agent Change Tracker Base Environment URL** in the agent's environment points to a different environment | Set it to this central environment's URL |
+| *The target environment does not have the required Agent Change Tracker components. …* | The solution isn't imported in the agent's environment, or you can't read **Agent Tracking Configuration** or **Agent Change Outbox** there | Import the solution and grant access, see [3.4](#34-set-up-agent-change-tracker-in-a-source-environment) |
+| *Agent ID and source environment URL are required.* | The Agent Inventory row has no environment URL | Run the Agent Inventory sync again |
+| *The Agent baseline could not be read from its source environment.* | You can't read the agent or its components | Get read access to the agent in its environment |
+| *The selected Agent no longer exists in its source environment.* | The agent was deleted after the inventory sync | Run the Agent Inventory sync again |
+| *Failed to check the target environment for an existing tracking configuration.* | The tracking configuration table in the agent's environment can't be read | Check your access in that environment |
+| *Baseline payload upload failed for …* | A large component couldn't be stored | Try again, and check your access to **Agent Tracked State** |
+| *… Automatic cleanup also failed: …* | Adding failed, and some partial records couldn't be removed | If the agent appears in the list, remove it and add it again. Otherwise ask an administrator to delete its tracking configuration rows. |
+| *Failed to configure the agent. Please try again.* | Unexpected error | Try again |
 
-### Tracking cannot be activated
+### 9.3 A saved change doesn't appear
 
-Confirm that the **source environment** contains the **Agent Tracking Configuration** and **Agent Change Outbox** tables and that makers can read the agent and its components. Separately, confirm that makers have the **CSK - Maker** security role in the central environment and that the flow connection account can read and write its tracker tables. See [Set Up Agent Change Tracker in a Source Environment](#34-set-up-agent-change-tracker-in-a-source-environment).
+Work through these checks in order:
 
-### History is written to the source environment instead of the central environment
+1. **Wait and refresh.** Changes usually appear within a few minutes. Select **Refresh**.
+2. **Reset the date range.** Select the **Date** filter and choose an option again, or reopen Agent Change Tracker. The date range is calculated when you open the agent.
+3. **Clear filters.** Select **Clear filters** (×).
+4. **Check what changed.** The property might not be shown or recorded. See [6](#6-what-is-and-isnt-tracked).
+5. **Check the flows.** In the agent's environment, make sure both flows are on, and check the **Process Outbox** run history.
+6. **Check the outbox.** In the agent's environment, open **Agent Change Outbox** and look for a row for the change. Use the table below and [9.4](#94-outbox-status-and-last-error-messages).
+7. **Check the Base Environment URL** in the agent's environment.
+8. **Check the editor's permissions.** See [3.3](#33-configure-security).
 
-Check **Agent Change Tracker Base Environment URL** in the source environment. If it is empty, history is written locally. Set it to the central environment's Dataverse URL, then save another supported change and check the central app's timeline.
+| What you find | Cause | Resolution |
+|---|---|---|
+| No outbox row, and no flow run | The editor doesn't have the permissions in [3.3](#33-configure-security); the tracking configuration in the agent's environment is missing or Removed; only untracked properties changed; or the plug-in steps are disabled | Grant the permissions, check that the configuration's **Status** is **Active**, and make sure the plug-in steps are enabled. Check the plug-in trace log. |
+| Row is **Pending** and no **Process Outbox** run started | **Process Outbox** was off when the row was created | Turn the flow on and change the row's **Status** to **Deferred**. The next hourly run requeues it. |
+| Row is **Deferred** with no error | The change was saved while the agent was being added | No action needed. The hourly flow processes it. |
+| Row is **Processing** for a long time | The flow run was cancelled or timed out | No action needed. The hourly flow requeues it after 30 minutes. |
+| Row is **Succeeded**, but nothing appears in the central app | **Agent Change Tracker Base Environment URL** is empty, so history was written in the source environment | Set the variable to the central environment's URL. Changes already written there aren't moved. |
 
-### The timeline shows no changes
+### 9.4 Outbox status and Last Error messages
 
-The baseline itself is not displayed. Save a tracked change in Copilot Studio, return to Agent Change Tracker, and select **Refresh** if the change does not appear automatically.
+| Last Error | Cause | Resolution |
+|---|---|---|
+| *Central tracking configuration is not Active.* (row **Deferred**) | The central configuration is still Initializing or was removed, or the Base Environment URL points to an environment that doesn't have this configuration | Finish adding the agent, or add it again. Check the Base Environment URL. Rows are retried hourly once the configuration is Active. |
+| *Agent Change Tracker processor failed. Review the flow run for safe diagnostics.* (row **Failed**) | A step in **Process Outbox** failed, for example the central configuration wasn't found, the connection doesn't have access to the central environment, or a file copy failed | Open the failed run in the source environment and fix the cause. Rows are retried hourly until **Attempt Count** reaches 5. After that, change **Status** to **Deferred** to retry. |
+| *Stale Building event requires plug-in retry or agent recapture.* | A large payload wasn't stored within 30 minutes | The row is retried, but its large payload may be missing. Save the component again in Copilot Studio to capture it again. |
+| *Outbox capture did not complete. See plug-in trace using the event and correlation IDs.* | The plug-in failed while writing the row or its files | Check the plug-in trace log for the event and correlation IDs |
+| The **Replay Recovery and Cleanup** run fails, and old rows aren't deleted | An outbox row's configuration doesn't exist at the Base Environment URL | Fix the Base Environment URL, and delete outbox rows for agents that are no longer tracked |
 
-### A tracked agent is marked Deleted
+### 9.5 Timeline display
 
-The underlying Copilot Studio agent no longer exists in its source environment. The retained history can still be reviewed until tracking is removed or the 30-day history retention period expires.
+| Symptom | Cause | Resolution |
+|---|---|---|
+| *No changes recorded yet* | Only the baseline exists | Save a change in Copilot Studio |
+| *No changes match your filters* | The filters exclude every change | Select **Clear filters** |
+| **Unknown user** or a user ID instead of a name | The user couldn't be found in the agent's environment | No action needed |
+| The version of a save changed | History older than 30 days expired, so numbering restarted | Expected. See [5.8](#58-versions-and-save-groups). |
+| **Deleted** badge on an agent | The agent was deleted in its environment | Review the history, then remove tracking |
+| An expected setting change isn't shown | The property is recorded but not shown, or isn't recorded | See [6](#6-what-is-and-isnt-tracked) |
+| **View YAML** isn't available | The card is a simple setting, a plain-text field or a removed component without a stored definition | Expected |
+| **All agents** doesn't show the latest changes | The All agents summary doesn't refresh automatically | Select **All agents** again |
+
+### 9.6 Removing tracking
+
+| Symptom | Cause | Resolution |
+|---|---|---|
+| The agent reappears after **Remove tracking** | The tracking configuration couldn't be set to Removed | Try again, and check that you can update **Agent Tracking Configuration** in both environments |
+| Old outbox rows or history remain after removal | The background cleanup failed | Reopen Agent Change Tracker. The cleanup is retried when the list loads. |
+
+### 9.7 Where to look for details
+
+- **Process Outbox** and **Replay Recovery and Cleanup** run history, in the agent's environment.
+- **Agent Change Outbox** rows and their **Status**, **Attempt Count** and **Last Error**, in the agent's environment.
+- **Agent Tracking Configuration** rows and their **Status**, in both environments.
+- The plug-in trace log, in the agent's environment, for messages from the Agent Change Tracker plug-in.
+
+---
+
+## 10. Current Limitations
+
+- Only agents in Agent Inventory can be added for tracking.
+- Tracking starts with the baseline. Changes made before an agent was added aren't reconstructed, and agent creation isn't recorded.
+- Change history is kept for 30 days.
+- Some properties aren't recorded or aren't shown. See [6](#6-what-is-and-isnt-tracked).
+- Changes are recorded only for users who have the permissions in [3.3](#33-configure-security).
+- Changes captured while **Process Outbox** is off aren't processed until their status is changed to **Deferred**.
+- Version numbers are relative to the retained history.
+- Stored values aren't redacted. See the caution in [3.3](#33-configure-security).
+- The source-environment solution is unmanaged.
+
+---
+
+## 11. Related Links
+
+- [Agent Inventory](./AGENT_INVENTORY.md)
+- [Installation instructions](./INSTALLATION_INSTRUCTIONS.md)
+- [Model Assessment](./MODEL_ASSESSMENT.md)
+- [Use plug-in trace logs](https://learn.microsoft.com/power-apps/developer/data-platform/logging-tracing)
+- [Environment variables in Power Platform](https://learn.microsoft.com/power-apps/maker/data-platform/environmentvariables)
+- [Security roles and privileges](https://learn.microsoft.com/power-platform/admin/security-roles-privileges)
