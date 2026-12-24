@@ -418,25 +418,33 @@ Removing tracking doesn't change or delete the agent in Copilot Studio.
 
 ### 5.1 Architecture
 
-```text
-  SOURCE ENVIRONMENT (agent lives here)        CENTRAL ENVIRONMENT (Copilot Agent Kit)
- +----------------------------------------+     +----------------------------------------+
- | Copilot Studio: a maker saves an agent |     | Agent Change Tracker page              |
- |            |                           |     | reads history and state every 20 s     |
- |            v                           |     |           ^                            |
- | Dataverse: agent and component rows    |     |           |                            |
- |            | Create / Update / Delete  |     | +-------------------------------+      |
- |            v                           |     | | Agent Change History (30 days)|      |
- | Plug-in (asynchronous)                 |     | | Agent Tracked State           |      |
- |   reads  Agent Tracking Configuration  |     | | Agent Tracking Configuration  |      |
- |   writes Agent Change Outbox (Pending) |     | +-------------------------------+      |
- |            |                           |     |           ^                            |
- |            v                           |     |           |                            |
- | Flow: Process Outbox ------------------------------------+                            |
- |   sends to Base Environment URL        |     |                                        |
- | Flow: Replay Recovery and Cleanup      |     |                                        |
- |   hourly: retries and cleans up        |     |                                        |
- +----------------------------------------+     +----------------------------------------+
+```mermaid
+flowchart TB
+    subgraph SRC["Source environment (where the agent is)"]
+        CS["Copilot Studio<br/>a maker saves an agent"] --> ROWS[("Agent and component rows")]
+        ROWS -->|"create, update, delete"| PI["Plug-in (asynchronous)"]
+        SCFG[("Agent Tracking Configuration")] -.->|read| PI
+        PI -->|"writes (Pending)"| OB[("Agent Change Outbox")]
+        OB --> PO["Flow: Process Outbox"]
+        RR["Flow: Replay Recovery and Cleanup<br/>hourly: retries and cleans up"] -.-> OB
+    end
+    subgraph CEN["Central environment (Copilot Agent Kit)"]
+        TBL[("Agent Change History (30 days)<br/>Agent Tracked State<br/>Agent Tracking Configuration")]
+        APP["Agent Change Tracker page<br/>reads history and state every 20 s"]
+        TBL --> APP
+    end
+    PO -->|"sends to the Base Environment URL"| TBL
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class CS,APP app
+    class ROWS,SCFG,OB,TBL data
+    class PI,PO,RR flow
 ```
 
 - The **app** reads and writes the central environment, and creates the tracking configuration in the agent's environment, using the signed-in maker's permissions.
@@ -448,151 +456,143 @@ When the central environment is also the source environment, the same components
 
 ### 5.2 What happens when you add an agent
 
-```text
- Maker selects Track Agent
-        |
-        v
- List agents from Agent Inventory (all inventoried environments, minus tracked agents)
-        |
-        v
- Maker selects "Agent (Environment)"
-        |
-        +--> Check Base Environment URL in the agent's environment
-        |      empty or different from this environment --> warning (Add still allowed)
-        v
- Maker selects Add --> dialog closes, row shows "Adding"
-        |
-        v
- 1. Can the app read Agent Tracking Configuration and Agent Change Outbox
-    in the agent's environment? -- no --> error: required components missing
-        | yes
-        v
- 2. Create central tracking configuration .................. Status = Initializing
-        |
-        v
- 3. Create configuration in the agent's environment (same ID) Status = Initializing
-        |       changes saved from now on are captured as "Deferred"
-        v
- 4. Read the agent and its components ....................... baseline
-        |
-        v
- 5. Save the baseline as Agent Tracked State (central)
-        |
-        v
- 6. Set both configurations ................................. Status = Active
-        |       changes saved from now on are captured as "Pending"
-        v
- Agent is tracked
-        |
-  any step fails --> delete the partial records --> dialog reopens with the error
+```mermaid
+flowchart TD
+    A(["Maker selects Track Agent"]) --> B["List agents from Agent Inventory<br/>(all inventoried environments, minus tracked agents)"]
+    B --> C["Maker selects an agent (environment)"]
+    C --> C1{"Base Environment URL in the agent's<br/>environment points to this environment?"}
+    C1 -->|"no: warning, Add is still allowed"| D
+    C1 -->|yes| D["Maker selects Add<br/>the dialog closes, the row shows Adding"]
+    D --> E{"1 · Can the app read Agent Tracking Configuration<br/>and Agent Change Outbox in the agent's environment?"}
+    E -->|no| E1["Error: required components missing"]
+    E -->|yes| F
+    subgraph STEPS["Steps 2 to 6"]
+        F["2 · Create the central tracking configuration<br/>Status = Initializing"] --> G["3 · Create the configuration in the agent's environment<br/>(same ID), Status = Initializing<br/>changes saved from now on are captured as Deferred"]
+        G --> H["4 · Read the agent and its components (baseline)"]
+        H --> I["5 · Save the baseline as Agent Tracked State (central)"]
+        I --> J["6 · Set both configurations to Active<br/>changes saved from now on are captured as Pending"]
+    end
+    J --> K(["Agent is tracked"])
+    STEPS -.->|any step fails| Z["Delete the partial records<br/>the dialog reopens with the error"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class A,C,D app
+    class F,G,H,I,J data
+    class E1,Z stop
+    class K ok
 ```
 
 ### 5.3 How a saved change is captured
 
 A plug-in in the source environment runs after each create, update or delete of an agent component, and after each update or delete of an agent. It runs asynchronously, so it never slows down or blocks the save in Copilot Studio.
 
-```text
- Agent or component is created, updated or deleted in Dataverse
-        |
-        v
- Is the component part of a component collection? -- yes --> ignore
-        | no
-        v
- Find the owning agent ------------------------------ not found --> ignore
-        |
-        v
- Read the tracking configuration for the agent (as the user who saved)
-        |
-        +-- missing, Removed or not readable ---------------------> ignore
-        +-- Initializing --> status for the new row = Deferred
-        +-- Active       --> status for the new row = Pending
-        v
- Component deleted because its whole agent was deleted? -- yes --> ignore
-        | no                     (the agent deletion is recorded once instead)
-        v
- Compare the tracked properties before and after the save
-        |
-        v
- Update that changes no tracked property (for example only the modified time)? -- yes --> ignore
-        | no
-        v
- Build an event ID from the record, operation and version
-        |
-        v
- Outbox row with this ID already exists? -- yes --> ignore (duplicate)
-        | no
-        v
- Payload larger than about 900 KB? -- yes --> create the row as Building,
-        | no                                    store the payload in files,
-        v                                       then set Pending or Deferred
- Create the Agent Change Outbox row (Pending or Deferred)
-
- Errors are logged to the plug-in trace log. The maker's save is never blocked.
+```mermaid
+flowchart TD
+    A(["Agent or component is created,<br/>updated or deleted in Dataverse"]) --> B{"Part of a component collection?"}
+    B -->|yes| X1["Ignore"]
+    B -->|no| C{"Owning agent found?"}
+    C -->|no| X2["Ignore"]
+    C -->|yes| D{"Tracking configuration for the agent<br/>(read as the user who saved)"}
+    D -->|"missing, Removed or not readable"| X3["Ignore"]
+    D -->|Initializing| D1["New row status = Deferred"]
+    D -->|Active| D2["New row status = Pending"]
+    D1 --> E{"Component deleted because<br/>its whole agent was deleted?"}
+    D2 --> E
+    E -->|"yes: the agent deletion is recorded once"| X4["Ignore"]
+    E -->|no| F{"Update that changes no tracked property?<br/>(for example, only the modified time)"}
+    F -->|yes| X5["Ignore"]
+    F -->|no| G["Build an event ID from the<br/>record, operation and version"]
+    G --> H{"Outbox row with this<br/>ID already exists?"}
+    H -->|"yes (duplicate)"| X6["Ignore"]
+    H -->|no| I{"Payload larger than<br/>about 900 KB?"}
+    I -->|yes| I1["Create the row as Building, store the payload<br/>in files, then set Pending or Deferred"]
+    I -->|no| I2["Create the Agent Change Outbox row<br/>(Pending or Deferred)"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class A app
+    class X1,X2,X3,X4,X5,X6 grey
+    class D1 warn
+    class D2,G flow
+    class I1,I2 data
 ```
+
+Errors are written to the plug-in trace log. The maker's save is never blocked.
 
 ### 5.4 Flow 1: Process Outbox
 
 **Agent Change Tracker | Process Outbox** runs in the source environment each time an outbox row is set to **Pending**.
 
-```text
- Trigger: Agent Change Outbox row added or modified with Status = Pending
-        |
-        v
- Get the Base Environment URL (current value -> default value -> this environment)
-        |
-        v
- +-- Process event ----------------------------------------------------------------------+
- |  Look up the display name of the user who made the change                             |
- |  Set Status = Processing                                                              |
- |  Get the central tracking configuration with the same ID                              |
- |        |                                                                              |
- |  Is it Active?                                                                        |
- |    yes:                                                                               |
- |      Create the Agent Change History row (same ID as the outbox row, 30-day expiry)   |
- |      Copy large payload files, if any                                                 |
- |      Create or update Agent Tracked State, only if this change is newer               |
- |      If the whole agent was deleted, mark all its component states as deleted         |
- |      Set Status = Succeeded, Processed On = now                                       |
- |    no:                                                                                |
- |      Set Status = Deferred, Last Error = "Central tracking configuration is not       |
- |      Active."                                                                         |
- +---------------------------------------------------------------------------------------+
-        |
-   any step fails or times out
-        v
- Set Status = Failed, Attempt Count + 1,
- Last Error = "Agent Change Tracker processor failed. Review the flow run for safe diagnostics."
+```mermaid
+flowchart TD
+    T(["Outbox row added or modified<br/>with Status = Pending"]) --> U["Get the Base Environment URL<br/>(current value → default value → this environment)"]
+    U --> A
+    subgraph EV["Process event"]
+        A["Look up the display name of<br/>the user who made the change"] --> B["Status = Processing"]
+        B --> C{"Central tracking configuration<br/>with the same ID is Active?"}
+        C -->|no| C1["Status = Deferred<br/>Last Error = #quot;Central tracking configuration is not Active.#quot;"]
+        C -->|yes| D["Create the Agent Change History row<br/>(same ID as the outbox row, 30-day expiry)<br/>and copy large payload files, if any"]
+        D --> E["Create or update Agent Tracked State<br/>(only if this change is newer)"]
+        E --> F{"Whole agent deleted?"}
+        F -->|yes| F1["Mark all its component states as deleted"]
+        F -->|no| G(["Status = Succeeded<br/>Processed On = now"])
+        F1 --> G
+    end
+    EV -.-> Z["If any step fails or times out:<br/>Status = Failed, Attempt Count + 1<br/>Last Error = #quot;Agent Change Tracker processor failed.<br/>Review the flow run for safe diagnostics.#quot;"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class T,U,A,B flow
+    class C1 warn
+    class D,E,F1 data
+    class G ok
+    class Z stop
 ```
 
 ### 5.5 Flow 2: Replay Recovery and Cleanup
 
 **Agent Change Tracker | Replay Recovery and Cleanup** runs every hour in the source environment.
 
-```text
- Trigger: every hour
-        |
-        v
- Get the Base Environment URL (current value -> default value -> this environment)
-        |
-        v
- 1. Requeue: outbox rows that are
-       Deferred
-    or Failed with Attempt Count < 5
-    or Processing for more than 30 minutes
-        |
-        +--> for each row: is the central configuration Active?
-        |        yes --> Status = Pending (Process Outbox runs again)
-        |        no  --> leave the row as it is
-        v
- 2. Stale large payloads: rows in Building for more than 30 minutes
-        |
-        +--> Status = Failed, Attempt Count + 1, Last Error =
-        |    "Stale Building event requires plug-in retry or agent recapture."
-        v
- 3. Clean up: Succeeded rows created more than 14 days ago --> delete
-        |
-        v
- End
+```mermaid
+flowchart TD
+    T(["Every hour"]) --> U["Get the Base Environment URL<br/>(current value → default value → this environment)"]
+    U --> R["1 · Requeue outbox rows that are<br/>Deferred, Failed with Attempt Count #lt; 5,<br/>or Processing for more than 30 minutes"]
+    R --> R1{"For each row:<br/>central configuration Active?"}
+    R1 -->|yes| R2["Status = Pending<br/>(Process Outbox runs again)"]
+    R1 -->|no| R3["Leave the row as it is"]
+    R2 --> S
+    R3 --> S["2 · Rows in Building for more than 30 minutes<br/>Status = Failed, Attempt Count + 1, Last Error =<br/>#quot;Stale Building event requires plug-in retry or agent recapture.#quot;"]
+    S --> C["3 · Delete Succeeded rows<br/>created more than 14 days ago"]
+    C --> E(["End"])
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class T,E flow
+    class R,R2 data
+    class R3 grey
+    class S stop
+    class C grey
 ```
 
 Each step handles up to 5,000 rows per run. If a row's central configuration can't be found at the Base Environment URL, the run fails and the cleanup step is skipped. See [9.4](#94-outbox-status-and-last-error-messages).
@@ -602,70 +602,62 @@ Each step handles up to 5,000 rows per run. If a row's central configuration can
 
 ### 5.6 Outbox status lifecycle
 
-```text
- Plug-in captures a change
-   |
-   +-- configuration Initializing ----------------------> [ Deferred ]
-   |
-   +-- configuration Active, payload over 900 KB -> [ Building ] -- more than 30 min --> [ Failed ]
-   |                                                      |
-   |                                         files stored |
-   |                                                      v
-   +-- configuration Active -----------------------> [ Pending ]
-                                                          |
-                                     Process Outbox flow  |
-                                                          v
-                                                   [ Processing ]
-                                                          |
-            +-------------------------+-------------------+
-            |                         |                   |
-   central configuration       step failed or          success
-       not Active                timed out                |
-            |                         |                   v
-            v                         v             [ Succeeded ]
-      [ Deferred ]               [ Failed ]               |
-                            (Attempt Count + 1)           | created more than 14 days ago
-                                                          v
-                                                       deleted
-
- Every hour, Replay Recovery and Cleanup sets these rows back to [ Pending ]
- when the central configuration is Active:
-   - [ Deferred ]
-   - [ Failed ] with Attempt Count below 5
-   - [ Processing ] for more than 30 minutes
+```mermaid
+stateDiagram-v2
+    [*] --> Deferred : Initializing
+    [*] --> Pending : Active
+    [*] --> Building : Active, over 900 KB
+    Building --> Pending : files stored
+    Building --> Failed : stuck over 30 min
+    Pending --> Processing : Process Outbox
+    Processing --> Deferred : central not Active
+    Processing --> Succeeded : success
+    Processing --> Failed : failed or timed out
+    Succeeded --> [*] : deleted after 14 days
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class Pending,Processing app
+    class Building,Deferred warn
+    class Failed stop
+    class Succeeded ok
 ```
+
+The plug-in creates each outbox row as **Deferred**, **Pending** or **Building**, depending on the agent's tracking configuration (**Initializing** or **Active**) and the payload size. Every hour, **Replay Recovery and Cleanup** moves **Deferred** rows, **Failed** rows with **Attempt Count** below 5, and rows stuck in **Processing** for more than 30 minutes back to **Pending**. It does this only when the central configuration is **Active** (see [5.5](#55-flow-2-replay-recovery-and-cleanup)).
 
 ### 5.7 How changes are shown in the timeline
 
-```text
- Agent Change History row
-   operation, component type, old and new values, changed properties,
-   save ID, changed by, changed on
-        |
-        v
- 1. Change type: Create -> Added | Delete -> Removed | anything else -> Updated
-    (the baseline is never shown)
-        |
-        v
- 2. Component type: from the component's name and type, confirmed by its YAML "kind"
-    (Agent, Settings, Instructions, Topic, Tool, Knowledge source, Trigger, ...)
-        |
-        v
- 3. Split into cards
-    Added or Removed component -> one card with the component summary
-    Updated component          -> one card per changed property
-    Agent settings             -> one card per changed setting
-    Skipped: modified on/by, version numbers, unchanged values, voice companion flags
-        |
-        v
- 4. Group the cards by save -> header with date, user, + ~ - counts and version
-        |
-        v
- 5. Render each card
-    Setting    -> old value -> new value (Enabled / Disabled, friendly names)
-    Agent icon -> Before / After images
-    Component  -> summary (up to 5 rows, then "+N more"), long text side by side
-    View YAML  -> Side by side or Unified comparison
+```mermaid
+flowchart TD
+    A[("Agent Change History row<br/>operation, component type, old and new values,<br/>changed properties, save ID, changed by, changed on")] --> B["1 · Change type<br/>Create → Added · Delete → Removed · anything else → Updated<br/>(the baseline is never shown)"]
+    B --> C["2 · Component type from the component's name and type,<br/>confirmed by its YAML kind<br/>(Agent, Settings, Instructions, Topic, Tool, Knowledge source, Trigger, …)"]
+    C --> D{"3 · Split into cards"}
+    D -->|"Added or Removed component"| D1["One card with<br/>the component summary"]
+    D -->|"Updated component"| D2["One card per<br/>changed property"]
+    D -->|"Agent settings"| D3["One card per<br/>changed setting"]
+    D -->|"Modified on and by, version numbers,<br/>unchanged values, voice companion flags"| D4["Skipped"]
+    D1 --> E
+    D2 --> E
+    D3 --> E["4 · Group the cards by save<br/>header: date, user, + ~ − counts and version"]
+    E --> F["5 · Render each card<br/>Setting: old value → new value (Enabled or Disabled, friendly names)<br/>Agent icon: Before and After images<br/>Component: summary (up to 5 rows, then +N more), long text side by side<br/>View YAML: Side by side or Unified comparison"]
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class A data
+    class B,C,E app
+    class D1,D2,D3 ok
+    class D4 grey
+    class F app
 ```
 
 ### 5.8 Versions and save groups
@@ -677,25 +669,27 @@ Each step handles up to 5,000 rows per run. If a row's central configuration can
 
 ### 5.9 What happens when you remove tracking
 
-```text
- Remove icon on the agent row --> "Remove this agent from tracking?" --> Remove tracking
-        |
-        v
- The row disappears from the list
-        |
-        v
- Set both tracking configurations to Removed (source and central)
-        |        capture stops immediately
-        +-- fails --> the agent reappears in the list
-        v
- In the background:
-   delete outbox rows ..................... source environment
-   delete tracked state and history ....... central environment
-   delete tracking configurations ......... source, then central
-        |
-        +-- fails --> retried the next time the tracked agents list loads
-        v
- Done. The agent in Copilot Studio isn't changed.
+```mermaid
+flowchart TD
+    A(["Remove icon on the agent row"]) --> B["#quot;Remove this agent from tracking?#quot;<br/>Remove tracking"]
+    B --> C["The row disappears from the list"]
+    C --> D{"Set both tracking configurations<br/>to Removed (source and central)"}
+    D -->|fails| D1["The agent reappears in the list"]
+    D -->|"succeeds: capture stops immediately"| E["In the background, delete:<br/>outbox rows (source environment)<br/>tracked state and history (central environment)<br/>tracking configurations (source, then central)"]
+    E -->|fails| E1["Retried the next time the<br/>tracked agents list loads"]
+    E -->|succeeds| F(["Done. The agent in Copilot Studio isn't changed."])
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class A,B,C app
+    class D1,E1 warn
+    class E data
+    class F ok
 ```
 
 ### 5.10 Timing, refresh and retention
@@ -747,33 +741,31 @@ These values are stored in the history, but the timeline doesn't show cards for 
 
 ## 7. Data Model
 
-```text
- SOURCE ENVIRONMENT                               CENTRAL ENVIRONMENT
-+------------------------------+                +-------------------------------+
-| Agent Tracking Configuration |  same row ID   | Agent Tracking Configuration  |
-|  Agent ID, Agent Name        |<==============>|  Agent ID, Agent Name         |
-|  Source Environment ID / URL |                |  Source Environment ID / URL  |
-|  Status                      |                |  Status                       |
-+--------------+---------------+                +---------------+---------------+
-               | 1:N                                            | 1:N
-               v                                                v
-+------------------------------+                +-------------------------------+
-| Agent Change Outbox          |                | Agent Tracked State           |
-|  Event ID                    |  Process       |  State Key                    |
-|  Source Table / Record ID    |  Outbox ---->  |    (configuration|table|row)  |
-|  Operation, Source Version   |                |  Current Payload (+ file)     |
-|  Changed On / Changed By     |                |  Source Version, Event Rank   |
-|  Changed Columns             |                |  Is Deleted, Deleted On       |
-|  Old / New / Current Payload |                +-------------------------------+
-|  Status, Attempt Count,      |
-|  Last Error, Processed On    |  Process       +-------------------------------+
-+------------------------------+  Outbox ---->  | Agent Change History (elastic)|
-                                  same ID as    |  ID = outbox Event ID         |
-                                  outbox row    |  Partition = configuration ID |
-                                                |  Event columns, Changed By    |
-                                                |  Name, expires after 30 days  |
-                                                +-------------------------------+
+```mermaid
+flowchart LR
+    SC["<b>Agent Tracking Configuration</b><br/><i>source environment</i><br/>Agent ID, Agent Name<br/>Source Environment ID and URL<br/>Status"]
+    OB["<b>Agent Change Outbox</b><br/><i>source environment</i><br/>Event ID<br/>Source Table and Record ID<br/>Operation, Source Version<br/>Changed On, Changed By, Changed Columns<br/>Old, New and Current Payload<br/>Status, Attempt Count<br/>Last Error, Processed On"]
+    CC["<b>Agent Tracking Configuration</b><br/><i>central environment</i><br/>(same columns)"]
+    TS["<b>Agent Tracked State</b><br/><i>central environment</i><br/>State Key (configuration #124; table #124; row)<br/>Current Payload (+ file)<br/>Source Version, Event Rank<br/>Is Deleted, Deleted On"]
+    HI["<b>Agent Change History</b> (elastic)<br/><i>central environment</i><br/>ID = outbox Event ID<br/>Partition = configuration ID<br/>event columns, Changed By Name<br/>expires after 30 days"]
+    SC -->|1:N| OB
+    SC -->|"same row ID"| CC
+    CC -->|1:N| TS
+    OB -->|"Process Outbox (same ID)"| HI
+    OB -->|"Process Outbox"| TS
+    classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
+    classDef data fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef ai fill:#EDE3FA,stroke:#8764B8,color:#000
+    classDef ok fill:#DFF6DD,stroke:#107C10,color:#000
+    classDef stop fill:#FDE7E9,stroke:#C50F1F,color:#000
+    classDef warn fill:#FFF4CE,stroke:#C19C00,color:#000
+    classDef grey fill:#F3F2F1,stroke:#8A8886,color:#000
+    class SC,OB flow
+    class CC,TS,HI data
 ```
+
+Yellow tables are in the source environment (where the agent is). Green tables are in the central environment (where Copilot Agent Kit is installed).
 
 | Table | Environment | Purpose |
 |---|---|---|
