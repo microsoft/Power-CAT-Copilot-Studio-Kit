@@ -431,52 +431,53 @@ Model Assessment runs within **Copilot Agent Kit**. The app manages model select
 Selecting **Run** creates one row in `cat_evaluationrun` with status **Requested**. Flow 1 always starts; Flow 2 takes over when Kit tests are selected. The app polls the row and shows progress.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 20, "width": 130}}}%%
 sequenceDiagram
     autonumber
     actor Maker
-    participant App as Copilot Agent Kit app
+    participant App as Copilot Agent<br/>Kit app
     participant DV as Dataverse
-    participant F1 as Flow 1: Run Copilot<br/>Studio Evaluations
+    participant F1 as Flow 1:<br/>Run Copilot Studio<br/>Evaluations
     participant MCS as Copilot Studio<br/>connector
-    participant F2 as Flow 2: Run Copilot<br/>Agent Kit Tests
+    participant F2 as Flow 2:<br/>Run Copilot Agent<br/>Kit Tests
     participant Kit as Kit action
     participant AI as AI prompts
 
     Maker->>App: Select Run
-    App->>DV: Create cat_evaluationrun (Requested)
-    DV--)F1: Trigger: run created
-    F1->>DV: Reclaim a stale lock, take the agent lock (45 min), status Detecting
-    F1->>DV: Read the model, pick the baseline run
+    App->>DV: Create<br/>cat_evaluationrun<br/>(Requested)
+    DV--)F1: Trigger:<br/>run created
+    F1->>DV: Reclaim a stale lock,<br/>take the agent lock<br/>(45 min),<br/>status Detecting
+    F1->>DV: Read the model,<br/>pick the baseline run
     alt Same model and usable baseline
-        F1->>DV: No Change, release lock
+        F1->>DV: No Change,<br/>release lock
         DV--)F2: Trigger: No Change (acts only in Kit mode)
         F2->>DV: Kit status Skipped
     else New model or no baseline
-        F1->>DV: Status Evaluation Running
+        F1->>DV: Status<br/>Evaluation Running
         alt Kit tests selected
             DV--)F2: Trigger: Evaluation Running
-            F1->>DV: Record model history and tracked model
+            F1->>DV: Record model history<br/>and tracked model
             F2->>DV: Create Kit test run, Kit Running, extend lock 45 min
-            F2->>Kit: cat_RunAgentTestsAutomated
+            F2->>Kit: cat_RunAgent<br/>TestsAutomated
             loop Every 1 min (40 min deadline, 15 min enrichment grace)
                 F2->>DV: Read Kit test results
             end
-            F2->>F2: Compare with the previous Kit run
-            F2->>AI: Explain Copilot Agent Kit Assessment
+            F2->>F2: Compare with the<br/>previous Kit run
+            F2->>AI: Explain Copilot Agent<br/>Kit Assessment
             F2->>DV: Regression, AI text, finalize, release lock
         else Copilot Studio evaluations
             loop Each active MODELCHECK test set
-                F1->>MCS: Run test set, poll every 20 s (max 30 min)
-                F1->>DV: Write cat_evaluationresult rows
+                F1->>MCS: Run test set,<br/>poll every 20 s<br/>(max 30 min)
+                F1->>DV: Write<br/>cat_evaluationresult<br/>rows
             end
             F1->>AI: Explain Copilot Studio Assessment
-            F1->>DV: Regression, model history, finalize, release lock
+            F1->>DV: Regression,<br/>model history,<br/>finalize, release lock
         end
     end
     loop Meanwhile, every 4 s (slows to 10 s)
         App->>DV: Read run status
     end
-    App-->>Maker: Result, AI analysis, model history
+    App-->>Maker: Result,<br/>AI analysis,<br/>model history
 ```
 
 The **Compare** dialog runs in the app only. It builds the comparison, decides the verdict and confidence in code, and then calls the AI prompt **Recommend Model from Assessment Comparison** for the wording (see [6.3](#63-recommend-model-from-assessment-comparison)).
@@ -484,10 +485,11 @@ The **Compare** dialog runs in the app only. It builds the comparison, decides t
 ### 5.2 What the app does when you select Run
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800, "nodeSpacing": 30}}}%%
 flowchart TD
     A(["Select an agent in the grid"]) --> B["Agent drawer opens<br/>(reads the live model)"]
     B --> C{"Both engines<br/>available?"}
-    C -->|yes| C1["Choose Kit evaluation or Copilot Studio evaluation<br/>Kit needs an Agent configuration and a Test set"]
+    C -->|yes| C1["Choose Kit evaluation or<br/>Copilot Studio evaluation<br/>Kit needs an Agent<br/>configuration and a Test set"]
     C -->|no| D
     C1 --> D{"Baseline exists?"}
     D -->|no| D1["#quot;No baseline captured yet.#quot;"]
@@ -495,7 +497,7 @@ flowchart TD
     E -->|yes| E1["#quot;New model detected#quot;"]
     E -->|no| F["Pick a model and save it<br/>to the agent (draft)"]
     F --> F1{"Kit mode?"}
-    F1 -->|yes| F2["Publish the agent, check every 5 s<br/>for up to 5 min, on failure: Retry publishing"]
+    F1 -->|yes| F2["Publish the agent, check every 5 s<br/>for up to 5 min, on<br/>failure: Retry publishing"]
     D1 --> RUN
     E1 --> RUN
     F1 -->|no| RUN
@@ -505,19 +507,19 @@ flowchart TD
     G -->|no| H{"Needed flow<br/>turned off?"}
     H -->|yes| H1["#quot;Assessment flow is turned off#quot;<br/>(no run created)"]
     H -->|no| I{"Active run for<br/>this agent?"}
-    I -->|picked up| I1["Join it and show its progress"]
+    I -->|no| J["Create cat_evaluationrun<br/>Requested · Analysis Pending ·<br/>Not Assessed"]
     I -->|never picked up| I2["Cancel it and continue"]
-    I -->|no| J["Create cat_evaluationrun<br/>Requested · Analysis Pending · Not Assessed"]
+    I -->|picked up| I1["Join it and show its progress"]
     I2 --> J
     J --> K["Poll every 4 s<br/>(10 s once long-running)"]
     I1 --> K
     K --> L{"Run finished?"}
     L -->|not yet| K
-    L -->|"still Requested after 2 min"| L1["#quot;Request wasn't picked up#quot;<br/>Start again"]
-    L -->|"Kit: no activity after 2 min"| L2["#quot;Kit tests weren't picked up#quot;"]
+    L -->|"still Requested<br/>after 2 min"| L1["#quot;Request wasn't picked up#quot;<br/>Start again"]
+    L -->|"Kit: no activity<br/>after 2 min"| L2["#quot;Kit tests weren't picked up#quot;"]
     L -->|"running too long"| L3["#quot;Taking longer than expected#quot;<br/>after 6 min if never picked up,<br/>60 min for evaluations, 45 min for Kit<br/>Refresh status"]
     L3 --> K
-    L -->|yes| M["Result, badges, counts, credits and notices<br/>Model history updated → Compare"]
+    L -->|yes| M["Result, badges, counts,<br/>credits and notices<br/>Model history updated → Compare"]
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
     classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
@@ -543,36 +545,37 @@ flowchart TD
 **Model Assessment | Run Copilot Studio Evaluations** starts when a run is created. It owns the per-agent lock, model detection, the baseline decision and, for Copilot Studio evaluations, the whole run. For Kit tests it records the model change and hands over to Flow 2.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800, "nodeSpacing": 25}}}%%
 flowchart TD
-    T(["Run row created"]) --> A{"Another run holds this agent's lock,<br/>and it ended or expired?"}
-    A -->|yes| A1["That run → Stale<br/>#quot;Lock auto-reclaimed: prior run was stale…#quot;"]
+    T(["Run row created"]) --> A{"Another run holds<br/>this agent's lock,<br/>and it ended or expired?"}
+    A -->|yes| A1["That run → Stale<br/>#quot;Lock auto-reclaimed:<br/>prior run was stale…#quot;"]
     A -->|no| B["Take the lock: status Detecting<br/>lock expires in 45 min"]
     A1 --> B
-    B -->|fails| B1["This run → Failed (Data)<br/>#quot;Run did not complete, lock released…#quot;"]
     B --> C{"Model found?<br/>harness: agent settings model<br/>standard: model setting"}
+    B -->|fails| B1["This run → Failed (Data)<br/>#quot;Run did not complete, lock released…#quot;"]
     C -->|no| C1["Metadata Unavailable (Data)<br/>#quot;Model metadata could not be resolved…#quot;"]
-    C -->|yes| D{"Same model AND a usable<br/>baseline without test-set errors?"}
-    D -->|yes| D1["No Change · analysis Skipped · lock released<br/>(Flow 2 sets Kit status Skipped in Kit mode)"]
+    C -->|yes| D{"Same model AND a usable<br/>baseline without<br/>test-set errors?"}
     D -->|no| E{"Cancelled?"}
+    D -->|yes| D1["No Change · analysis Skipped ·<br/>lock released<br/>(Flow 2 sets Kit status<br/>Skipped in Kit mode)"]
     E -->|yes| E1["End (Cancelled)"]
     E -->|no| F["Status Evaluation Running<br/>(this also triggers Flow 2)"]
     F --> G{"Kit tests selected<br/>for the agent?"}
+    G -->|no| H{"Any active test set<br/>with MODELCHECK<br/>in its name or description?"}
     G -->|yes| G1["Record model history and tracked model<br/>Flow 2 finishes the run"]
-    G -->|no| H{"Any active test set with MODELCHECK<br/>in its name or description?"}
     H -->|no| H1["Record model history and tracked model<br/>No Evaluations Configured · lock released"]
     H -->|yes| I{"Exactly one Copilot Studio<br/>connection reference set?"}
+    I -->|yes| J["For each test set: start<br/>the evaluation and<br/>poll every 20 s (max 60 polls = 30 min)"]
     I -->|no| I1["Failed (Connector) · analysis Skipped<br/>#quot;The Copilot Studio connection used by…#quot;"]
-    I -->|yes| J["For each test set: start the evaluation and<br/>poll every 20 s (max 60 polls = 30 min)"]
-    J --> J1["Completed: one result row per test case × metric,<br/>tally and compare with the baseline<br/>Nothing scored or not completed: test-set Error row<br/>Harness agent: add the reported Copilot Credits"]
+    J --> J1["Completed: one result row<br/>per test case × metric,<br/>tally and compare with the baseline<br/>Nothing scored or not<br/>completed: test-set Error row<br/>Harness agent: add the<br/>reported Copilot Credits"]
     J1 --> K{"Cancelled?"}
     K -->|yes| K1["End (Cancelled)"]
-    K -->|no| L["Regression status (5.6)<br/>Completed With Errors if any test set had an error,<br/>otherwise Completed"]
-    L --> M[/"AI prompt: Explain Copilot Studio Assessment<br/>(a failure is tolerated)"/]
+    K -->|no| L["Regression status (5.6)<br/>Completed With Errors if<br/>any test set had an error,<br/>otherwise Completed"]
+    L --> M[/"AI prompt: Explain<br/>Copilot Studio Assessment<br/>(a failure is tolerated)"/]
     M --> N["Model history row (always)<br/>and link the run to it"]
     N --> O{"Any test-set error?"}
     O -->|yes| O1["Keep the tracked Current Model"]
     O -->|no| O2["Update the tracked Current Model"]
-    O1 --> P(["Finalize: counts, regression, AI text, credits, status,<br/>Compared To Run, lock released<br/>(Analysis Failed if the AI text is empty)"])
+    O1 --> P(["Finalize: counts, regression,<br/>AI text, credits, status,<br/>Compared To Run, lock released<br/>(Analysis Failed if the AI text is empty)"])
     O2 --> P
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
@@ -604,10 +607,11 @@ Key rules:
 **Model Assessment | Run Copilot Agent Kit Tests** starts when a run moves to **Evaluation Running** or **No Change**. It does nothing unless Kit tests are selected for the agent.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800, "nodeSpacing": 25}}}%%
 flowchart TD
-    T(["Run status changed to<br/>Evaluation Running or No Change"]) --> A{"Cancelled, Kit tests not selected,<br/>or Kit status already set?"}
-    A -->|yes| A1["End, nothing changed"]
+    T(["Run status changed to<br/>Evaluation Running or No Change"]) --> A{"Cancelled, Kit<br/>tests not selected,<br/>or Kit status already set?"}
     A -->|no| B{"Status No Change?"}
+    A -->|yes| A1["End, nothing changed"]
     B -->|yes| B1["Kit status Skipped<br/>#quot;No model change was detected, so…#quot;"]
     B -->|no| C{"Agent Configuration or<br/>Kit test set missing?"}
     C -->|yes| C1["Failed · Kit Skipped · lock released<br/>#quot;Kit tests are selected for this agent…#quot;"]
@@ -615,17 +619,17 @@ flowchart TD
     D --> E[/"Call cat_RunAgentTestsAutomated"/]
     E --> F["Every 1 min: read the Kit test run"]
     F --> G{"Kit test run state"}
-    G -->|still running| F
+    G -->|Complete| H["Kit Analysing<br/>(nothing pending, and enrichment done<br/>or the 15 min grace is over)"]
     G -->|cancelled| G1["End"]
     G -->|Kit run Error| G2["Failed · Kit Failed<br/>#quot;The Kit test run ended with an error…#quot;"]
-    G -->|40 min deadline passed| G3["Timed Out · Kit Timed Out<br/>#quot;The Kit tests did not finish within 40 minutes.#quot;"]
-    G -->|Complete| H["Kit Analysing<br/>(nothing pending, and enrichment done<br/>or the 15 min grace is over)"]
+    G -->|40 min deadline passed| G3["Timed Out · Kit Timed Out<br/>#quot;The Kit tests did not<br/>finish within 40 minutes.#quot;"]
+    G -->|still running| F
     H --> I{"Every test errored?"}
-    I -->|yes| I1["Failed · Kit Failed<br/>#quot;None of the N Kit tests got a response…#quot;"]
-    I -->|no| J["Compare with the previous Kit run<br/>(newest other run of the agent with Kit Completed, any model)<br/>regressed = Failed now, Success before<br/>improved = Success now, Failed before"]
-    J --> K["Verdict: Baseline · Regression Detected ·<br/>No Regression (existing failures) · No Regression"]
-    K --> L[/"AI prompt: Explain Copilot Agent Kit Assessment<br/>(a failure is tolerated)"/]
-    L --> M(["Finalize: Kit Completed, Kit counts, Kit message, regression status (5.6)<br/>Completed With Errors if any test errored or is still pending, otherwise Completed<br/>Analysis Failed if the AI text is empty · lock released"])
+    I -->|yes| I1["Failed · Kit Failed<br/>#quot;None of the N Kit<br/>tests got a response…#quot;"]
+    I -->|no| J["Compare with the previous Kit run<br/>(newest other run of the agent<br/>with Kit Completed, any model)<br/>regressed = Failed now, Success before<br/>improved = Success now, Failed before"]
+    J --> K["Verdict: Baseline ·<br/>Regression Detected ·<br/>No Regression (existing failures) ·<br/>No Regression"]
+    K --> L[/"AI prompt: Explain Copilot<br/>Agent Kit Assessment<br/>(a failure is tolerated)"/]
+    L --> M(["Finalize: Kit Completed, Kit counts,<br/>Kit message, regression status (5.6)<br/>Completed With Errors if any<br/>test errored or is still<br/>pending, otherwise Completed<br/>Analysis Failed if the<br/>AI text is empty · lock released"])
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
     classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
@@ -658,6 +662,7 @@ If any step in the Kit part fails, the Kit status is set to **Failed**, the lock
 Both flows compute the regression status in the same way. The **worse** of two checks wins:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     S["scored = pass + fail<br/>(Error, Excluded and pending results aren't scored)"]
     S --> ABS
@@ -750,6 +755,7 @@ If either explain prompt fails, the run still finishes with its counts and regre
 Flow 1 sends the run's evidence; the prompt writes a short, plain-language analysis for a business reader. The agent's answers are not sent, only the evaluator's results and reasons.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     IN["Input: AssessmentData from Flow 1<br/>• regression status, baseline or not, previous and current model<br/>• whether any test set couldn't run<br/>• counts: pass, fail, error, excluded, regressed, improved,<br/>still passing, persistent failures, missing questions<br/>• failed checks per test set<br/>• evidence per check: question, test set, metric, previous and<br/>current result, classification, evaluator reason"]
     subgraph P["Explain Copilot Studio Assessment (9 steps)"]
@@ -781,6 +787,7 @@ flowchart TD
 Flow 2 sends each Kit test with its type, expected and actual behavior, latency and, for multi-turn tests, each turn.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     IN["Input: AssessmentData from Flow 2<br/>• agent, previous and current model, baseline or not, Kit test set<br/>• verdict: Baseline, Regression Detected,<br/>No Regression (existing failures) or No Regression<br/>• counts: passed, failed, pending, errored, improved, regressed<br/>• enrichment still running, enrichment errors<br/>• each test: type, utterance, expected and actual behavior,<br/>threshold, result, previous result, change, reasons,<br/>latency and the turns of multi-turn tests"]
     subgraph P["Explain Copilot Agent Kit Assessment (10 steps)"]
@@ -812,11 +819,12 @@ flowchart TD
 This prompt **explains** a decision; it doesn't make it. The app computes the verdict and confidence in code, so the same two runs always get the same verdict. The prompt runs at temperature 0, must copy the verdict and confidence exactly, and writes the headline, reasons, trade-offs and caveats around them.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     APP["App code, before the prompt<br/>• shared checks = checks with Pass or Fail in both runs<br/>• verdict: first matching rule wins (see below)<br/>• confidence: Low, Medium or High from sample size,<br/>coverage, errors and credits"]
     IN["Input: ComparisonData<br/>decision (verdict, basis, confidence, confidence factors),<br/>shared-check figures, per-run breakdowns, coverage,<br/>credit comparison, evidence"]
     P{{"Recommend Model from Assessment Comparison<br/>GPT-4.1, temperature 0"}}
-    RULES["Prompt rules<br/>• copy the verdict and confidence exactly, never change or question them<br/>• quality claims from shared checks only, quote only the numbers given<br/>• no field names, no #quot;A#quot; or #quot;B#quot;, no thresholds, no regression status<br/>• don't repeat figures shown on the card<br/>• never say #quot;switch automatically#quot;<br/>• same model in both runs: #quot;the earlier run#quot; and #quot;the later run#quot;"]
+    RULES["Prompt rules<br/>• copy the verdict and confidence<br/>exactly, never change or question them<br/>• quality claims from shared checks<br/>only, quote only the numbers given<br/>• no field names, no #quot;A#quot; or #quot;B#quot;, no<br/>thresholds, no regression status<br/>• don't repeat figures shown on the card<br/>• never say #quot;switch automatically#quot;<br/>• same model in both runs: #quot;the<br/>earlier run#quot; and #quot;the later run#quot;"]
     OUT["Output: JSON<br/>verdict, confidence, headline (≤ 120 characters),<br/>reasons (2–4, ≤ 160 characters each),<br/>tradeoffs (0–2), caveats (0–3)"]
     APP --> IN --> P --> OUT
     RULES -.-> P
@@ -838,22 +846,23 @@ flowchart TD
 #### When a recommendation is requested
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800, "nodeSpacing": 25}}}%%
 flowchart TD
-    A(["Runs selected in the Compare dialog"]) --> B{"How many runs?"}
-    B -->|1| M1["#quot;Select two completed runs to get a recommendation.#quot;"]
-    B -->|3| M2["#quot;A recommendation compares two runs.<br/>Select two runs to get one.#quot;"]
+    A(["Runs selected in<br/>the Compare dialog"]) --> B{"How many runs?"}
     B -->|2| C{"Same kind of run?"}
-    C -->|no| M3["#quot;Copilot Studio evaluations and Copilot Agent Kit tests<br/>score different things. Select two runs of the same type.#quot;"]
+    B -->|3| M2["#quot;A recommendation<br/>compares two runs.<br/>Select two runs to get one.#quot;"]
+    B -->|1| M1["#quot;Select two completed runs<br/>to get a recommendation.#quot;"]
+    C -->|no| M3["#quot;Copilot Studio evaluations<br/>and Copilot Agent Kit tests<br/>score different things. Select<br/>two runs of the same type.#quot;"]
     C -->|yes| D{"Kit results loaded?"}
-    D -->|failed| M4["#quot;Kit test results couldn't load,<br/>so there's no recommendation.#quot;"]
     D -->|yes| E{"Any shared check?"}
-    E -->|no| M5["#quot;These runs have no test results scored in both,<br/>so there's nothing to compare.#quot;"]
-    E -->|yes| F["Decide the verdict and confidence"]
+    D -->|failed| M4["#quot;Kit test results<br/>couldn't load,<br/>so there's no recommendation.#quot;"]
+    E -->|no| M5["#quot;These runs have no test<br/>results scored in both,<br/>so there's nothing<br/>to compare.#quot;"]
+    E -->|yes| F["Decide the verdict<br/>and confidence"]
     F --> G{"Already cached<br/>for this pair?"}
     G -->|yes| OK(["Model recommendation card"])
-    G -->|no| H[/"Call the prompt: Copilot Credits first,<br/>AI Builder if there's no Copilot Credits capacity<br/>up to 3 attempts per source, 2 s and 4 s backoff<br/>on throttling or transient errors"/]
+    G -->|no| H[/"Call the prompt:<br/>Copilot Credits first,<br/>AI Builder if there's no<br/>Copilot Credits capacity<br/>up to 3 attempts per<br/>source, 2 s and 4 s backoff<br/>on throttling or<br/>transient errors"/]
     H -->|success| OK
-    H -->|error| X["#quot;Couldn't get a recommendation#quot; and the reason<br/>Try again"]
+    H -->|error| X["#quot;Couldn't get a<br/>recommendation#quot; and the reason<br/>Try again"]
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
     classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
@@ -895,6 +904,7 @@ There are 3 shared checks. Run A passed 2 of them (67%), and run B passed 2 of t
 #### How the verdict is decided (first matching rule wins)
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     R1{"1 · Fewer than 3 shared checks?"} -->|yes| V1["Not enough data"]
     R1 -->|no| R2{"2 · Either run has errors on at least<br/>half of the checks it ran?"}
@@ -903,7 +913,7 @@ flowchart TD
     R3 -->|yes| V3["Neither recommended"]
     R3 -->|no| R4{"4 · Both runs used<br/>the same model?"}
     R4 -->|yes| V4["No clear winner"]
-    R4 -->|no| R5{"5 · One run is ≥ 5 points better on the shared checks<br/>AND wins at least 2 more checks than it loses?"}
+    R4 -->|no| R5{"5 · One run is ≥ 5 points<br/>better on the shared checks<br/>AND wins at least 2 more<br/>checks than it loses?"}
     R5 -->|yes| V5["Recommended<br/>(better model)"]
     R5 -->|no| R6{"6 · Both runs report credits AND one uses<br/>at least 15% more credits per check?"}
     R6 -->|yes| V6["Recommended<br/>(cheaper model)"]
@@ -959,6 +969,7 @@ Each pair of runs is asked once: reopening the same pair within 30 minutes reuse
 Alternate keys ensure one active run per agent, one model history row per run, and one result per run, metric and test case.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 erDiagram
     cat_trackedagent ||--o{ cat_modelhistory : "has"
     cat_trackedagent ||--o{ cat_evaluationrun : "has"
