@@ -419,6 +419,7 @@ Removing tracking doesn't change or delete the agent in Copilot Studio.
 ### 5.1 Architecture
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TB
     subgraph SRC["Source environment (where the agent is)"]
         CS["Copilot Studio<br/>a maker saves an agent"] --> ROWS[("Agent and component rows")]
@@ -433,7 +434,7 @@ flowchart TB
         APP["Agent Change Tracker page<br/>reads history and state every 20 s"]
         TBL --> APP
     end
-    PO -->|"sends to the Base Environment URL"| TBL
+    PO -->|"sends to the Base<br/>Environment URL"| TBL
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
     classDef flow fill:#FFF4CE,stroke:#C19C00,color:#000
@@ -457,11 +458,12 @@ When the central environment is also the source environment, the same components
 ### 5.2 What happens when you add an agent
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     A(["Maker selects Track Agent"]) --> B["List agents from Agent Inventory<br/>(all inventoried environments, minus tracked agents)"]
     B --> C["Maker selects an agent (environment)"]
     C --> C1{"Base Environment URL in the agent's<br/>environment points to this environment?"}
-    C1 -->|"no: warning, Add is still allowed"| D
+    C1 -->|"no: warning, Add<br/>is still allowed"| D
     C1 -->|yes| D["Maker selects Add<br/>the dialog closes, the row shows Adding"]
     D --> E{"1 · Can the app read Agent Tracking Configuration<br/>and Agent Change Outbox in the agent's environment?"}
     E -->|no| E1["Error: required components missing"]
@@ -493,25 +495,26 @@ flowchart TD
 A plug-in in the source environment runs after each create, update or delete of an agent component, and after each update or delete of an agent. It runs asynchronously, so it never slows down or blocks the save in Copilot Studio.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800, "nodeSpacing": 30}}}%%
 flowchart TD
-    A(["Agent or component is created,<br/>updated or deleted in Dataverse"]) --> B{"Part of a component collection?"}
-    B -->|yes| X1["Ignore"]
+    A(["Agent or component is created,<br/>updated or deleted in Dataverse"]) --> B{"Part of a component<br/>collection?"}
     B -->|no| C{"Owning agent found?"}
+    B -->|yes| X1["Ignore"]
     C -->|no| X2["Ignore"]
-    C -->|yes| D{"Tracking configuration for the agent<br/>(read as the user who saved)"}
-    D -->|"missing, Removed or not readable"| X3["Ignore"]
-    D -->|Initializing| D1["New row status = Deferred"]
+    C -->|yes| D{"Tracking configuration<br/>for the agent<br/>(read as the user who saved)"}
     D -->|Active| D2["New row status = Pending"]
+    D -->|Initializing| D1["New row status = Deferred"]
+    D -->|"missing, Removed<br/>or not readable"| X3["Ignore"]
     D1 --> E{"Component deleted because<br/>its whole agent was deleted?"}
     D2 --> E
-    E -->|"yes: the agent deletion is recorded once"| X4["Ignore"]
-    E -->|no| F{"Update that changes no tracked property?<br/>(for example, only the modified time)"}
-    F -->|yes| X5["Ignore"]
+    E -->|"yes: the agent<br/>deletion is recorded<br/>once"| X4["Ignore"]
+    E -->|no| F{"Update that changes<br/>no tracked property?<br/>(for example, only<br/>the modified time)"}
     F -->|no| G["Build an event ID from the<br/>record, operation and version"]
+    F -->|yes| X5["Ignore"]
     G --> H{"Outbox row with this<br/>ID already exists?"}
     H -->|"yes (duplicate)"| X6["Ignore"]
     H -->|no| I{"Payload larger than<br/>about 900 KB?"}
-    I -->|yes| I1["Create the row as Building, store the payload<br/>in files, then set Pending or Deferred"]
+    I -->|yes| I1["Create the row as Building,<br/>store the payload<br/>in files, then set Pending or Deferred"]
     I -->|no| I2["Create the Agent Change Outbox row<br/>(Pending or Deferred)"]
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
@@ -535,6 +538,7 @@ Errors are written to the plug-in trace log. The maker's save is never blocked.
 **Agent Change Tracker | Process Outbox** runs in the source environment each time an outbox row is set to **Pending**.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     T(["Outbox row added or modified<br/>with Status = Pending"]) --> U["Get the Base Environment URL<br/>(current value → default value → this environment)"]
     U --> A
@@ -570,6 +574,7 @@ flowchart TD
 **Agent Change Tracker | Replay Recovery and Cleanup** runs every hour in the source environment.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     T(["Every hour"]) --> U["Get the Base Environment URL<br/>(current value → default value → this environment)"]
     U --> R["1 · Requeue outbox rows that are<br/>Deferred, Failed with Attempt Count #lt; 5,<br/>or Processing for more than 30 minutes"]
@@ -633,14 +638,15 @@ The plug-in creates each outbox row as **Deferred**, **Pending** or **Building**
 ### 5.7 How changes are shown in the timeline
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     A[("Agent Change History row<br/>operation, component type, old and new values,<br/>changed properties, save ID, changed by, changed on")] --> B["1 · Change type<br/>Create → Added · Delete → Removed · anything else → Updated<br/>(the baseline is never shown)"]
     B --> C["2 · Component type from the component's name and type,<br/>confirmed by its YAML kind<br/>(Agent, Settings, Instructions, Topic, Tool, Knowledge source, Trigger, …)"]
     C --> D{"3 · Split into cards"}
-    D -->|"Added or Removed component"| D1["One card with<br/>the component summary"]
+    D -->|"Added or Removed<br/>component"| D1["One card with<br/>the component summary"]
     D -->|"Updated component"| D2["One card per<br/>changed property"]
     D -->|"Agent settings"| D3["One card per<br/>changed setting"]
-    D -->|"Modified on and by, version numbers,<br/>unchanged values, voice companion flags"| D4["Skipped"]
+    D -->|"Modified on and by,<br/>version numbers,<br/>unchanged values,<br/>voice companion flags"| D4["Skipped"]
     D1 --> E
     D2 --> E
     D3 --> E["4 · Group the cards by save<br/>header: date, user, + ~ − counts and version"]
@@ -670,12 +676,13 @@ flowchart TD
 ### 5.9 What happens when you remove tracking
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart TD
     A(["Remove icon on the agent row"]) --> B["#quot;Remove this agent from tracking?#quot;<br/>Remove tracking"]
     B --> C["The row disappears from the list"]
     C --> D{"Set both tracking configurations<br/>to Removed (source and central)"}
     D -->|fails| D1["The agent reappears in the list"]
-    D -->|"succeeds: capture stops immediately"| E["In the background, delete:<br/>outbox rows (source environment)<br/>tracked state and history (central environment)<br/>tracking configurations (source, then central)"]
+    D -->|"succeeds: capture<br/>stops immediately"| E["In the background, delete:<br/>outbox rows (source environment)<br/>tracked state and history (central environment)<br/>tracking configurations (source, then central)"]
     E -->|fails| E1["Retried the next time the<br/>tracked agents list loads"]
     E -->|succeeds| F(["Done. The agent in Copilot Studio isn't changed."])
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
@@ -742,6 +749,7 @@ These values are stored in the history, but the timeline doesn't show cards for 
 ## 7. Data Model
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 800}}}%%
 flowchart LR
     SC["<b>Agent Tracking Configuration</b><br/><i>source environment</i><br/>Agent ID, Agent Name<br/>Source Environment ID and URL<br/>Status"]
     OB["<b>Agent Change Outbox</b><br/><i>source environment</i><br/>Event ID<br/>Source Table and Record ID<br/>Operation, Source Version<br/>Changed On, Changed By, Changed Columns<br/>Old, New and Current Payload<br/>Status, Attempt Count<br/>Last Error, Processed On"]
@@ -751,7 +759,7 @@ flowchart LR
     SC -->|1:N| OB
     SC -->|"same row ID"| CC
     CC -->|1:N| TS
-    OB -->|"Process Outbox (same ID)"| HI
+    OB -->|"Process Outbox<br/>(same ID)"| HI
     OB -->|"Process Outbox"| TS
     classDef app fill:#DEECF9,stroke:#0F6CBD,color:#000
     classDef data fill:#DFF6DD,stroke:#107C10,color:#000
