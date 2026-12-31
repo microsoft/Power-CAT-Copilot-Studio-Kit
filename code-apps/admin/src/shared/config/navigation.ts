@@ -129,13 +129,12 @@ export const navigationConfig: NavigationConfig = {
       label: 'Governance',
       routes: [
         {
-          path: '/compliance-hub',
+          path: '/compliance-hub/*',
           label: 'Compliance Hub',
           iconRegular: ShieldTask20Regular,
           iconFilled: ShieldTask20Filled,
           section: 'governance',
           component: lazy(() => import('../../features/compliance-hub/ComplianceHubPage')),
-          mdaPageParams: 'pagetype=custom&name=cat_compliancehub_329f8',
         },
         {
           path: '/power-shield/*',

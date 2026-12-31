@@ -104,6 +104,42 @@
         "workflowName": "00000000-0000-0000-0000-000000000000"
       }
     },
+    "907158e9-86e6-4e9e-a707-7296b95b8403": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+      "displayName": "Logic flows",
+      "dataSources": [
+        "agentcompliance_approvecase"
+      ],
+      "workflowDetails": {
+        "workflowEntityId": "1b0980bf-d3b3-f011-bbd3-00224809e9b5",
+        "workflowDisplayName": "Agent Compliance | Approve Case (Child)",
+        "workflowName": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "0193cb94-852b-4fcc-8e89-6d831b9c75ad": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+      "displayName": "Logic flows",
+      "dataSources": [
+        "agentcompliance_rejectcase"
+      ],
+      "workflowDetails": {
+        "workflowEntityId": "19525d74-d5b3-f011-bbd3-00224809e9b5",
+        "workflowDisplayName": "Agent Compliance | Reject Case (Child)",
+        "workflowName": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "712e9ea7-4ef0-40bb-994d-f0ff55b3cd7b": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+      "displayName": "Logic flows",
+      "dataSources": [
+        "agentcompliance_initializedata"
+      ],
+      "workflowDetails": {
+        "workflowEntityId": "d3f4eda1-12b5-f011-bbd3-000d3a302ea3",
+        "workflowDisplayName": "Agent Compliance | Initialize Data",
+        "workflowName": "00000000-0000-0000-0000-000000000000"
+      }
+    },
     "c265b011-7793-4313-9e37-bacea56258dc": {
       "id": "/providers/Microsoft.PowerApps/apis/shared_powerplatformadminv2",
       "displayName": "Power Platform for Admins V2",

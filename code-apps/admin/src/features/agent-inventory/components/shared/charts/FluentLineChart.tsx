@@ -20,6 +20,8 @@ export interface FluentLineChartProps {
   minHeight?: number;
   customDateTimeFormatter?: (date: Date) => string;
   tickValues?: Date[];
+  yAxisTitle?: string;
+  secondaryYAxisTitle?: string;
 }
 
 const useStyles = makeStyles({
@@ -46,10 +48,13 @@ function FluentLineChart({
   minHeight = 240,
   customDateTimeFormatter,
   tickValues,
+  yAxisTitle = 'Weekly credits',
+  secondaryYAxisTitle = 'Cumulative credits',
 }: FluentLineChartProps) {
   const styles = useStyles();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 600, height: minHeight });
+  const hasSecondaryScale = series.some((item) => item.useSecondaryYScale);
   const secondaryMaximum = Math.max(
     1,
     ...series
@@ -88,9 +93,9 @@ function FluentLineChart({
         width={dimensions.width}
         height={dimensions.height}
         strokeWidth={2}
-        yAxisTitle="Weekly credits"
-        secondaryYAxistitle="Cumulative credits"
-        secondaryYScaleOptions={{ yMinValue: 0, yMaxValue: secondaryMaximum }}
+        yAxisTitle={yAxisTitle}
+        secondaryYAxistitle={hasSecondaryScale ? secondaryYAxisTitle : undefined}
+        secondaryYScaleOptions={hasSecondaryScale ? { yMinValue: 0, yMaxValue: secondaryMaximum } : undefined}
         hideLegend={false}
         enablePerfOptimization
         useUTC={false}

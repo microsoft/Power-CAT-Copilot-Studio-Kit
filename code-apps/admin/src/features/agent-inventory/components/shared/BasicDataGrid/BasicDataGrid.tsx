@@ -12,6 +12,7 @@ import {
   DataGridHeaderCell,
   DataGridRow,
   Field,
+  InfoLabel,
   SearchBox,
   createTableColumn,
   makeStyles,
@@ -136,6 +137,7 @@ function compareValues(left: unknown, right: unknown): number {
 export function BasicDataGrid<TRecord extends object>({
   title,
   subtitle,
+  titleInfo,
   columns,
   records,
   getRecordId,
@@ -174,6 +176,14 @@ export function BasicDataGrid<TRecord extends object>({
   }, [visibleColumns]);
   const alignmentByColumn = useMemo(
     () => new Map(visibleColumns.map((column) => [column.key, column.alignment ?? 'start'])),
+    [visibleColumns],
+  );
+  const focusModeByColumn = useMemo(
+    () => new Map(visibleColumns.map((column) => [column.key, column.focusMode])),
+    [visibleColumns],
+  );
+  const headerFocusModeByColumn = useMemo(
+    () => new Map(visibleColumns.map((column) => [column.key, column.renderHeader ? column.focusMode : undefined])),
     [visibleColumns],
   );
 
@@ -271,7 +281,13 @@ export function BasicDataGrid<TRecord extends object>({
             ) : (
               <>
                 <div className={styles.titleCopy}>
-                  <Body1Strong as="h3" id={titleId} className={styles.title}>{title}</Body1Strong>
+                  {titleInfo ? (
+                    <h3 className={styles.title}>
+                      <InfoLabel info={titleInfo} weight="semibold" label={{ id: titleId }}>{title}</InfoLabel>
+                    </h3>
+                  ) : (
+                    <Body1Strong as="h3" id={titleId} className={styles.title}>{title}</Body1Strong>
+                  )}
                   {subtitle && <Body1>{subtitle}</Body1>}
                 </div>
                 <div className={styles.actions}>
@@ -300,6 +316,7 @@ export function BasicDataGrid<TRecord extends object>({
               {({ renderHeaderCell, columnId }) => (
                 <DataGridHeaderCell
                   key={String(columnId)}
+                  focusMode={headerFocusModeByColumn.get(String(columnId))}
                   style={{
                     width: widthByColumn.get(String(columnId)),
                     minWidth: widthByColumn.get(String(columnId)),
@@ -320,6 +337,7 @@ export function BasicDataGrid<TRecord extends object>({
                 {({ renderCell, columnId }) => (
                   <DataGridCell
                     key={String(columnId)}
+                    focusMode={focusModeByColumn.get(String(columnId))}
                     style={{
                       width: widthByColumn.get(String(columnId)),
                       minWidth: widthByColumn.get(String(columnId)),

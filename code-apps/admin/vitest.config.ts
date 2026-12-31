@@ -34,6 +34,8 @@ export default defineConfig({
       'src/features/power-shield/__tests__/creditCapacity.test.ts',
       'src/features/power-shield/__tests__/creditCapacityText.test.ts',
       'src/features/power-shield/__tests__/questionMapping.test.ts',
+      'src/features/compliance-hub/__tests__/*.test.ts',
+      'src/features/compliance-hub/__tests__/*.test.tsx',
     ],
     environment: 'node',
   },

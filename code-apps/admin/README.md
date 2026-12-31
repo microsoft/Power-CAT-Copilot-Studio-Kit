@@ -45,9 +45,24 @@ The menu of the app has these sections: Configure, Administration, Productivity,
 | Compliance Hub | Governance > **Compliance Hub** | `src/features/compliance-hub` | [Define and enforce agent compliance](../../COMPLIANCE_HUB.md) |
 | Request Center | Governance > **Request Center** | `src/features/power-shield` | [Govern connector access with Power Shield](../../POWER_SHIELD.md) |
 
-When you open this app from the Copilot Agent Kit model-driven app, some menu items open pages of the model-driven app: Agents, Conversation KPI, KPI Details View, and Compliance Hub. When you open this app directly, for example in Local Play, these items open the pages of this app.
+When you open this app from the Copilot Agent Kit model-driven app, some menu items open pages of the model-driven app: Agents, Conversation KPI, and KPI Details View. When you open this app directly, for example in Local Play, these items open the pages of this app.
 
 The `src/features/home` folder has a page that no menu item or route opens in this release.
+
+### Compliance Hub
+
+The Compliance Hub page of this app replaces the Compliance Hub custom page of the model-driven app. It has these screens:
+
+| Screen | Route | What you can do |
+| --- | --- | --- |
+| Dashboard | `/compliance-hub` | See the key numbers, the cases by status, risk level, and month, and the latest active cases. Start a compliance scan. Select a number to open the matching list of cases. |
+| Cases | `/compliance-hub/cases` | Filter the cases with a view (for example, **SLA breaches** or **High risk nearing SLA (7 days)**), and see the cases that need approval and the completed cases. Select 2 or more cases to approve them together. |
+| Case details | `/compliance-hub/cases/:caseId` | See the case summary, the maker intake, the violations, and the notes. Approve or reject the case, send the intake notice, quarantine or unquarantine the agent, or delete the agent. |
+| Settings | `/compliance-hub/settings` | Add and edit threshold rules, change their risk level, and turn them on or off. A new rule is off until you turn it on. Change the SLA and the enforcement action of the action policies. Change the case settings, which the app saves in the environment variables of the Compliance Hub. Preview the email templates that the compliance flows send, and select **Edit template** to change the subject and the message of a template. On the **Setup** tab, examine the flows, the connection references, and the environment variables of the feature. |
+
+The page uses the Compliance Hub tables and custom actions of the Kit. It runs the cloud flows `Agent Compliance | Approve Case (Child)`, `Agent Compliance | Reject Case (Child)`, and `Agent Compliance | Initialize Data`. If a case has a pending approval, the page records the response of the admin and closes the approval before it runs the flow.
+
+The Settings screen reads the email templates whose title contains `AgentCompliance_`. A template is read-only until you select **Edit template**. Then you can change the subject, type in the message, and use the toolbar to format the message. **Save template** saves both. The app saves the subject as plain text and removes scripts and event handlers from the message. Keep placeholders such as `{{AgentName}}`; the flows fill them in when they send the email.
 
 ## Folder layout
 
@@ -178,6 +193,9 @@ The `connectionReferences` section of `power.config.json` has these connections:
 | `agentinventory_agentdataforactions` | Cloud flow Agent Inventory \| Agent Data for Actions |
 | `agentinventory_agentactions` | Cloud flow Agent Inventory \| Agent Actions |
 | `agentinventory_environmentdataload` | Cloud flow Agent Inventory \| Environment Data Load |
+| `agentcompliance_approvecase` | Cloud flow Agent Compliance \| Approve Case (Child) |
+| `agentcompliance_rejectcase` | Cloud flow Agent Compliance \| Reject Case (Child) |
+| `agentcompliance_initializedata` | Cloud flow Agent Compliance \| Initialize Data |
 
 The `databaseReferences` section lists the 57 Dataverse tables that the app uses. The `.power/schemas/dataverse` folder has the schemas of these tables.
 

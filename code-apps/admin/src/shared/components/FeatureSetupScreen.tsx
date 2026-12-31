@@ -109,6 +109,7 @@ const useStyles = makeStyles({
     boxSizing: 'content-box',
     padding: `${tokens.spacingVerticalXXL} clamp(16px, 5.56vw, 80px)`,
   },
+  embedded: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
   crumbs: { marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})` },
   title: { margin: 0 },
   section: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },
@@ -167,6 +168,10 @@ const useStyles = makeStyles({
   rowName: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalXS },
   muted: { color: tokens.colorNeutralForeground3 },
   rowActions: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
+  // Every value control starts at the same left edge as the 360px inputs, whatever its own width.
+  valueColumn: { minWidth: 'min(360px, 100%)' },
+  // Cancels the switch indicator's own start margin so the toggle lines up with the input borders above and below.
+  alignedSwitch: { marginLeft: `calc(-1 * ${tokens.spacingHorizontalS})` },
   rowMessage: { marginBottom: tokens.spacingVerticalS },
   dropdown: { width: '360px', maxWidth: '100%' },
   editor: { width: '360px', maxWidth: '100%' },
@@ -592,14 +597,14 @@ function EnvironmentValueEditor({ slot, record, onChanged }: ValueEditorProps) {
   ) : null;
 
   if (record.type === 'secret' || record.type === 'datasource') {
-    return <Text className={styles.muted}>Set this value in Power Apps.</Text>;
+    return <Text className={mergeClasses(styles.muted, styles.valueColumn)}>Set this value in Power Apps.</Text>;
   }
 
   if (slot.options && slot.options.length > 0) {
     const selected = slot.options.find((option) => option.toLowerCase() === current.toLowerCase());
     return (
       <>
-        <div className={styles.rowActions}>
+        <div className={mergeClasses(styles.rowActions, styles.valueColumn)}>
           <Dropdown
             className={styles.dropdown}
             aria-label={slot.displayName}
@@ -625,8 +630,9 @@ function EnvironmentValueEditor({ slot, record, onChanged }: ValueEditorProps) {
     const checked = isTruthyEnvironmentValue(current);
     return (
       <>
-        <div className={styles.rowActions}>
+        <div className={mergeClasses(styles.rowActions, styles.valueColumn)}>
           <Switch
+            className={styles.alignedSwitch}
             checked={checked}
             label={mutation.isPending ? 'Saving...' : checked ? 'Yes' : 'No'}
             aria-label={slot.displayName}
@@ -645,7 +651,7 @@ function EnvironmentValueEditor({ slot, record, onChanged }: ValueEditorProps) {
   const validation = dirty ? validateEnvironmentVariableValue(record.type, value) : null;
   return (
     <>
-      <div className={styles.rowActions}>
+      <div className={mergeClasses(styles.rowActions, styles.valueColumn)}>
         <Field
           className={styles.editor}
           validationMessage={validation ?? undefined}
@@ -704,8 +710,10 @@ function EnvironmentVariableRow({ slot, onChanged }: { slot: EnvironmentVariable
 
 export interface FeatureSetupScreenProps {
   config: FeatureSetupConfig;
-  /** Returns to the feature's main screen. */
-  onBack: () => void;
+  /** Returns to the feature's main screen. Not used when the setup is embedded. */
+  onBack?: () => void;
+  /** Shows only the setup sections, without the page frame, breadcrumb and title, for use inside another page such as a tab. */
+  embedded?: boolean;
   /** Copilot Studio theme for the screen; the rest of the app keeps its own theme. */
   theme?: Theme;
 }
@@ -720,7 +728,7 @@ export default function FeatureSetupScreen({ theme, ...props }: FeatureSetupScre
   );
 }
 
-function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>) {
+function SetupContent({ config, onBack, embedded = false }: Omit<FeatureSetupScreenProps, 'theme'>) {
   const styles = useStyles();
   const queryClient = useQueryClient();
   const environmentQuery = useQuery({ queryKey: ['feature-setup', 'environment'], queryFn: getEnvironmentId, staleTime: STALE_TIME_MS });
@@ -808,14 +816,20 @@ function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>
     </Button>
   );
 
+  const Root = embedded ? 'div' : 'main';
+
   return (
-    <main className={styles.main} data-screen-id={`${config.id}-setup`} data-ui-state={uiState}>
-      <Breadcrumb aria-label="Breadcrumb" className={styles.crumbs}>
-        <BreadcrumbItem><CrumbButton onClick={onBack}>{config.featureName}</CrumbButton></BreadcrumbItem>
-        <BreadcrumbDivider />
-        <BreadcrumbItem><CrumbButton current>Setup</CrumbButton></BreadcrumbItem>
-      </Breadcrumb>
-      <Title2 as="h1" className={styles.title}>Setup</Title2>
+    <Root className={embedded ? styles.embedded : styles.main} data-screen-id={`${config.id}-setup`} data-ui-state={uiState}>
+      {!embedded && (
+        <>
+          <Breadcrumb aria-label="Breadcrumb" className={styles.crumbs}>
+            <BreadcrumbItem><CrumbButton onClick={onBack}>{config.featureName}</CrumbButton></BreadcrumbItem>
+            <BreadcrumbDivider />
+            <BreadcrumbItem><CrumbButton current>Setup</CrumbButton></BreadcrumbItem>
+          </Breadcrumb>
+          <Title2 as="h1" className={styles.title}>Setup</Title2>
+        </>
+      )}
 
       {environmentQuery.isSuccess && !environmentId ? (
         <MessageBar intent="warning">
@@ -908,6 +922,6 @@ function SetupContent({ config, onBack }: Omit<FeatureSetupScreenProps, 'theme'>
           </SectionCard>
         </SetupSection>
       ) : null}
-    </main>
+    </Root>
   );
 }
