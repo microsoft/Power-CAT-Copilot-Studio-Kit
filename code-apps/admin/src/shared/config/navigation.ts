@@ -65,7 +65,6 @@ export const navigationConfig: NavigationConfig = {
           iconFilled: DataHistogram20Filled,
           section: 'administration',
           component: lazy(() => import('../../features/conversation-kpis/ConversationKPIsPage')),
-          mdaPageParams: 'pagetype=dashboard&id=55b614bd-ec8a-ef11-ac21-7c1e520cbfa3&type=system&_canOverride=true',
         },
         {
           path: '/kpi-details',
@@ -74,7 +73,6 @@ export const navigationConfig: NavigationConfig = {
           iconFilled: DataUsageSparkle20Filled,
           section: 'administration',
           component: lazy(() => import('../../features/kpi-details/KPIDetailsPage')),
-          mdaPageParams: 'pagetype=entitylist&etn=cat_copilotkpi',
         },
         {
           path: '/conversation-analyzer/*',

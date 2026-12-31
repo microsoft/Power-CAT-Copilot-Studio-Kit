@@ -14,6 +14,7 @@ import {
   DataGrid, DataGridHeader, DataGridHeaderCell, DataGridRow,
   DataGridBody, DataGridCell,
   createTableColumn,
+  mergeClasses,
 } from "@fluentui/react-components";
 import type {
   TableColumnDefinition,
@@ -26,6 +27,43 @@ import type { ExportColumn } from "../utils/exportColumns";
 import ExportButton from "./ExportButton";
 
 const MAX_VISIBLE_COLUMNS = 10;
+
+/**
+ * Server-mode comparer. Fluent marks a column sortable only when its
+ * `compare` declares parameters (`compare.length > 0`); rows already arrive
+ * in server order, so every pair compares equal and the order is kept.
+ */
+function keepServerOrder(a: unknown, b: unknown): number {
+  return a === b ? 0 : 0;
+}
+
+/** DataGrid cells are flex containers, so alignment needs `justifyContent`. */
+function flexAlignment(alignment: "start" | "end" | undefined): "flex-start" | "flex-end" {
+  return alignment === "end" ? "flex-end" : "flex-start";
+}
+
+/** Single-column sort state shared by client and server modes. */
+export interface GridSortState {
+  sortColumn: TableColumnId | undefined;
+  sortDirection: "ascending" | "descending";
+}
+
+/**
+ * Server-driven mode for large Dataverse tables: sorting, search and paging
+ * are executed by the caller (e.g. via OData), so the grid renders `data`
+ * as-is and delegates every interaction.
+ */
+export interface FluentDataGridServerMode {
+  sortState: GridSortState;
+  /** Called only for columns marked `sortable`. */
+  onSortChange: (next: GridSortState) => void;
+  search: string;
+  onSearchChange: (value: string) => void;
+  /** Replaces the built-in client-side pagination footer. */
+  footer: React.ReactNode;
+  /** Rendered instead of the grid (loading, empty and error states). */
+  bodyOverride?: React.ReactNode;
+}
 
 export interface FluentDataGridProps<T extends object> {
   title: string;
@@ -41,6 +79,8 @@ export interface FluentDataGridProps<T extends object> {
   actions?: React.ReactNode;
   /** Content rendered to the left of the search box (e.g. filter dropdowns). */
   beforeSearch?: React.ReactNode;
+  /** Opt-in server-driven mode; omit for the default client-side behaviour. */
+  serverMode?: FluentDataGridServerMode;
 }
 
 // ---------------------------------------------------------------------------
@@ -55,6 +95,7 @@ const useStyles = makeStyles({
   actionsArea: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexShrink: 0 },
   searchBox: { minWidth: "200px", maxWidth: "300px" },
   gridWrapper: { overflowX: "hidden", paddingLeft: tokens.spacingHorizontalM, paddingRight: tokens.spacingHorizontalM, paddingBottom: tokens.spacingVerticalM },
+  serverGridWrapper: { overflowX: "auto" },
   cellContent: {
     display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
     fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase400,
@@ -98,21 +139,13 @@ const CellWithPopover: React.FC<CellPopoverProps> = React.memo(({ tooltipText, c
 CellWithPopover.displayName = "CellWithPopover";
 
 // ---------------------------------------------------------------------------
-// Sort state type
-// ---------------------------------------------------------------------------
-
-interface GridSortState {
-  sortColumn: TableColumnId | undefined;
-  sortDirection: "ascending" | "descending";
-}
-
-// ---------------------------------------------------------------------------
 // FluentDataGrid component
 // ---------------------------------------------------------------------------
 
 function FluentDataGridInner<T extends object>({
   title, titleTooltip, columns, data, rowKey, pageSize = DEFAULT_PAGE_SIZE,
   searchPlaceholder = "Search...", exportColumns, exportFilename, exportData, actions, beforeSearch,
+  serverMode,
 }: FluentDataGridProps<T>) {
   const styles = useStyles();
   const [search, setSearch] = useState("");
@@ -120,13 +153,15 @@ function FluentDataGridInner<T extends object>({
   const [sortState, setSortState] = useState<GridSortState>({ sortColumn: undefined, sortDirection: "ascending" });
 
   const visibleColumns = useMemo(() => columns.slice(0, MAX_VISIBLE_COLUMNS), [columns]);
+  const isServerMode = !!serverMode;
 
   // --- Column definitions for DataGrid ---
+  // Server mode: rows arrive already sorted, so the DataGrid must not re-sort them.
   const gridColumns: TableColumnDefinition<T>[] = useMemo(
     () => visibleColumns.map((col) =>
       createTableColumn<T>({
         columnId: col.key,
-        compare: col.sortable
+        compare: col.sortable && !isServerMode
           ? (a, b) => {
               const aVal = (a as Record<string, unknown>)[col.key];
               const bVal = (b as Record<string, unknown>)[col.key];
@@ -137,7 +172,9 @@ function FluentDataGridInner<T extends object>({
                 ? aVal - bVal
                 : String(aVal).localeCompare(String(bVal));
             }
-          : () => 0,
+          : col.sortable
+            ? keepServerOrder
+            : () => 0,
         renderHeaderCell: () => col.label,
         renderCell: (item: T) => {
           const rawValue = (item as Record<string, unknown>)[col.key];
@@ -152,7 +189,7 @@ function FluentDataGridInner<T extends object>({
         },
       }),
     ),
-    [visibleColumns, styles.cellContent, styles.popoverSurface],
+    [visibleColumns, styles.cellContent, styles.popoverSurface, isServerMode],
   );
 
   // --- Column width map (used for inline styles on cells) ---
@@ -164,7 +201,7 @@ function FluentDataGridInner<T extends object>({
 
   // --- Search / filter ---
   const filtered = useMemo(() => {
-    if (!search.trim()) return data;
+    if (isServerMode || !search.trim()) return data;
     const term = search.toLowerCase();
     return data.filter((row) =>
       visibleColumns.some((col) => {
@@ -174,11 +211,11 @@ function FluentDataGridInner<T extends object>({
         return val != null && String(val).toLowerCase().includes(term);
       }),
     );
-  }, [data, search, visibleColumns]);
+  }, [data, search, visibleColumns, isServerMode]);
 
   // --- Sort (external, so we can paginate the sorted result) ---
   const sorted = useMemo(() => {
-    if (!sortState.sortColumn) return filtered;
+    if (isServerMode || !sortState.sortColumn) return filtered;
     const col = visibleColumns.find((c) => c.key === sortState.sortColumn);
     if (!col?.sortable) return filtered;
     return [...filtered].sort((a, b) => {
@@ -191,20 +228,29 @@ function FluentDataGridInner<T extends object>({
         ? aVal - bVal : String(aVal).localeCompare(String(bVal));
       return sortState.sortDirection === "ascending" ? cmp : -cmp;
     });
-  }, [filtered, sortState, visibleColumns]);
+  }, [filtered, sortState, visibleColumns, isServerMode]);
 
   // --- Pagination ---
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
-  const pageData = sorted.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const pageData = isServerMode
+    ? sorted
+    : sorted.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   // --- Handlers ---
   const handleSortChange = useCallback(
     (_e: React.SyntheticEvent, next: GridSortState) => {
+      if (serverMode) {
+        const target = visibleColumns.find((c) => c.key === next.sortColumn);
+        if (target?.sortable) {
+          serverMode.onSortChange({ sortColumn: next.sortColumn, sortDirection: next.sortDirection });
+        }
+        return;
+      }
       setSortState({ sortColumn: next.sortColumn, sortDirection: next.sortDirection });
       setPage(0);
     },
-    [],
+    [serverMode, visibleColumns],
   );
 
   // --- Column alignment lookup ---
@@ -213,6 +259,9 @@ function FluentDataGridInner<T extends object>({
     for (const col of visibleColumns) if (col.alignment) map.set(col.key, col.alignment);
     return map;
   }, [visibleColumns]);
+  // Server mode only, so client-mode grids keep their existing layout.
+  const serverJustify = (columnId: string) =>
+    isServerMode ? flexAlignment(alignmentMap.get(columnId)) : undefined;
 
   return (
     <Card appearance="filled" className={styles.card}>
@@ -232,18 +281,27 @@ function FluentDataGridInner<T extends object>({
             )}
             {actions}
             {beforeSearch}
-            <SearchBox className={styles.searchBox} placeholder={searchPlaceholder} value={search}
-              onChange={(_, d) => { setSearch(d.value); setPage(0); }} size="small" aria-label={searchPlaceholder} />
+            <SearchBox className={styles.searchBox} placeholder={searchPlaceholder}
+              value={serverMode ? serverMode.search : search}
+              onChange={(_, d) => {
+                if (serverMode) { serverMode.onSearchChange(d.value); return; }
+                setSearch(d.value); setPage(0);
+              }}
+              size="small" aria-label={searchPlaceholder} />
           </div>
         </div>
       } />
 
-      <div className={styles.gridWrapper}>
+      {serverMode?.bodyOverride ? serverMode.bodyOverride : (
+      <div
+        className={isServerMode ? mergeClasses(styles.gridWrapper, styles.serverGridWrapper) : styles.gridWrapper}
+        {...(isServerMode ? { role: "region", "aria-label": `${title} table`, tabIndex: 0 } : {})}
+      >
         <DataGrid
           items={pageData}
           columns={gridColumns}
           sortable
-          sortState={sortState}
+          sortState={serverMode ? serverMode.sortState : sortState}
           onSortChange={handleSortChange}
           getRowId={rowKey
             ? (item: T) => rowKey(item, 0)
@@ -261,7 +319,9 @@ function FluentDataGridInner<T extends object>({
                     minWidth: widthMap.get(String(columnId)),
                     maxWidth: widthMap.get(String(columnId)),
                     textAlign: alignmentMap.get(String(columnId)) ?? "start",
+                    justifyContent: serverJustify(String(columnId)),
                   }}
+                  button={isServerMode ? { style: { justifyContent: serverJustify(String(columnId)) } } : undefined}
                 >
                   <Body1Strong>{renderHeaderCell()}</Body1Strong>
                 </DataGridHeaderCell>
@@ -279,6 +339,7 @@ function FluentDataGridInner<T extends object>({
                       minWidth: widthMap.get(String(columnId)),
                       maxWidth: widthMap.get(String(columnId)),
                       textAlign: alignmentMap.get(String(columnId)) ?? "start",
+                      justifyContent: serverJustify(String(columnId)),
                     }}
                   >
                     {renderCell(item)}
@@ -289,7 +350,9 @@ function FluentDataGridInner<T extends object>({
           </DataGridBody>
         </DataGrid>
       </div>
+      )}
 
+      {serverMode ? serverMode.footer : (
       <div className={styles.pagination}>
         <Body1 className={styles.pageInfo}>
           {sorted.length === 0 ? "No results" : `${safePage * pageSize + 1}-${Math.min((safePage + 1) * pageSize, sorted.length)} of ${sorted.length}`}
@@ -299,6 +362,7 @@ function FluentDataGridInner<T extends object>({
         <Button appearance="subtle" icon={<ChevronRight16Regular />} aria-label="Next page"
           disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))} size="small" />
       </div>
+      )}
     </Card>
   );
 }
